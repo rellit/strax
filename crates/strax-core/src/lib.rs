@@ -28,6 +28,7 @@ mod search;
 mod selection;
 mod session;
 mod settings;
+mod theme;
 mod transaction;
 mod word;
 
@@ -54,6 +55,10 @@ pub use session::{RECENT_LIMIT, Session, TabState, WindowState};
 pub use settings::{
     DefaultEol, EffectiveSettings, Invisibles, LanguageSettings, RemoteMode, RendererChoice,
     SETTINGS_TEMPLATE, Settings, TabPosition,
+};
+pub use theme::{
+    Color, CursorShape, CursorStyle, DiffColors, EditorColors, Shadow, SyntaxStyle, Theme,
+    ThemeFonts, UiColors,
 };
 
 /// Re-exported so callers can name legacy encodings such as Windows-1252.

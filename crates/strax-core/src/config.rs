@@ -305,6 +305,23 @@ impl<'a, 'r> Table<'a, 'r> {
         }
     }
 
+    /// Whether `key` holds a table (`comment = { color = … }`).
+    pub fn has_table(&self, key: &str) -> bool {
+        self.value(key)
+            .is_some_and(|value| value.get_ref().as_table().is_some())
+    }
+
+    /// Warns at the value of `key`, or at this table if it is missing.
+    pub fn warn_value(&mut self, key: &str, message: String) {
+        let at = self.value(key).map_or(self.at, |value| value.span().start);
+        self.reader.warn(at, message);
+    }
+
+    /// The full name of `key` for messages (`editor.cursor`).
+    pub fn name_of(&self, key: &str) -> String {
+        self.key_name(key)
+    }
+
     /// Warns at this table's position.
     pub fn warn(&mut self, message: String) {
         let at = self.at;
