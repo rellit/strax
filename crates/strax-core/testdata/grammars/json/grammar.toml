@@ -1,0 +1,8 @@
+# Built by `cargo xtask build-grammars` from tree-sitter-json 0.24.8.
+
+# The function grammar.wasm exports that returns the tree-sitter language.
+symbol = "tree_sitter_json"
+
+[language]
+# The Strax language whose text the grammar parses (Language::id).
+id = "json"

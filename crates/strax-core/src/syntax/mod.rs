@@ -8,6 +8,7 @@
 //! registry shared by all documents.
 
 mod context;
+mod folder;
 mod grammar;
 mod highlight;
 mod injection;
@@ -191,7 +192,10 @@ impl SyntaxTree {
 }
 
 /// Syntax state of one document. `Send`, so it can live on a background
-/// thread.
+/// thread; not `Sync`, it is used from one thread at a time. With grammars
+/// from folders its parser owns a WebAssembly store, the memory the
+/// grammars run in, which moves along with it. The loaded grammars
+/// themselves are shared by all documents.
 pub struct Syntax {
     grammars: Grammars,
     root: Arc<GrammarConfig>,
@@ -218,14 +222,25 @@ impl Syntax {
     /// Syntax state for a document in `language`, with the grammar whose id
     /// is the language's [`id`](Language::id). [`GrammarError::NotFound`]
     /// if there is none, as always for plain text. The first call per
-    /// grammar builds it and compiles its queries (milliseconds), so call
-    /// it off the UI thread.
+    /// grammar loads it and compiles its queries (milliseconds; measured in
+    /// `docs/measurements/results-linux-syntax.md`), so call it off the UI
+    /// thread.
     pub fn new(grammars: &Grammars, language: Language) -> Result<Self, GrammarError> {
         let root = grammars.for_language(language)?;
+        let mut parser = Parser::new();
+        if root.ts_language.is_wasm() {
+            // A registry holds either compiled-in or WebAssembly grammars,
+            // so the grammars embedded in this document need the same.
+            parser
+                .set_wasm_store(folder::new_store()?)
+                .map_err(|error| GrammarError::Runtime {
+                    message: error.to_string(),
+                })?;
+        }
         Ok(Syntax {
             grammars: grammars.clone(),
             root,
-            parser: Parser::new(),
+            parser,
             parser_grammar: None,
             embedded: HashMap::new(),
             grammar_errors: Vec::new(),

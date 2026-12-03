@@ -26,9 +26,11 @@ ropey = { version = "1.6.1", default-features = false, features = ["cr_lines", "
 unicode-segmentation = "1.12"
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse"] }
 
-# Syntax highlighting (M7). All grammars must link against the same tree-sitter
+# Syntax highlighting (M7). The program loads grammars as WebAssembly at run time
+# (feature `wasm`, wasmtime); the grammar crates below are dev-dependencies of
+# strax-core for tests. All grammars must link against the same tree-sitter
 # ABI; versions checked together, see docs/DEPENDENCIES.md.
-tree-sitter = "0.27.2"
+tree-sitter = { version = "0.27.2", features = ["wasm"] }
 tree-sitter-bash = "0.25.1"
 tree-sitter-c = "0.24.2"
 tree-sitter-c-sharp = "0.24.0"

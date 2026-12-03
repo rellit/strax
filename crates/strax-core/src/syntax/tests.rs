@@ -1,3 +1,5 @@
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use super::*;
@@ -5,10 +7,16 @@ use super::*;
 #[path = "../../tests/support/native_grammars.rs"]
 mod native_grammars;
 
-/// The grammars all syntax tests share, so each is built once per run.
+/// The grammars all syntax tests share, so each is built once per run:
+/// compiled in from the grammar crates, or, if the environment variable
+/// `STRAX_GRAMMARS` names a folder built by `cargo xtask build-grammars`,
+/// the WebAssembly grammars from there. CI runs the tests both ways.
 pub(crate) fn grammars() -> &'static Grammars {
     static GRAMMARS: OnceLock<Grammars> = OnceLock::new();
-    GRAMMARS.get_or_init(|| Grammars::with_native(native_grammars::native_grammars()))
+    GRAMMARS.get_or_init(|| match std::env::var_os("STRAX_GRAMMARS") {
+        Some(dir) => Grammars::new(vec![PathBuf::from(dir)]),
+        None => Grammars::with_native(native_grammars::native_grammars()),
+    })
 }
 
 fn parsed(language: Language, text: &str) -> (Syntax, Rope) {
@@ -742,4 +750,223 @@ fn a_broken_embedded_grammar_is_reported_once_and_left_out() {
     assert_eq!(syntax.tree().layers.len(), 1);
     syntax.parse(&rope).expect("parses again");
     assert!(syntax.take_grammar_errors().is_empty());
+}
+
+// Grammar folders (WebAssembly)
+
+/// The JSON grammar as `cargo xtask build-grammars --only json --out
+/// crates/strax-core/testdata/grammars` writes it.
+const JSON_GRAMMAR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/grammars/json");
+
+/// Copies the JSON grammar folder to `root/id`, so a test can change it.
+fn json_folder(root: &Path, id: &str) -> PathBuf {
+    let dir = root.join(id);
+    fs::create_dir_all(&dir).expect("grammar folder");
+    for file in ["grammar.toml", "grammar.wasm", "highlights.scm", "LICENSE"] {
+        fs::copy(Path::new(JSON_GRAMMAR).join(file), dir.join(file)).expect("copy");
+    }
+    dir
+}
+
+fn json_grammars(root: &Path) -> Grammars {
+    json_folder(root, "json");
+    Grammars::new(vec![root.to_path_buf()])
+}
+
+fn parsed_with(grammars: &Grammars, language: Language, text: &str) -> (Syntax, Rope) {
+    let rope = Rope::from_str(text);
+    let mut syntax = Syntax::new(grammars, language).expect("grammar loads");
+    syntax.parse(&rope).expect("parses");
+    (syntax, rope)
+}
+
+#[test]
+fn a_grammar_folder_is_loaded_and_highlights() {
+    let grammars = Grammars::new(vec![PathBuf::from(JSON_GRAMMAR).join("..")]);
+    let (syntax, rope) = parsed_with(&grammars, Language::Json, "{\"key\": \"x\", \"n\": 12}\n");
+    assert!(syntax.root.ts_language.is_wasm());
+    assert_eq!(
+        highlights_of(&syntax, &rope, "\"x\""),
+        vec![Some(Highlight::String); 3]
+    );
+    assert_eq!(
+        highlights_of(&syntax, &rope, "12"),
+        vec![Some(Highlight::Number); 2]
+    );
+    assert_eq!(
+        highlights_of(&syntax, &rope, "\"key\""),
+        vec![Some(Highlight::Property); 5]
+    );
+    assert_eq!(
+        syntax.context_at(&rope, 3),
+        in_scope(Language::Json, Scope::String)
+    );
+}
+
+#[test]
+fn a_webassembly_grammar_parses_on_a_background_thread() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let grammars = json_grammars(root.path());
+    let rope = Rope::from_str("[1, 2]\n");
+    let mut syntax = Syntax::new(&grammars, Language::Json).expect("grammar loads");
+    let worker_rope = rope.clone();
+    let syntax = std::thread::spawn(move || {
+        syntax.parse(&worker_rope).expect("parses");
+        syntax
+    })
+    .join()
+    .expect("worker finishes");
+    assert_eq!(
+        highlights_of(&syntax, &rope, "2"),
+        vec![Some(Highlight::Number)]
+    );
+}
+
+#[test]
+fn the_first_root_with_a_grammar_wins() {
+    let user = tempfile::tempdir().expect("temp dir");
+    let shipped = tempfile::tempdir().expect("temp dir");
+    let dir = json_folder(user.path(), "json");
+    fs::write(dir.join("highlights.scm"), "(number) @keyword\n").expect("write");
+    json_folder(shipped.path(), "json");
+    let grammars = Grammars::new(vec![user.path().into(), shipped.path().into()]);
+    let (syntax, rope) = parsed_with(&grammars, Language::Json, "[7]\n");
+    assert_eq!(
+        highlights_of(&syntax, &rope, "7"),
+        vec![Some(Highlight::Keyword)]
+    );
+    assert_eq!(grammars.ids(), vec!["json".to_string()]);
+}
+
+#[test]
+fn an_embedded_grammar_is_loaded_when_a_document_needs_it() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let dir = json_folder(root.path(), "json");
+    fs::write(
+        dir.join("injections.scm"),
+        "((string_content) @injection.content (#set! injection.language \"numbers\"))\n",
+    )
+    .expect("write");
+    let numbers = json_folder(root.path(), "numbers");
+    let grammars = Grammars::new(vec![root.path().into()]);
+    // Broken until the document is opened: building the JSON grammar must
+    // not load the embedded one.
+    fs::write(numbers.join("grammar.wasm"), b"broken").expect("write");
+    let without_strings = parsed_with(&grammars, Language::Json, "[1]\n").0;
+    drop(without_strings);
+    json_folder(root.path(), "numbers");
+    let (mut syntax, rope) = parsed_with(&grammars, Language::Json, "[\"34\"]\n");
+    assert!(syntax.take_grammar_errors().is_empty());
+    assert_eq!(
+        highlights_of(&syntax, &rope, "34"),
+        vec![Some(Highlight::Number); 2]
+    );
+}
+
+#[test]
+fn an_embedded_language_without_a_grammar_stays_part_of_its_host() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let dir = json_folder(root.path(), "json");
+    fs::write(
+        dir.join("injections.scm"),
+        "((string_content) @injection.content (#set! injection.language \"javascript\"))\n",
+    )
+    .expect("write");
+    let grammars = Grammars::new(vec![root.path().into()]);
+    let (mut syntax, rope) = parsed_with(&grammars, Language::Json, "[\"let a\"]\n");
+    assert!(syntax.take_grammar_errors().is_empty());
+    assert_eq!(syntax.tree().layers.len(), 1);
+    assert_eq!(
+        highlights_of(&syntax, &rope, "let"),
+        vec![Some(Highlight::String); 3]
+    );
+}
+
+#[test]
+fn a_broken_embedded_grammar_folder_is_reported_with_its_file() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let dir = json_folder(root.path(), "json");
+    fs::write(
+        dir.join("injections.scm"),
+        "((string_content) @injection.content (#set! injection.language \"numbers\"))\n",
+    )
+    .expect("write");
+    let numbers = json_folder(root.path(), "numbers");
+    fs::write(numbers.join("grammar.wasm"), b"broken").expect("write");
+    let grammars = Grammars::new(vec![root.path().into()]);
+    let (mut syntax, _) = parsed_with(&grammars, Language::Json, "[\"1\", \"2\"]\n");
+    let errors = syntax.take_grammar_errors();
+    assert!(
+        matches!(errors.as_slice(), [GrammarError::Wasm { path, .. }] if *path == numbers.join("grammar.wasm")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_broken_grammar_folder_names_the_file_at_fault() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let dir = json_folder(root.path(), "json");
+    let grammars = || Grammars::new(vec![root.path().into()]);
+    let error = |grammars: Grammars| Syntax::new(&grammars, Language::Json).err();
+
+    fs::write(
+        dir.join("highlights.scm"),
+        "(number) @number\n(no_such_node) @x\n",
+    )
+    .expect("write");
+    assert!(matches!(
+        error(grammars()),
+        Some(GrammarError::Query { path, line: 2, column: 2, .. }) if path == dir.join("highlights.scm")
+    ));
+
+    fs::copy(
+        Path::new(JSON_GRAMMAR).join("highlights.scm"),
+        dir.join("highlights.scm"),
+    )
+    .expect("copy");
+    fs::write(dir.join("grammar.wasm"), b"\0asm but not really").expect("write");
+    assert!(matches!(
+        error(grammars()),
+        Some(GrammarError::Wasm { path, .. }) if path == dir.join("grammar.wasm")
+    ));
+
+    fs::remove_file(dir.join("grammar.wasm")).expect("remove");
+    assert!(matches!(
+        error(grammars()),
+        Some(GrammarError::Io { path, .. }) if path == dir.join("grammar.wasm")
+    ));
+
+    fs::write(dir.join("grammar.toml"), "symbol = \"json\"\n").expect("write");
+    assert!(matches!(
+        error(grammars()),
+        Some(GrammarError::Manifest { path, .. }) if path == dir.join("grammar.toml")
+    ));
+}
+
+#[test]
+fn a_language_without_a_grammar_folder_is_not_found() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let grammars = json_grammars(root.path());
+    assert_eq!(
+        Syntax::new(&grammars, Language::Rust).err(),
+        Some(GrammarError::NotFound { id: "rust".into() })
+    );
+    let nowhere = Grammars::new(vec![root.path().join("missing")]);
+    assert!(nowhere.ids().is_empty());
+    assert!(matches!(
+        Syntax::new(&nowhere, Language::Json),
+        Err(GrammarError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn injection_names_cannot_reach_outside_the_roots() {
+    let base = tempfile::tempdir().expect("temp dir");
+    let root = base.path().join("grammars");
+    json_folder(&root, "json");
+    json_folder(base.path(), "outside");
+    let grammars = Grammars::new(vec![root]);
+    assert_eq!(grammars.injection_grammar("json").as_deref(), Some("json"));
+    assert_eq!(grammars.injection_grammar("../outside"), None);
+    assert_eq!(grammars.injection_grammar("JSON").as_deref(), Some("json"));
 }
