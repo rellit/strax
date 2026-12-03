@@ -258,7 +258,11 @@ impl FileTree {
     /// Something changed at `changed`: the shown folder that holds it, to
     /// read again, if there is one.
     pub fn reread_for_change(&mut self, changed: &Path) -> Option<PathBuf> {
-        let folder = changed.parent()?;
+        self.reread(changed.parent()?)
+    }
+
+    /// `folder`, to read again, if its entries are shown.
+    pub fn reread(&mut self, folder: &Path) -> Option<PathBuf> {
         let shown = self
             .shown_folders()
             .into_iter()
