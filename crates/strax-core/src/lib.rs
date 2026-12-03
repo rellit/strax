@@ -14,6 +14,7 @@ mod diff;
 mod document;
 mod encoding;
 mod enter;
+mod folder;
 mod folder_search;
 mod fuzzy;
 mod grapheme;
@@ -48,6 +49,7 @@ pub use encoding::{
     BINARY_SNIFF_LEN, Detection, EncodingInfo, EncodingOrigin, GUESS_SNIFF_LEN, TextEncoding,
     detect,
 };
+pub use folder::{FileList, FolderEntry, folder_entries, list_files};
 pub use folder_search::{FileMatch, FolderSearchSummary, search_folder};
 pub use fuzzy::{FuzzyMatch, fuzzy_match, rank_matches};
 pub use indent::Indentation;
