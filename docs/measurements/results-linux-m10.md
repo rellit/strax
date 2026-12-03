@@ -97,6 +97,40 @@ Der verworfene erste Durchgang lief noch mit dem Stand vor cbb3a57. Dort fand co
 
 14 332 488 → 14 674 152 Bytes (+341 664, +2,4 %), Linux x86_64, Release, Commit cbb3a57 gegen 3517ff7. Davon sind 81 136 Bytes iced's `canvas` mit lyon für die Icons (Vergleichsbau ohne `canvas` aus demselben Stand 403b539: 14 590 408 gegen 14 671 544 Bytes). Ziel „Programmgröße < 20 MB“: erreicht.
 
+## Nach dem Zusammenführen mit M11
+
+Am selben Tag wurde main (Commit 19a16db: Editor-Widget, Suchleiste, Zoom, Syntax-Thread, WebAssembly-Grammatiken) mit M10/M12 zusammengeführt und die Knöpfe von M11 angeschlossen. Die Messung ist mit derselben Methode wiederholt (`cargo xtask bench-startup --renderer software --runs 20 --no-build --label m10-merge-<Variante>`, Xvfb `:77`, dieselbe Datei, Lastmittel unter 1,5 vor jeder Variante). Anders als oben lagen diesmal alle Programme auf der Festplatte, auch bei den Warmstarts. Der Stand vor M10 ist neu gemessen, weil der Rechner sich seit dem ersten Durchgang anders verhält; nur Zahlen aus demselben Durchgang werden verglichen. Neu dazu kommt main ohne die neue Oberfläche, so lässt sich die Oberfläche von M11 trennen.
+
+Einzelergebnisse: `results-linux-software-m10-merge-<Variante>.md` mit den Varianten `vorher` (3517ff7), `main` (19a16db), `ribbon` und `ribbon-eingeklappt` (7781c54, zusammengeführt), jeweils auch als `kalt-…`.
+
+Warmstart, Median / p95 in ms, Arbeitsspeicher in MiB, je 20 Läufe:
+
+| Messgröße | vor M10 | main (M11, alte Leiste) | zusammengeführt, Menüband offen | eingeklappt |
+| --- | ---: | ---: | ---: | ---: |
+| Prozessstart → `main` | 1,5 / 1,7 | 1,7 / 1,7 | 1,7 / 1,9 | 1,7 / 1,7 |
+| Datei geladen (eigener Thread) | 2,3 / 2,5 | 2,4 / 2,5 | 2,4 / 2,7 | 2,4 / 2,5 |
+| erstes Neuzeichnen | 13,0 / 13,5 | 13,2 / 13,6 | 13,7 / 14,0 | 13,4 / 13,9 |
+| erster Frame mit Text gezeichnet | 14,7 / 15,1 | 14,9 / 15,3 | 15,1 / 15,4 | 14,8 / 15,3 |
+| **editierbar** | **23,8 / 24,2** | **24,0 / 24,5** | **27,8 / 28,2** | **25,4 / 26,0** |
+| Arbeitsspeicher (RSS) | 21,2 / 21,5 | 22,6 / 22,8 | 23,2 / 23,4 | 23,0 / 23,2 |
+
+Kaltstart-Näherung (Seitencache vor jedem Lauf geleert), Median / p95 in ms, je 20 Läufe:
+
+| Messgröße | vor M10 | main | zusammengeführt, offen | eingeklappt |
+| --- | ---: | ---: | ---: | ---: |
+| Prozessstart → `main` | 16,4 / 16,5 | 19,5 / 19,6 | 19,5 / 19,8 | 19,1 / 19,4 |
+| erster Frame mit Text gezeichnet | 30,8 / 31,0 | 35,5 / 35,8 | 35,6 / 36,0 | 35,1 / 36,2 |
+| **editierbar** | **39,8 / 40,1** | **44,5 / 45,1** | **48,3 / 48,9** | **45,9 / 46,9** |
+| Arbeitsspeicher (RSS) | 21,2 / 21,4 | 22,5 / 22,6 | 23,2 / 23,4 | 22,9 / 23,1 |
+
+- **Die neue Oberfläche** kostet nach dem Zusammenführen gegenüber main 3,8 ms warm und 3,8 ms kalt (vorher gemessen: 3,9 und 4,2 ms). Warm überlappen die Läufe nicht (27,4–28,2 gegen 23,6–24,5 ms), ausgenommen der jeweils erste Lauf jeder Variante, der direkt nach dem Kopieren des Programms 37–45 ms braucht. Kalt streuen einzelne Läufe nach unten (das Leeren des Seitencaches greift nicht immer ganz), die Mediane liegen aber so weit auseinander wie warm.
+- **Das Menüband allein** (offen gegen eingeklappt) kostet 2,4 ms warm und 2,4 ms kalt, wie im ersten Durchgang (2,3 und 2,1 ms). Die Schwelle aus `docs/DESIGN.md` (über 5 ms: nach dem ersten Bild nachzeichnen) ist weiter nicht erreicht; das Menüband bleibt im ersten Bild.
+- **M11 selbst** (main gegen vor M10) kostet warm 0,2 ms und kalt 4,7 ms. Der kalte Unterschied liegt schon vor `main` (16,4 → 19,5 ms): Das Programm ist mit wasmtime für die Grammatiken größer (14,3 → 21,6 MB), und mehr davon muss von der Platte gelesen werden.
+- **Wo die Zeit liegt:** Wie oben sind die Varianten bis „erster Frame mit Text gezeichnet“ fast gleich (14,8–15,1 ms warm). Die Mehrkosten der Oberfläche entstehen danach, zwischen Zeichnen und Präsentieren.
+- Ziel „Kaltstart bis editierbar < 150 ms“: erreicht, 48,9 ms im p95.
+
+Programmgröße: 21 593 072 Bytes (main, 19a16db) → 21 925 424 Bytes (zusammengeführt, 7781c54), +332 352 Bytes (+1,5 %) für M10/M12. Das Programm liegt damit über dem Ziel „< 20 MB“; das kommt von der Syntax (siehe `GOAL.md`, M7), nicht von der Oberfläche.
+
 ## Was nur Tim prüfen kann
 
 Die Zahlen stammen aus Xvfb ohne Compositor und ohne GPU. Unter Windows (DirectX 12) und auf dem echten Desktop fehlen Messungen; dort `cargo xtask bench-startup --runs 20` einmal so und einmal mit eingeklapptem Menüband laufen lassen. Für das eingeklappte Menüband braucht `--before` einen Befehl, der `target\bench-startup\data\session.toml` mit `version = 1` und `ribbon_collapsed = true` schreibt (unter Windows läuft er über `cmd /C`). Mit der GPU zeichnet Strax auch die Schatten, die im Software-Renderer vorerst fehlen (`docs/DESIGN.md`, „Bewegung und Remote-Modus“); ob sie messbar kosten, zeigt erst diese Messung.
