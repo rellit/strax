@@ -238,7 +238,7 @@ fn tab_inserts_spaces_to_the_next_tab_stop() {
 #[test]
 fn tab_with_a_multi_line_selection_indents() {
     let mut document = doc("[a\nb|");
-    document.set_indentation(strax_core::Indentation::Tab);
+    document.set_indentation(strax_core::Indentation::Tabs(4));
     document.apply(Command::Tab);
     assert_eq!(render(&document), "\t[a\n\tb|");
 }

@@ -2,7 +2,8 @@
 //! records them as one undo step and maps positions through them.
 
 use crate::document::Document;
-use crate::history::{Edit, EditKind, Entry};
+use crate::history::{Edit, EditKind, Edits, Entry, Meta};
+use crate::line_ending::LineEndingStats;
 use crate::selection::{Selection, Selections};
 
 /// Replace the chars `start..end` (in the text before the transaction).
@@ -106,6 +107,21 @@ impl Document {
         changes: Vec<Change>,
         after: impl FnOnce(&Applied, &Selections) -> Selections,
     ) -> bool {
+        let meta = self.meta();
+        self.transact_with_meta(kind, ends_with_whitespace, changes, after, meta)
+    }
+
+    /// Like [`Document::transact`], and sets encoding, line ending and
+    /// indentation to `meta` in the same undo step.
+    pub(crate) fn transact_with_meta(
+        &mut self,
+        kind: EditKind,
+        ends_with_whitespace: bool,
+        changes: Vec<Change>,
+        after: impl FnOnce(&Applied, &Selections) -> Selections,
+        meta: Meta,
+    ) -> bool {
+        let meta_before = self.meta();
         let before = self.selections.clone();
         let mut edits = Vec::new();
         let mut spans = Vec::with_capacity(changes.len());
@@ -123,8 +139,7 @@ impl Document {
             if removed_len > 0 || inserted_len > 0 {
                 let removed = self.text.slice(at..at + removed_len).to_string();
                 if removed != change.text {
-                    self.text.remove(at..at + removed_len);
-                    self.text.insert(at, &change.text);
+                    self.splice(at, &removed, &change.text);
                     edits.push(Edit {
                         at,
                         removed,
@@ -137,19 +152,79 @@ impl Document {
         }
         let applied = Applied { spans };
         self.selections = after(&applied, &before);
-        if edits.is_empty() {
+        self.set_meta(meta);
+        if edits.is_empty() && meta == meta_before {
             return self.selections != before;
         }
-        self.record(edits, before, kind, ends_with_whitespace);
+        self.record(
+            Edits::Ranges(edits),
+            before,
+            kind,
+            ends_with_whitespace,
+            meta_before,
+        );
         true
     }
 
-    fn record(
+    /// Replaces the text `removed` at `at` with `inserted` and keeps the
+    /// line ending counts current.
+    fn splice(&mut self, at: usize, removed: &str, inserted: &str) {
+        let removed_len = removed.chars().count();
+        let inserted_len = inserted.chars().count();
+        if !self.may_change_line_endings(at, removed_len, removed, inserted) {
+            self.replace_text(at, removed_len, inserted);
+            return;
+        }
+        // Recount with one char on each side: a CR before or an LF after can
+        // pair up with or split from a break at the edge of the change.
+        let window_start = at.saturating_sub(1);
+        let before = self.count_line_endings(window_start, at + removed_len + 1);
+        self.replace_text(at, removed_len, inserted);
+        let after = self.count_line_endings(window_start, at + inserted_len + 1);
+        self.line_ending_stats.replace(before, after);
+    }
+
+    fn replace_text(&mut self, at: usize, removed_len: usize, inserted: &str) {
+        if removed_len > 0 {
+            self.text.remove(at..at + removed_len);
+        }
+        if !inserted.is_empty() {
+            self.text.insert(at, inserted);
+        }
+    }
+
+    /// Without CR or LF in the changed text, the counts change only when the
+    /// change sits between a CR and an LF: it splits or joins a CRLF. The
+    /// cheap check keeps typing at many cursors fast.
+    fn may_change_line_endings(
+        &self,
+        at: usize,
+        removed_len: usize,
+        removed: &str,
+        inserted: &str,
+    ) -> bool {
+        let has_break = |text: &str| text.bytes().any(|byte| byte == b'\r' || byte == b'\n');
+        has_break(removed)
+            || has_break(inserted)
+            || (at > 0
+                && self.text.char(at - 1) == '\r'
+                && self.text.get_char(at + removed_len) == Some('\n'))
+    }
+
+    fn count_line_endings(&self, start: usize, end: usize) -> LineEndingStats {
+        let end = end.min(self.text.len_chars());
+        LineEndingStats::scan(self.text.slice(start..end).chunks())
+    }
+
+    /// Records a transaction that has been applied; `meta_before` is the
+    /// encoding, line ending and indentation before it.
+    pub(crate) fn record(
         &mut self,
-        edits: Vec<Edit>,
+        edits: Edits,
         before: Selections,
         kind: EditKind,
         ends_with_whitespace: bool,
+        meta_before: Meta,
     ) {
         let state_before = self.state;
         self.state = self.next_state;
@@ -157,6 +232,8 @@ impl Document {
         self.text_revision += 1;
         self.history.record(Entry {
             edits,
+            meta_before,
+            meta_after: self.meta(),
             before,
             after: self.selections.clone(),
             state_before,
@@ -193,10 +270,23 @@ impl Document {
         let Some(entry) = self.history.pop_undo() else {
             return false;
         };
-        for edit in entry.edits.iter().rev() {
-            let inserted_len = edit.inserted.chars().count();
-            self.text.remove(edit.at..edit.at + inserted_len);
-            self.text.insert(edit.at, &edit.removed);
+        match &entry.edits {
+            Edits::Ranges(edits) => {
+                for edit in edits.iter().rev() {
+                    self.splice(edit.at, &edit.inserted, &edit.removed);
+                }
+            }
+            Edits::Whole {
+                before,
+                stats_before,
+                ..
+            } => {
+                self.text = before.clone();
+                self.line_ending_stats = *stats_before;
+            }
+        }
+        if entry.meta_before != entry.meta_after {
+            self.set_meta(entry.meta_before);
         }
         self.selections = entry.before.clone();
         self.state = entry.state_before;
@@ -209,10 +299,21 @@ impl Document {
         let Some(entry) = self.history.pop_redo() else {
             return false;
         };
-        for edit in &entry.edits {
-            let removed_len = edit.removed.chars().count();
-            self.text.remove(edit.at..edit.at + removed_len);
-            self.text.insert(edit.at, &edit.inserted);
+        match &entry.edits {
+            Edits::Ranges(edits) => {
+                for edit in edits {
+                    self.splice(edit.at, &edit.removed, &edit.inserted);
+                }
+            }
+            Edits::Whole {
+                after, stats_after, ..
+            } => {
+                self.text = after.clone();
+                self.line_ending_stats = *stats_after;
+            }
+        }
+        if entry.meta_before != entry.meta_after {
+            self.set_meta(entry.meta_after);
         }
         self.selections = entry.after.clone();
         self.state = entry.state_after;

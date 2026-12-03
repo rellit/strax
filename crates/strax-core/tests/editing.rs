@@ -58,7 +58,7 @@ fn enter_uses_the_dominant_line_ending_and_keeps_indentation() {
 #[test]
 fn tab_inserts_a_tab_character_when_indenting_with_tabs() {
     let mut document = doc("x");
-    document.set_indentation(strax_core::Indentation::Tab);
+    document.set_indentation(strax_core::Indentation::Tabs(4));
     document.apply(Command::Tab);
     assert_eq!(document.contents(), "\tx");
 }

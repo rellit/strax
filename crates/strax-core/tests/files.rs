@@ -108,7 +108,19 @@ fn encodings_are_detected_with_their_origin() {
             "windows-1252.txt",
             TextEncoding::Legacy(strax_core::encoding_rs::WINDOWS_1252),
             false,
-            EncodingOrigin::Fallback,
+            EncodingOrigin::Guessed,
+        ),
+        (
+            "windows-1251.txt",
+            TextEncoding::Legacy(strax_core::encoding_rs::WINDOWS_1251),
+            false,
+            EncodingOrigin::Guessed,
+        ),
+        (
+            "shift-jis.txt",
+            TextEncoding::Legacy(strax_core::encoding_rs::SHIFT_JIS),
+            false,
+            EncodingOrigin::Guessed,
         ),
         (
             "empty.txt",
@@ -131,6 +143,28 @@ fn encodings_are_detected_with_their_origin() {
 }
 
 #[test]
+fn only_files_without_bom_that_are_not_utf8_count_as_guessed() {
+    let guessed: Vec<&str> = small_fixtures()
+        .iter()
+        .filter(|fixture| fixture.file_name != "binary.bin")
+        .filter(|fixture| match Document::from_bytes(&fixture.bytes) {
+            Loaded::Text(document) => document.encoding().origin.is_guess(),
+            Loaded::Binary { .. } => false,
+        })
+        .map(|fixture| fixture.file_name)
+        .collect();
+    assert_eq!(
+        guessed,
+        [
+            "utf16le-nobom.txt",
+            "windows-1252.txt",
+            "windows-1251.txt",
+            "shift-jis.txt"
+        ]
+    );
+}
+
+#[test]
 fn decoded_text_is_correct_for_bom_and_legacy_encodings() {
     let Loaded::Text(utf16) = Document::from_bytes(&fixture("utf16le-bom.txt").bytes) else {
         panic!()
@@ -150,6 +184,16 @@ fn decoded_text_is_correct_for_bom_and_legacy_encodings() {
             .text
             .starts_with("Größenänderung für Übersicht – Preis 5 €")
     );
+
+    let Loaded::Text(russian) = Document::from_bytes(&fixture("windows-1251.txt").bytes) else {
+        panic!()
+    };
+    assert!(russian.line(0).text.starts_with("Изменить размер окна"));
+
+    let Loaded::Text(japanese) = Document::from_bytes(&fixture("shift-jis.txt").bytes) else {
+        panic!()
+    };
+    assert!(japanese.line(0).text.starts_with("日本語のテキストです。"));
 }
 
 #[test]

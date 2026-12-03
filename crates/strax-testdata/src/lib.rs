@@ -60,6 +60,24 @@ pub fn small_fixtures() -> Vec<Fixture> {
             bytes: windows_1252_text(8 * 1024),
         },
         Fixture {
+            file_name: "windows-1251.txt",
+            description: "Russian text in Windows-1251, CRLF",
+            bytes: legacy_text(
+                encoding_rs::WINDOWS_1251,
+                "Изменить размер окна – открыть файл, сохранить «как есть». Привет, мир!\r\n",
+                8 * 1024,
+            ),
+        },
+        Fixture {
+            file_name: "shift-jis.txt",
+            description: "Japanese text in Shift_JIS, CRLF",
+            bytes: legacy_text(
+                encoding_rs::SHIFT_JIS,
+                "日本語のテキストです。ファイルを開いて、編集して、保存します。文字コードはシフトJISです。\r\n",
+                8 * 1024,
+            ),
+        },
+        Fixture {
             file_name: "mixed-eol.txt",
             description: "Mixed line endings: LF, CRLF and CR",
             bytes: mixed_eol_text().into_bytes(),
@@ -193,15 +211,24 @@ fn ascii_text(size: usize, eol: &str) -> String {
 }
 
 fn windows_1252_text(size: usize) -> Vec<u8> {
-    let sample = "Größenänderung für Übersicht – Preis 5 € „Zitat“ • Maß Straße\r\n";
+    legacy_text(
+        encoding_rs::WINDOWS_1252,
+        "Größenänderung für Übersicht – Preis 5 € „Zitat“ • Maß Straße\r\n",
+        size,
+    )
+}
+
+/// `sample` repeated to about `size` bytes, encoded in a legacy encoding.
+fn legacy_text(encoding: &'static encoding_rs::Encoding, sample: &str, size: usize) -> Vec<u8> {
     let mut text = String::new();
     while text.len() < size {
         text.push_str(sample);
     }
-    let (bytes, _, unmappable) = encoding_rs::WINDOWS_1252.encode(&text);
+    let (bytes, _, unmappable) = encoding.encode(&text);
     assert!(
         !unmappable,
-        "fixture text must be representable in Windows-1252"
+        "fixture text must be representable in {}",
+        encoding.name()
     );
     bytes.into_owned()
 }

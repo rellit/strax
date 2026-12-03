@@ -10,7 +10,7 @@ use ropey::{Rope, RopeSlice};
 use crate::command::Command;
 use crate::encoding::{self, Detection, EncodingInfo};
 use crate::grapheme::next_boundary;
-use crate::history::{EditKind, History};
+use crate::history::{EditKind, History, Meta};
 use crate::indent::Indentation;
 use crate::language::Language;
 use crate::line_ending::{LineEnding, LineEndingStats};
@@ -44,9 +44,13 @@ pub struct Line<'a> {
 pub struct Document {
     pub(crate) text: Rope,
     pub(crate) encoding: EncodingInfo,
-    had_decode_errors: bool,
+    /// Bytes were invalid in the encoding and became U+FFFD.
+    pub(crate) had_decode_errors: bool,
+    /// The user confirmed saving although the original bytes are lost.
+    pub(crate) lossy_save_allowed: bool,
     pub(crate) line_ending: LineEnding,
-    line_ending_stats: LineEndingStats,
+    /// Kept current with every edit; the status bar shows it.
+    pub(crate) line_ending_stats: LineEndingStats,
     pub(crate) selections: Selections,
     pub(crate) history: History,
     pub(crate) indentation: Indentation,
@@ -106,12 +110,13 @@ impl Document {
         }
     }
 
-    fn from_text(text: Rope, encoding: EncodingInfo, had_decode_errors: bool) -> Self {
+    pub(crate) fn from_text(text: Rope, encoding: EncodingInfo, had_decode_errors: bool) -> Self {
         let line_ending_stats = LineEndingStats::scan(text.chunks());
         Self {
             text,
             encoding,
             had_decode_errors,
+            lossy_save_allowed: false,
             line_ending: line_ending_stats.dominant().unwrap_or(LineEnding::native()),
             line_ending_stats,
             selections: Selections::single(Selection::cursor(0)),
@@ -151,9 +156,20 @@ impl Document {
         self.line_ending
     }
 
-    /// Line endings found when the document was loaded.
-    pub fn line_ending_stats(&self) -> LineEndingStats {
-        self.line_ending_stats
+    /// Encoding, line ending and indentation, which some transactions change
+    /// along with the text.
+    pub(crate) fn meta(&self) -> Meta {
+        Meta {
+            encoding: self.encoding,
+            line_ending: self.line_ending,
+            indentation: self.indentation,
+        }
+    }
+
+    pub(crate) fn set_meta(&mut self, meta: Meta) {
+        self.encoding = meta.encoding;
+        self.line_ending = meta.line_ending;
+        self.indentation = meta.indentation;
     }
 
     /// Width of a tab in columns.
@@ -291,6 +307,8 @@ impl Document {
             Command::Cut => self.cut(),
             Command::Undo => self.undo(),
             Command::Redo => self.redo(),
+            Command::ConvertLineEndings(target) => self.convert_line_endings(target),
+            Command::ConvertIndentation(target) => self.convert_indentation(target),
         };
         if changed {
             self.revision += 1;
@@ -324,8 +342,7 @@ impl Document {
 
     /// Length of a line in chars without its line ending.
     pub(crate) fn line_content_len(&self, line: usize) -> usize {
-        let slice = self.text.line(line);
-        slice.len_chars() - ending_of(&slice).map_or(0, |ending| ending.as_str().len())
+        content_len(&self.text.line(line))
     }
 
     /// Sets new selections as a cursor step that Ctrl+U can take back.
@@ -346,7 +363,13 @@ impl Document {
 /// How many cursor steps Ctrl+U can take back.
 const CURSOR_HISTORY_LIMIT: usize = 100;
 
-fn ending_of(line: &RopeSlice) -> Option<LineEnding> {
+/// Length of a line in chars without its line ending.
+pub(crate) fn content_len(line: &RopeSlice) -> usize {
+    line.len_chars() - ending_of(line).map_or(0, |ending| ending.as_str().len())
+}
+
+/// The line ending a line (as ropey returns it) ends with.
+pub(crate) fn ending_of(line: &RopeSlice) -> Option<LineEnding> {
     let len = line.len_chars();
     match (
         len.checked_sub(2).map(|i| line.char(i)),

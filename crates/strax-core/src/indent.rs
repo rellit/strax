@@ -1,16 +1,22 @@
-//! Indentation: the Tab key, indenting and outdenting lines.
+//! Indentation: the Tab key, indenting and outdenting lines, detecting and
+//! converting how a file indents.
+
+use std::cmp::Reverse;
 
 use crate::document::Document;
 use crate::history::EditKind;
 use crate::selection::{Selection, Selections};
 use crate::transaction::{Applied, Change};
 
+/// How many lines indentation detection looks at.
+const DETECTION_LINES: usize = 10_000;
+
 /// How a document indents: with tab characters or a number of spaces. The
 /// width is also the tab width for display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Indentation {
-    /// Tab characters, displayed four columns wide.
-    Tab,
+    /// Tab characters, displayed this many columns wide.
+    Tabs(usize),
     /// This many spaces per level; tabs are displayed as wide.
     Spaces(usize),
 }
@@ -25,15 +31,14 @@ impl Indentation {
     /// Columns per indentation level and per tab stop.
     pub fn width(self) -> usize {
         match self {
-            Indentation::Tab => 4,
-            Indentation::Spaces(width) => width.max(1),
+            Indentation::Tabs(width) | Indentation::Spaces(width) => width.max(1),
         }
     }
 
     /// One level of indentation as text.
     pub fn unit(self) -> String {
         match self {
-            Indentation::Tab => "\t".into(),
+            Indentation::Tabs(_) => "\t".into(),
             Indentation::Spaces(width) => " ".repeat(width.max(1)),
         }
     }
@@ -64,7 +69,7 @@ impl Document {
         let indentation = self.indentation;
         self.replace_each(EditKind::Typing, true, |document, selection| {
             let text = match indentation {
-                Indentation::Tab => "\t".to_string(),
+                Indentation::Tabs(_) => "\t".to_string(),
                 Indentation::Spaces(width) => {
                     let column = document.visual_column(selection.start());
                     " ".repeat(width - column % width)
@@ -115,6 +120,89 @@ impl Document {
         self.transact(EditKind::Other, false, changes, map_selections)
     }
 
+    /// What the first lines of the file indent with: tabs (shown
+    /// `tab_width` wide) when most indented lines start with a tab, else
+    /// spaces of the most frequent step between neighbouring lines. `None`
+    /// when nothing is indented, so the settings decide.
+    pub fn detect_indentation(&self, tab_width: usize) -> Option<Indentation> {
+        let mut tab_lines = 0;
+        let mut space_lines = 0;
+        // How often the indentation changes by 2..=8 spaces between lines.
+        // A step of one is comment alignment (` * `), not a level.
+        let mut steps = [0usize; 9];
+        let mut previous: Option<usize> = None;
+        for line in self.text.lines().take(DETECTION_LINES) {
+            let leading = LeadingWhitespace::of(line.chars());
+            if leading.blank {
+                continue;
+            }
+            if leading.tabs > 0 {
+                tab_lines += 1;
+                previous = None;
+                continue;
+            }
+            if leading.spaces > 0 {
+                space_lines += 1;
+            }
+            if let Some(previous) = previous {
+                let step = previous.abs_diff(leading.spaces);
+                if (2..steps.len()).contains(&step) {
+                    steps[step] += 1;
+                }
+            }
+            previous = Some(leading.spaces);
+        }
+        if tab_lines > space_lines {
+            return Some(Indentation::Tabs(tab_width));
+        }
+        let (width, count) = (2..steps.len())
+            .map(|width| (width, steps[width]))
+            .max_by_key(|&(width, count)| (count, Reverse(width)))?;
+        (count > 0).then_some(Indentation::Spaces(width))
+    }
+
+    /// Rewrites the leading whitespace of every line from the current
+    /// indentation to `target`, keeping the number of levels; the rest of a
+    /// level stays spaces. One undo step together with the new setting.
+    pub(crate) fn convert_indentation(&mut self, target: Indentation) -> bool {
+        let old_width = self.indentation.width();
+        let mut changes = Vec::new();
+        let mut line_start = 0;
+        for line in self.text.lines() {
+            let leading: String = line
+                .chars()
+                .take_while(|ch| *ch == ' ' || *ch == '\t')
+                .collect();
+            let width = leading.chars().fold(0, |column, ch| match ch {
+                '\t' => (column / old_width + 1) * old_width,
+                _ => column + 1,
+            });
+            let converted = format!(
+                "{}{}",
+                target.unit().repeat(width / old_width),
+                " ".repeat(width % old_width)
+            );
+            if converted != leading {
+                let end = line_start + leading.chars().count();
+                changes.push(Change {
+                    start: line_start,
+                    end,
+                    text: converted,
+                });
+            }
+            line_start += line.len_chars();
+        }
+        if changes.is_empty() {
+            // Nothing in the file changes, so this is only the setting.
+            let changed = self.indentation != target;
+            self.indentation = target;
+            return changed;
+        }
+        let mut meta = self.meta();
+        meta.indentation = target;
+        self.transact_with_meta(EditKind::Other, false, changes, map_selections, meta)
+    }
+
     /// Every line touched by a selection, once, in order. A selection that
     /// ends at the start of a line does not include that line.
     fn selected_lines(&self) -> Vec<usize> {
@@ -135,6 +223,36 @@ impl Document {
     }
 }
 
+/// The whitespace a line starts with.
+struct LeadingWhitespace {
+    spaces: usize,
+    tabs: usize,
+    /// The line has nothing but whitespace.
+    blank: bool,
+}
+
+impl LeadingWhitespace {
+    fn of(chars: impl Iterator<Item = char>) -> Self {
+        let mut leading = Self {
+            spaces: 0,
+            tabs: 0,
+            blank: true,
+        };
+        for ch in chars {
+            match ch {
+                ' ' => leading.spaces += 1,
+                '\t' => leading.tabs += 1,
+                '\r' | '\n' => break,
+                _ => {
+                    leading.blank = false;
+                    break;
+                }
+            }
+        }
+        leading
+    }
+}
+
 fn map_selections(applied: &Applied, before: &Selections) -> Selections {
     let mapped: Vec<Selection> = before
         .iter()
@@ -149,7 +267,7 @@ mod tests {
 
     #[test]
     fn a_unit_is_one_level() {
-        assert_eq!(Indentation::Tab.unit(), "\t");
+        assert_eq!(Indentation::Tabs(8).unit(), "\t");
         assert_eq!(Indentation::Spaces(2).unit(), "  ");
     }
 }

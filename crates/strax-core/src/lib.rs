@@ -35,10 +35,11 @@ pub use diff::{
 };
 pub use document::{Document, Line, Loaded};
 pub use encoding::{
-    BINARY_SNIFF_LEN, Detection, EncodingInfo, EncodingOrigin, TextEncoding, detect,
+    BINARY_SNIFF_LEN, Detection, EncodingInfo, EncodingOrigin, GUESS_SNIFF_LEN, TextEncoding,
+    detect,
 };
 pub use indent::Indentation;
-pub use io::{SaveError, write_file_atomically};
+pub use io::{SaveError, UnmappableChar, write_file_atomically};
 pub use language::{CommentTokens, Context, Language, Scope};
 pub use line_ending::{LineEnding, LineEndingStats};
 pub use selection::{Selection, Selections};

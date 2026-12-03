@@ -6,9 +6,11 @@ use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
 use memmap2::Mmap;
+use ropey::Rope;
 
 use crate::document::{Document, Loaded};
-use crate::encoding::{self, EncodeError};
+use crate::encoding::{self, EncodeError, EncodingInfo, EncodingOrigin, TextEncoding};
+use crate::history::{EditKind, Edits};
 use crate::language::Language;
 
 /// Files from this size on are memory-mapped instead of read into a buffer.
@@ -21,10 +23,11 @@ pub enum SaveError {
     NoPath,
     Io(io::Error),
     /// A character cannot be represented in the document's encoding.
-    Unmappable {
-        line: usize,
-        column: usize,
-        ch: char,
+    Unmappable(UnmappableChar),
+    /// The file had bytes that are invalid in its encoding; they became
+    /// U+FFFD and saving would lose them. Call
+    /// [`Document::allow_lossy_save`] once the user agrees.
+    LossyDecode {
         encoding: &'static str,
     },
 }
@@ -34,19 +37,39 @@ impl fmt::Display for SaveError {
         match self {
             Self::NoPath => write!(f, "the document has no file name yet"),
             Self::Io(error) => write!(f, "{error}"),
-            Self::Unmappable {
-                line,
-                column,
-                ch,
-                encoding,
-            } => write!(
+            Self::Unmappable(unmappable) => write!(f, "{unmappable}"),
+            Self::LossyDecode { encoding } => write!(
                 f,
-                "'{ch}' (U+{:04X}) at line {line}, column {column} cannot be written in {encoding}",
-                u32::from(*ch)
+                "the file has bytes that are invalid in {encoding}; saving replaces them with U+FFFD"
             ),
         }
     }
 }
+
+/// The first character an encoding cannot represent; positions count from 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnmappableChar {
+    pub line: usize,
+    pub column: usize,
+    pub ch: char,
+    pub encoding: &'static str,
+}
+
+impl fmt::Display for UnmappableChar {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "'{}' (U+{:04X}) at line {}, column {} cannot be written in {}",
+            self.ch,
+            u32::from(self.ch),
+            self.line,
+            self.column,
+            self.encoding
+        )
+    }
+}
+
+impl std::error::Error for UnmappableChar {}
 
 impl std::error::Error for SaveError {}
 
@@ -57,49 +80,125 @@ impl From<io::Error> for SaveError {
 }
 
 impl Document {
-    /// Opens a file. Large files are memory-mapped.
+    /// Opens a file and detects its encoding. Large files are memory-mapped.
     pub fn open(path: &Path) -> io::Result<Loaded> {
-        let file = File::open(path)?;
-        let len = file.metadata()?.len();
-        let loaded = if len >= MMAP_THRESHOLD {
-            // SAFETY: Mapping a file is unsafe because another process could
-            // change or truncate it while it is mapped. The map lives only for
-            // this call: its bytes are decoded and copied into the rope right
-            // away, then it is dropped. A concurrent truncation could at worst
-            // fault (SIGBUS) during that copy; for files of at least 1 MiB the
-            // saved copy is worth this documented risk of memory maps.
-            let map = unsafe { Mmap::map(&file)? };
-            Document::from_bytes(&map)
-        } else {
-            let mut bytes = Vec::with_capacity(len as usize);
-            (&file).read_to_end(&mut bytes)?;
-            Document::from_bytes(&bytes)
-        };
-        Ok(match loaded {
+        Ok(match read(path, Document::from_bytes)? {
             Loaded::Text(mut document) => {
-                document.path = Some(path.to_path_buf());
-                let first_line = document.line(0).text.into_owned();
-                document.language = Language::detect(Some(path), &first_line);
+                document.attach_path(path);
                 Loaded::Text(document)
             }
             binary => binary,
         })
     }
 
+    /// Reads a file again in an encoding the user chose ("reopen with"),
+    /// without looking for binary content. A byte order mark of that
+    /// encoding stays out of the text. The file is not changed.
+    pub fn open_with_encoding(path: &Path, encoding: TextEncoding) -> io::Result<Document> {
+        let mut document = read(path, |bytes| {
+            Document::from_bytes_with_encoding(bytes, encoding)
+        })?;
+        document.attach_path(path);
+        Ok(document)
+    }
+
+    /// Decodes bytes in the given encoding (see [`Document::open_with_encoding`]).
+    pub fn from_bytes_with_encoding(bytes: &[u8], encoding: TextEncoding) -> Document {
+        let info = EncodingInfo {
+            encoding,
+            bom: encoding.has_bom() && bytes.starts_with(encoding.bom()),
+            origin: EncodingOrigin::Chosen,
+        };
+        let decoded = encoding::decode(bytes, info);
+        Document::from_text(Rope::from_str(&decoded.text), info, decoded.had_errors)
+    }
+
+    fn attach_path(&mut self, path: &Path) {
+        self.path = Some(path.to_path_buf());
+        let first_line = self.line(0).text.into_owned();
+        self.language = Language::detect(Some(path), &first_line);
+    }
+
+    /// Changes the encoding the document is saved in ("save with"), as an
+    /// undo step that marks the document as changed. Refused with the first
+    /// character the encoding cannot represent; then nothing changes. The
+    /// byte order mark applies to UTF-8 and UTF-16 only.
+    pub fn set_encoding(
+        &mut self,
+        encoding: TextEncoding,
+        bom: bool,
+    ) -> Result<bool, UnmappableChar> {
+        let bom = bom && encoding.has_bom();
+        if self.encoding.encoding == encoding && self.encoding.bom == bom {
+            return Ok(false);
+        }
+        if let Some((char_index, ch)) = encoding::first_unmappable(self.text.chunks(), encoding) {
+            let (line, column) = self.char_to_line_col(char_index);
+            return Err(UnmappableChar {
+                line: line + 1,
+                column: column + 1,
+                ch,
+                encoding: encoding.name(),
+            });
+        }
+        let meta_before = self.meta();
+        self.encoding = EncodingInfo {
+            encoding,
+            bom,
+            origin: EncodingOrigin::Chosen,
+        };
+        let selections = self.selections.clone();
+        self.record(
+            Edits::Ranges(Vec::new()),
+            selections,
+            EditKind::Other,
+            false,
+            meta_before,
+        );
+        self.revision += 1;
+        Ok(true)
+    }
+
+    /// The user agreed to save a file whose invalid bytes became U+FFFD.
+    pub fn allow_lossy_save(&mut self) {
+        self.lossy_save_allowed = true;
+    }
+
     /// Saves to the file the document came from.
     pub fn save(&mut self) -> Result<(), SaveError> {
         let path = self.path.clone().ok_or(SaveError::NoPath)?;
+        self.check_lossy()?;
         self.write_file(&path)?;
-        self.saved_state = self.state;
+        self.saved(None);
         Ok(())
     }
 
     /// Saves to a new path, which becomes the document's path.
     pub fn save_as(&mut self, path: &Path) -> Result<(), SaveError> {
+        self.check_lossy()?;
         self.write_file(path)?;
-        self.path = Some(path.to_path_buf());
-        self.saved_state = self.state;
+        self.saved(Some(path));
         Ok(())
+    }
+
+    fn check_lossy(&self) -> Result<(), SaveError> {
+        if self.had_decode_errors && !self.lossy_save_allowed {
+            return Err(SaveError::LossyDecode {
+                encoding: self.encoding.encoding.name(),
+            });
+        }
+        Ok(())
+    }
+
+    /// After a save the file holds exactly the text, replacement characters
+    /// included.
+    fn saved(&mut self, path: Option<&Path>) {
+        if let Some(path) = path {
+            self.path = Some(path.to_path_buf());
+        }
+        self.saved_state = self.state;
+        self.had_decode_errors = false;
+        self.lossy_save_allowed = false;
     }
 
     /// The bytes `save` would write.
@@ -123,14 +222,35 @@ impl Document {
             EncodeError::Io(error) => SaveError::Io(error),
             EncodeError::Unmappable { char_index, ch } => {
                 let (line, column) = self.char_to_line_col(char_index);
-                SaveError::Unmappable {
+                SaveError::Unmappable(UnmappableChar {
                     line: line + 1,
                     column: column + 1,
                     ch,
                     encoding: self.encoding.encoding.name(),
-                }
+                })
             }
         }
+    }
+}
+
+/// Reads a file and hands its bytes to `decode`. Large files are
+/// memory-mapped.
+fn read<T>(path: &Path, decode: impl FnOnce(&[u8]) -> T) -> io::Result<T> {
+    let file = File::open(path)?;
+    let len = file.metadata()?.len();
+    if len >= MMAP_THRESHOLD {
+        // SAFETY: Mapping a file is unsafe because another process could
+        // change or truncate it while it is mapped. The map lives only for
+        // this call: its bytes are decoded and copied into the rope right
+        // away, then it is dropped. A concurrent truncation could at worst
+        // fault (SIGBUS) during that copy; for files of at least 1 MiB the
+        // saved copy is worth this documented risk of memory maps.
+        let map = unsafe { Mmap::map(&file)? };
+        Ok(decode(&map))
+    } else {
+        let mut bytes = Vec::with_capacity(len as usize);
+        (&file).read_to_end(&mut bytes)?;
+        Ok(decode(&bytes))
     }
 }
 

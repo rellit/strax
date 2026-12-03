@@ -1,5 +1,8 @@
 //! Commands the user interface sends to a document.
 
+use crate::indent::Indentation;
+use crate::line_ending::LineEnding;
+
 /// An editing or cursor command. The user interface translates keys and mouse
 /// input into commands; it never changes the text itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +74,12 @@ pub enum Command {
     Cut,
     Undo,
     Redo,
+    /// Convert every line break to one kind, as one undo step; new lines get
+    /// it from then on.
+    ConvertLineEndings(LineEnding),
+    /// Rewrite the leading whitespace of every line for another indentation,
+    /// keeping the levels, as one undo step.
+    ConvertIndentation(Indentation),
 }
 
 /// Cursor movements.
