@@ -9,6 +9,7 @@ use memmap2::Mmap;
 
 use crate::document::{Document, Loaded};
 use crate::encoding::{self, EncodeError};
+use crate::language::Language;
 
 /// Files from this size on are memory-mapped instead of read into a buffer.
 const MMAP_THRESHOLD: u64 = 1024 * 1024;
@@ -77,6 +78,8 @@ impl Document {
         Ok(match loaded {
             Loaded::Text(mut document) => {
                 document.path = Some(path.to_path_buf());
+                let first_line = document.line(0).text.into_owned();
+                document.language = Language::detect(Some(path), &first_line);
                 Loaded::Text(document)
             }
             binary => binary,

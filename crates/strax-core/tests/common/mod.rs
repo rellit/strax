@@ -2,7 +2,8 @@
 //!
 //! `|` is a cursor. A selection is written with its anchor as `[` before the
 //! cursor (`[abc|`) or as `]` after it (`|abc]`). Tests describe the state
-//! before and after a key sequence in this notation.
+//! before and after a key sequence in this notation. In marked input a
+//! literal bracket is written with a backslash: `\\[x\\]` in Rust source.
 
 #![allow(dead_code)] // Each test file uses a different part of the helpers.
 
@@ -29,7 +30,16 @@ pub fn parse(marked: &str) -> (String, Vec<Selection>) {
     let mut anchor: Option<usize> = None;
     let mut open_head: Option<usize> = None;
     let mut chars = 0;
+    let mut escaped = false;
     for ch in marked.chars() {
+        if escaped || (ch == '\\' && !escaped) {
+            if escaped {
+                text.push(ch);
+                chars += 1;
+            }
+            escaped = !escaped;
+            continue;
+        }
         match ch {
             '[' => anchor = Some(chars),
             '|' => {

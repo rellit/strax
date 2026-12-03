@@ -3,18 +3,22 @@
 //! Pure Rust without any GUI, window or graphics dependency. The user interface
 //! sends [`Command`]s and asks a [`Document`] only for the visible lines.
 
+mod autoclose;
 mod clipboard;
 mod command;
 mod config;
+mod context;
 mod cursors;
 mod document;
 mod encoding;
+mod enter;
 mod grapheme;
 mod history;
 mod indent;
 mod io;
 mod language;
 mod line_ending;
+mod markup;
 mod motion;
 mod selection;
 mod session;

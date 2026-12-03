@@ -9,9 +9,10 @@ use ropey::{Rope, RopeSlice};
 
 use crate::command::Command;
 use crate::encoding::{self, Detection, EncodingInfo};
-use crate::grapheme::{next_boundary, prev_boundary};
+use crate::grapheme::next_boundary;
 use crate::history::{EditKind, History};
 use crate::indent::Indentation;
+use crate::language::Language;
 use crate::line_ending::{LineEnding, LineEndingStats};
 use crate::selection::{Selection, Selections};
 use crate::transaction::Change;
@@ -56,6 +57,13 @@ pub struct Document {
     pub(crate) revision: u64,
     pub(crate) text_revision: u64,
     pub(crate) path: Option<PathBuf>,
+    pub(crate) language: Language,
+    /// Typing rules: brackets and quotes, and tags.
+    pub(crate) auto_close: bool,
+    pub(crate) auto_close_tags: bool,
+    /// Positions of characters typing rules added, sorted; typing the same
+    /// character there moves over it.
+    pub(crate) auto_closers: Vec<usize>,
     /// Earlier cursor states for Ctrl+U, newest last.
     pub(crate) cursor_history: Vec<Selections>,
     /// Ctrl+D started from a word under the cursor: match whole words only.
@@ -80,6 +88,7 @@ impl Document {
     pub fn new_file(path: &std::path::Path) -> Self {
         let mut document = Self::new();
         document.path = Some(path.to_path_buf());
+        document.language = Language::detect(Some(path), "");
         document
     }
 
@@ -114,6 +123,10 @@ impl Document {
             revision: 0,
             text_revision: 0,
             path: None,
+            language: Language::PlainText,
+            auto_close: true,
+            auto_close_tags: true,
+            auto_closers: Vec::new(),
             cursor_history: Vec::new(),
             word_search: false,
             snapshot: RefCell::new(None),
@@ -241,13 +254,19 @@ impl Document {
         ) {
             self.word_search = false;
         }
+        if !matches!(
+            command,
+            Command::InsertText(_) | Command::Newline | Command::Backspace
+        ) {
+            self.auto_closers.clear();
+        }
         let changed = match command {
-            Command::InsertText(text) => self.insert_text(text),
+            Command::InsertText(text) => self.type_text(text),
             Command::Newline => self.newline(),
             Command::Tab => self.tab(),
             Command::Indent => self.indent(),
             Command::Outdent => self.outdent(),
-            Command::Backspace => self.delete_each(prev_boundary),
+            Command::Backspace => self.backspace(),
             Command::Delete => self.delete_each(next_boundary),
             Command::DeleteWordBackward => self.delete_each(word::previous_word_start),
             Command::DeleteWordForward => self.delete_each(word::next_word_end),
@@ -277,26 +296,6 @@ impl Document {
             self.revision += 1;
         }
         changed
-    }
-
-    fn insert_text(&mut self, text: String) -> bool {
-        let ends_with_whitespace = text.ends_with(char::is_whitespace);
-        self.replace_each(EditKind::Typing, ends_with_whitespace, |_, selection| {
-            Change {
-                start: selection.start(),
-                end: selection.end(),
-                text: text.clone(),
-            }
-        })
-    }
-
-    fn newline(&mut self) -> bool {
-        let eol = self.line_ending.as_str();
-        self.replace_each(EditKind::Other, true, |document, selection| Change {
-            start: selection.start(),
-            end: selection.end(),
-            text: format!("{eol}{}", document.indentation_before(selection.start())),
-        })
     }
 
     /// Deletes every selection, or from each cursor to the position `target`

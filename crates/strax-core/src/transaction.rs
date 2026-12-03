@@ -70,6 +70,22 @@ impl Applied {
         position.saturating_add_signed(delta)
     }
 
+    /// The new position of the character at an old position, or `None` if a
+    /// change removed it.
+    pub fn map_char(&self, position: usize) -> Option<usize> {
+        let mut delta: isize = 0;
+        for &(start, end, _, len) in &self.spans {
+            if position < start {
+                break;
+            }
+            if position < end {
+                return None;
+            }
+            delta += len as isize - (end - start) as isize;
+        }
+        Some(position.saturating_add_signed(delta))
+    }
+
     pub fn map_selection(&self, selection: &Selection) -> Selection {
         Selection {
             anchor: self.map(selection.anchor),

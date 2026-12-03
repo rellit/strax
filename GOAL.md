@@ -50,7 +50,7 @@ Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md
 
 ### M4 – Kern: Automatisches Schließen
 
-- [ ] Kriterien aus `docs/KONZEPT-LANG.md`, Abschnitt „Automatisches Schließen …“: Regeln je Format als Daten, alle genannten Formate, alle Kriterien als Tests (Tastenfolge → Text und Cursor), auch mit drei Cursorn.
+- [x] Kriterien aus `docs/KONZEPT-LANG.md`, Abschnitt „Automatisches Schließen …“: Regeln je Format als Daten, alle genannten Formate, alle Kriterien als Tests (Tastenfolge → Text und Cursor), auch mit drei Cursorn.
 
 ### M5 – Kern: Zeilenenden, Zeichensatz, Einrückung
 
@@ -140,3 +140,5 @@ Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md
 _(leer)_
 
 **M3 (3. Dezember 2026):** Mehrfachcursor und Zwischenablage im Kern: neue Befehle `ToggleCursor`, `AddCursorAbove/Below`, `AddNextOccurrence`, `SkipOccurrence`, `SelectAllOccurrences`, `CursorsAtLineEnds`, `ColumnSelect`, `UndoCursor`, `SingleCursor`, `Paste`, `Cut`, `Indent`/`Outdent`, Wortsprünge und Wort löschen; `Document::copy` liefert Text, Teile und „ganze Zeilen“. Transaktionen liegen jetzt in `transaction.rs` mit Positionsabbildung für beliebige Änderungslisten. Belege: 45 Tests in `crates/strax-core/tests/multi_cursor.rs` mit eigener Notation (`|` Cursor, `[…|` Auswahl), je Zeile der Tastentabelle einer. Messung: 10 000 Cursor, ein Zeichen tippen, Kern 4,2 ms Median (`docs/measurements/results-linux-multicursor.md`); das Bildzeit-Ziel prüft M11. Tab rückt jetzt mit der Einrückung des Dokuments ein (Standard vier Leerzeichen), der Spike-Test wurde angepasst.
+
+**M4 (3. Dezember 2026):** Automatisches Schließen im Kern (`autoclose.rs` mit Regeldaten je Sprache, `enter.rs`, `markup.rs`, `context.rs`). Jede Taste ergibt je Cursor einen Plan; alle Pläne eines Tastendrucks sind eine Transaktion und damit ein Undo-Schritt. Belege: 46 Tests in `crates/strax-core/tests/auto_close.rs`, alle Kriterien des Konzepts plus Regeln für JSON, Markdown (Codeblock, Listen, Aufgaben), C-artige Sprachen (`/**`), Python (`"""`, Einrücken nach `:`), YAML, TSX und reinen Text; verknüpftes Umbenennen von Tags auch mit drei Cursorn. Der Kontext kommt bis zur Anbindung von tree-sitter (M7) aus einer Abtastung der Zeile bzw. bei HTML/XML von höchstens 64 KB davor. Latenz je Tastendruck in 100 KB HTML: Kern 0,6–5,1 ms im Median (`docs/measurements/results-linux-autoclose.md`, unter Last durch parallele Builds). Nebenbei behoben: Spracherkennung schnitt erste Zeilen mitten im Zeichen.
