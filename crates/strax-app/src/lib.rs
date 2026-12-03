@@ -4,6 +4,7 @@
 pub mod appearance;
 pub mod display;
 pub mod file_tree;
+pub mod find_in_files;
 pub mod folders;
 pub mod highlights;
 pub mod icons;
