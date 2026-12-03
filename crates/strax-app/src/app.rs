@@ -8,6 +8,7 @@
 mod background;
 mod closing;
 mod files;
+mod frame_bench;
 mod persistence;
 mod search;
 mod view;
@@ -38,6 +39,7 @@ use crate::theme::EditorTheme;
 use crate::{BIN_NAME, app_name};
 
 use self::background::Background;
+use self::frame_bench::FrameBench;
 use self::persistence::Persistence;
 use self::workspace::{Answer, Content, Tab, Window};
 
@@ -172,6 +174,8 @@ pub struct App {
     remote_detected: Option<&'static str>,
     /// Ctrl+Shift+8 switched the invisible characters away from the setting.
     invisibles_toggled: bool,
+    /// `STRAX_BENCH_FRAMES`: frame times are measured.
+    frame_bench: Option<FrameBench>,
 }
 
 impl App {
@@ -204,6 +208,7 @@ impl App {
             shift_held: false,
             remote_detected: remote::detect(),
             invisibles_toggled: false,
+            frame_bench: FrameBench::from_env(),
         };
         app.theme = app.zoomed(app.session.zoom_percent);
         let mut tasks = vec![Task::perform(boot.opened, |opened| {
@@ -505,7 +510,7 @@ impl App {
     fn on_presented(&mut self, id: window::Id) -> Task<Message> {
         self.ack(id);
         if self.started {
-            return Task::none();
+            return self.bench_frame(id);
         }
         self.started = true;
         if self.startup.measuring()
@@ -529,7 +534,8 @@ impl App {
         let system_fonts = Task::perform(fonts::load_system_fonts_in_background(), |duration| {
             Message::SystemFontsLoaded(duration.unwrap_or_default())
         });
-        Task::batch([system_fonts, self.start_background()])
+        let bench = self.bench_frame(id);
+        Task::batch([system_fonts, self.start_background(), bench])
     }
 
     /// Opens a window as planned and loads its active tab.
