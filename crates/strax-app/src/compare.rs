@@ -87,6 +87,27 @@ impl Gap {
     }
 }
 
+/// The text of a side as it is now. Text revisions count per document, so
+/// a side that shows another document (a file loaded again) at the same
+/// revision is told apart by the identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TextVersion {
+    /// [`Document::identity`].
+    pub document: u64,
+    /// [`Document::text_revision`].
+    pub revision: u64,
+}
+
+impl TextVersion {
+    /// The version of `document`'s text.
+    pub fn of(document: &Document) -> Self {
+        Self {
+            document: document.identity(),
+            revision: document.text_revision(),
+        }
+    }
+}
+
 /// The placeholder rows of one side: which lines move down by how many
 /// rows. Cloning is cheap (the gaps are shared).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -437,7 +458,7 @@ struct InlineCache {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Stamp {
     generation: u64,
-    revisions: [u64; 2],
+    versions: [TextVersion; 2],
     options: CompareOptions,
 }
 
@@ -468,7 +489,7 @@ impl InlineMarks {
         }
         let stamp = Stamp {
             generation: alignment.generation,
-            revisions: documents.map(Document::text_revision),
+            versions: documents.map(TextVersion::of),
             options: *options,
         };
         let mut cache = self.cache.borrow_mut();
@@ -541,8 +562,8 @@ pub struct DiffRequest {
     pub generation: u64,
     /// The texts of both sides; cloning a rope is cheap.
     pub texts: [Rope; 2],
-    /// The text revisions of both documents, carried back in the report.
-    pub revisions: [u64; 2],
+    /// The text versions of both sides, carried back in the report.
+    pub versions: [TextVersion; 2],
     pub options: CompareOptions,
     /// Wait for [`DEBOUNCE`] without newer requests first (typing).
     pub debounce: bool,
@@ -552,8 +573,8 @@ pub struct DiffRequest {
 #[derive(Debug, Clone)]
 pub struct DiffReport {
     pub alignment: Alignment,
-    /// The text revisions the result belongs to.
-    pub revisions: [u64; 2],
+    /// The text versions the result belongs to.
+    pub versions: [TextVersion; 2],
     pub options: CompareOptions,
     /// From taking the request to the result.
     pub elapsed: Duration,
@@ -628,7 +649,7 @@ fn run(shared: &Shared, mut deliver: impl FnMut(DiffReport) -> bool) {
         };
         let report = DiffReport {
             alignment,
-            revisions: request.revisions,
+            versions: request.versions,
             options: request.options,
             elapsed: started.elapsed(),
         };

@@ -10,7 +10,7 @@ use std::time::Duration;
 use ropey::Rope;
 use strax_app::compare::{
     Alignment, CompareOptions, DiffRequest, DiffWorker, Gaps, HunkKind, InlineMarks, LineKind, Row,
-    Side, notice, split_lines,
+    Side, TextVersion, notice, split_lines,
 };
 use strax_core::{Document, Hunk, LineDiff, Loaded, Whitespace};
 
@@ -297,6 +297,24 @@ fn inline_marks_are_char_columns_on_each_side() {
 }
 
 #[test]
+fn a_side_that_shows_another_document_gets_new_inline_marks() {
+    // A file loaded again is a new document at the same text revision.
+    let left = document("value 1\n");
+    let (before, after) = (document("value 2\n"), document("other 1\n"));
+    let alignment = alignment(vec![hunk(0..1, 0..1)], [2, 2]);
+    let marks = InlineMarks::default();
+    let options = CompareOptions::default();
+    assert_eq!(
+        marks.line(&alignment, Side::Right, 0, [&left, &before], &options),
+        vec![6..7]
+    );
+    assert_eq!(
+        marks.line(&alignment, Side::Right, 0, [&left, &after], &options),
+        vec![0..5]
+    );
+}
+
+#[test]
 fn lines_without_a_partner_have_no_inline_marks() {
     let left = document("a\n");
     let right = document("a\nb\n");
@@ -346,7 +364,10 @@ fn request(generation: u64, left: &str, right: &str) -> DiffRequest {
     DiffRequest {
         generation,
         texts: [Rope::from_str(left), Rope::from_str(right)],
-        revisions: [generation, generation],
+        versions: [TextVersion {
+            document: 1,
+            revision: generation,
+        }; 2],
         options: CompareOptions::default(),
         debounce: false,
     }

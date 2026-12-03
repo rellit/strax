@@ -18,8 +18,8 @@ use iced::{Task, window};
 use rfd::AsyncFileDialog;
 
 use strax_app::compare::{
-    Alignment, CompareOptions, DiffReport, DiffRequest, DiffWorker, InlineMarks, Side, hunk_lines,
-    notice,
+    Alignment, CompareOptions, DiffReport, DiffRequest, DiffWorker, InlineMarks, Side, TextVersion,
+    hunk_lines, notice,
 };
 use strax_app::loader::LoadRequest;
 use strax_app::paths;
@@ -46,22 +46,22 @@ pub struct Comparison {
     pub views: [ViewState; 2],
     /// The rows of the last comparison.
     pub alignment: Alignment,
-    /// The text revisions `alignment` belongs to.
-    aligned: Option<[u64; 2]>,
+    /// The text versions `alignment` belongs to.
+    aligned: Option<[TextVersion; 2]>,
     pub inline: InlineMarks,
     pub options: CompareOptions,
     worker: Option<DiffWorker>,
     /// Counts the requests to the thread.
     generation: u64,
-    /// Text revisions and options of the last request.
-    requested: Option<([u64; 2], CompareOptions)>,
+    /// Text versions and options of the last request.
+    requested: Option<([TextVersion; 2], CompareOptions)>,
     /// The names of both sides.
     pub titles: [String; 2],
     /// Line endings or character sets differ.
     pub notice: Option<String>,
-    /// The difference F7 went to, and the revision of the focused
-    /// document right after; while it stays, F7 goes on from there.
-    jumped: Option<(usize, u64)>,
+    /// The difference F7 went to, and the focused document with its
+    /// revision right after; while they stay, F7 goes on from there.
+    jumped: Option<(usize, (u64, u64))>,
     /// Notes the first frame that shows differences (start-up measurement).
     pub probe: FrameProbe,
     pub times: CompareTimes,
@@ -202,8 +202,8 @@ impl Comparison {
     }
 
     /// Whether the rows belong to the texts as they are.
-    fn current(&self, revisions: [u64; 2]) -> bool {
-        self.aligned == Some(revisions)
+    fn current(&self, versions: [TextVersion; 2]) -> bool {
+        self.aligned == Some(versions)
     }
 
     /// The side source showing tab `id`, if any.
@@ -221,8 +221,8 @@ struct Sync {
     close: bool,
     titles: [String; 2],
     notice: Option<String>,
-    /// Texts and revisions to compare.
-    request: Option<([ropey::Rope; 2], [u64; 2])>,
+    /// Texts and their versions to compare.
+    request: Option<([ropey::Rope; 2], [TextVersion; 2])>,
     /// Side tabs to load first.
     load: Vec<(window::Id, TabId)>,
     /// Side views to report their lines again (another view of the same
@@ -368,7 +368,7 @@ impl App {
     /// they are.
     pub(super) fn rows_current(&self, comparison: &Comparison) -> bool {
         self.side_documents(comparison)
-            .is_some_and(|documents| comparison.current(documents.map(Document::text_revision)))
+            .is_some_and(|documents| comparison.current(documents.map(TextVersion::of)))
     }
 
     /// The documents of both sides, once both are loaded.
@@ -434,9 +434,9 @@ impl App {
             return sync;
         };
         sync.notice = notice([left, right]);
-        let revisions = [left.text_revision(), right.text_revision()];
-        if comparison.requested != Some((revisions, comparison.options)) {
-            sync.request = Some(([left.rope(), right.rope()], revisions));
+        let versions = [TextVersion::of(left), TextVersion::of(right)];
+        if comparison.requested != Some((versions, comparison.options)) {
+            sync.request = Some(([left.rope(), right.rope()], versions));
         }
         sync
     }
@@ -461,8 +461,8 @@ impl App {
             }
         }
         let mut tasks = loads;
-        if let Some((texts, revisions)) = sync.request {
-            tasks.push(request_comparison(comparison, id, tab, texts, revisions));
+        if let Some((texts, versions)) = sync.request {
+            tasks.push(request_comparison(comparison, id, tab, texts, versions));
         }
         Task::batch(tasks)
     }
@@ -591,10 +591,10 @@ impl App {
         if report.alignment.generation <= comparison.alignment.generation {
             return;
         }
-        if comparison.aligned != Some(report.revisions) {
+        if comparison.aligned != Some(report.versions) {
             comparison.jumped = None;
         }
-        comparison.aligned = Some(report.revisions);
+        comparison.aligned = Some(report.versions);
         comparison.alignment = report.alignment;
         comparison.times.compared.get_or_insert_with(Instant::now);
         comparison.times.took.get_or_insert(report.elapsed);
@@ -622,7 +622,8 @@ impl App {
         let (line, _) = document.cursor_line_col();
         let row = match comparison.jumped {
             Some((hunk, revision))
-                if revision == document.revision() && hunk < alignment.hunks.len() =>
+                if revision == (document.identity(), document.revision())
+                    && hunk < alignment.hunks.len() =>
             {
                 alignment.hunk_rows(hunk).start
             }
@@ -648,7 +649,7 @@ impl App {
                 column: 0,
                 extend: false,
             });
-            revision = Some(document.revision());
+            revision = Some((document.identity(), document.revision()));
         }
         if let Some(comparison) = self.comparison_mut(id, tab) {
             comparison.jumped = revision.map(|revision| (hunk, revision));
@@ -727,7 +728,7 @@ impl App {
             return None;
         };
         let documents = self.side_documents(comparison)?;
-        if !comparison.current(documents.map(Document::text_revision)) {
+        if !comparison.current(documents.map(TextVersion::of)) {
             return None;
         }
         let hunk = comparison.alignment.hunks.get(hunk)?;
@@ -928,7 +929,7 @@ fn request_comparison(
     id: window::Id,
     tab: TabId,
     texts: [ropey::Rope; 2],
-    revisions: [u64; 2],
+    versions: [TextVersion; 2],
 ) -> Task<Message> {
     let mut task = Task::none();
     if comparison.worker.is_none() {
@@ -945,7 +946,7 @@ fn request_comparison(
             }
             Err(error) => {
                 comparison.notice = Some(format!("The comparison cannot start: {error}"));
-                comparison.requested = Some((revisions, comparison.options));
+                comparison.requested = Some((versions, comparison.options));
                 return Task::none();
             }
         }
@@ -958,12 +959,12 @@ fn request_comparison(
         worker.request(DiffRequest {
             generation: comparison.generation,
             texts,
-            revisions,
+            versions,
             options: comparison.options,
             debounce,
         });
     }
-    comparison.requested = Some((revisions, comparison.options));
+    comparison.requested = Some((versions, comparison.options));
     comparison.times.requested.get_or_insert_with(Instant::now);
     task
 }
