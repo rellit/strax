@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
 use iced::widget::{Id, button, column, container, row, text, text_input};
-use iced::{Background, Border, Color, Element, Font, Length, Padding, Shadow, Theme, Vector};
+use iced::{Background, Border, Color, Element, Font, Length, Padding, Shadow, Theme};
 use iced::{alignment, border};
 
 use strax_app::tabs::TabId;
@@ -263,7 +263,7 @@ impl SearchBar {
                     .rounded(CARD_RADIUS)
                     .width(1)
                     .color(look.ui_color(look.ui.border)),
-                shadow: look.shadow(),
+                shadow: look.shadow,
                 ..container::Style::default()
             });
         container(card)
@@ -340,24 +340,14 @@ pub struct Look {
     pub ui: UiColors,
     /// The interface font.
     pub font: Font,
-    /// Remote mode: a border instead of the shadow.
-    pub remote: bool,
+    /// The popup shadow of the chrome, empty in the remote mode and with the
+    /// software renderer (the bar keeps its border either way).
+    pub shadow: Shadow,
 }
 
 impl Look {
     fn ui_color(&self, value: strax_core::Color) -> Color {
         color(value)
-    }
-
-    fn shadow(&self) -> Shadow {
-        match self.ui.shadow {
-            Some(shadow) if !self.remote => Shadow {
-                color: color(shadow.color),
-                offset: Vector::new(shadow.x, shadow.y),
-                blur_radius: shadow.blur,
-            },
-            _ => Shadow::default(),
-        }
     }
 }
 

@@ -42,6 +42,7 @@ impl App {
             .probe(&window.probe)
             .invisibles(self.invisibles())
             .remote(self.remote())
+            .shadow(look.popup_shadow())
             .find(search.and_then(SearchBar::find_marks))
             .highlights(active.and_then(|tab| tab.syntax.highlights.as_ref()))
             .top_inset(inset);
@@ -52,7 +53,7 @@ impl App {
             let bar_look = search_bar::Look {
                 ui: self.theme.source.ui,
                 font: look.font,
-                remote: self.remote(),
+                shadow: look.popup_shadow(),
             };
             editor = editor.push(bar.view(bar_look).map(WindowEvent::Search));
         }

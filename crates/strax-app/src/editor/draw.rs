@@ -11,7 +11,7 @@ use iced::advanced::Renderer as _;
 use iced::advanced::graphics::text::Paragraph;
 use iced::advanced::renderer::Quad;
 use iced::advanced::text::{self, Paragraph as _, Renderer as _};
-use iced::{Border, Color, Pixels, Point, Rectangle, Shadow, Size, Vector, alignment};
+use iced::{Border, Color, Pixels, Point, Rectangle, Size, Vector, alignment};
 
 use strax_core::{CursorShape, Document, Selection};
 
@@ -147,15 +147,7 @@ impl Editor<'_> {
             .x
             .min(bounds.x + bounds.width - area.width - 4.0)
             .max(bounds.x);
-        // Remote mode: a border only, no shadow (DESIGN.md).
-        let shadow = ui
-            .shadow
-            .filter(|_| !self.remote)
-            .map_or(Shadow::default(), |shadow| Shadow {
-                color: color(shadow.color),
-                offset: Vector::new(shadow.x, shadow.y),
-                blur_radius: shadow.blur,
-            });
+        let shadow = self.shadow;
         renderer.with_layer(bounds, |renderer| {
             let quad = Quad {
                 bounds: area,
