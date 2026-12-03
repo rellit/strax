@@ -19,6 +19,8 @@ const DEFAULT_FILE: &str = "utf8-100k.txt";
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// Pause between runs, so the desktop has settled after the last window.
 const PAUSE: Duration = Duration::from_millis(300);
+/// Environment variables that change what is measured; noted in the results.
+const ENVIRONMENT: &[&str] = &["WGPU_BACKEND", "WGPU_POWER_PREF", "FONTCONFIG_FILE"];
 /// The measures in the order of the start-up phases.
 const MEASURES: &[(&str, &str)] = &[
     ("t_main_ms", "Prozessstart → `main`"),
@@ -43,6 +45,9 @@ struct Options {
     /// Appended to the result file name, for variants such as another
     /// `WGPU_BACKEND` (the child process inherits the environment).
     label: Option<String>,
+    /// A shell command run before every start, outside the measurement, e.g.
+    /// to drop files from the cache for a cold start.
+    before: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
@@ -52,6 +57,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         file: testdata_dir().join(DEFAULT_FILE),
         build: true,
         label: None,
+        before: None,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -77,6 +83,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--file" => options.file = PathBuf::from(value()?),
             "--no-build" => options.build = false,
             "--label" => options.label = Some(value()?),
+            "--before" => options.before = Some(value()?),
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -105,6 +112,9 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
 
     let mut runs = Vec::new();
     for run in 1..=options.runs {
+        if let Some(command) = &options.before {
+            run_shell(command, &binary, &options.file)?;
+        }
         std::thread::sleep(PAUSE);
         let line = run_once(&binary, &options)?;
         eprintln!("run {run}/{}: {line}", options.runs);
@@ -137,6 +147,31 @@ fn binary_path() -> Result<PathBuf, String> {
     Ok(workspace_root()
         .join("target/release")
         .join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
+}
+
+/// Runs `command` through the shell. The binary and the measured file are
+/// passed as `$1` and `$2` on Unix and appended to the command on Windows.
+fn run_shell(command: &str, binary: &Path, file: &Path) -> Result<(), String> {
+    let mut shell = if cfg!(windows) {
+        let mut shell = Command::new("cmd");
+        shell.arg("/C").arg(command);
+        shell
+    } else {
+        let mut shell = Command::new("sh");
+        shell.args(["-c", command, "sh"]);
+        shell
+    };
+    let status = shell
+        .arg(binary)
+        .arg(file)
+        .current_dir(workspace_root())
+        .status()
+        .map_err(|error| format!("cannot run {command}: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{command} failed: {status}"))
+    }
 }
 
 fn run_once(binary: &Path, options: &Options) -> Result<String, String> {
@@ -397,9 +432,14 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
         };
         let _ = writeln!(
             out,
-            "\nZiel „Kaltstart bis editierbar < 150 ms“: Median {median:.1} ms – {}; p95 {p95:.1} ms – {}. Die Läufe sind Warmstarts (Programm und Datei im Dateicache).",
+            "\nZiel „Kaltstart bis editierbar < 150 ms“: Median {median:.1} ms – {}; p95 {p95:.1} ms – {}. {}",
             verdict(median),
-            verdict(p95)
+            verdict(p95),
+            match &options.before {
+                Some(command) =>
+                    format!("Vor jedem Lauf lief `{command}` (außerhalb der Messung)."),
+                None => "Die Läufe sind Warmstarts (Programm und Datei im Dateicache).".into(),
+            }
         );
     }
 
@@ -431,8 +471,21 @@ fn file_option(options: &Options) -> String {
     if let Some(label) = &options.label {
         text.push_str(&format!(" --label {label}"));
     }
-    if let Ok(backend) = std::env::var("WGPU_BACKEND") {
-        text = format!("{text}` mit `WGPU_BACKEND={backend}");
+    if let Some(command) = &options.before {
+        text.push_str(&format!(" --before '{command}'"));
+    }
+    let settings: Vec<String> = ENVIRONMENT
+        .iter()
+        .filter_map(|name| {
+            let value = std::env::var(name).ok()?;
+            let value = Path::new(&value)
+                .strip_prefix(workspace_root())
+                .map_or(value.clone(), |relative| relative.display().to_string());
+            Some(format!("{name}={value}"))
+        })
+        .collect();
+    if !settings.is_empty() {
+        text = format!("{text}` mit `{}", settings.join(" "));
     }
     text
 }

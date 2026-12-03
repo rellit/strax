@@ -15,7 +15,7 @@ commands:
   bench-startup     start the release build repeatedly and write median and p95
                     of the start-up times to docs/spike/results-<os>-<renderer>.md
                     [--renderer auto|gpu|software] [--runs 20] [--file PATH]
-                    [--no-build] [--label NAME]";
+                    [--no-build] [--label NAME] [--before COMMAND]";
 
 /// Size of the large log file (Leistungsziel: 100 MB bis erste Ansicht < 1 s).
 const LOG_SIZE: u64 = 100 * 1024 * 1024;
@@ -104,6 +104,34 @@ fn testdata_dir() -> PathBuf {
     workspace_root().join("testdata").join("generated")
 }
 
+/// The lines of utf8-100k.txt, grouped by script, for `scripts-<name>.txt`.
+const SCRIPT_SAMPLES: &[(&str, &str)] = &[
+    (
+        "latin",
+        "Größe ändern: Fenster schließt nicht, wenn Übergröße erreicht ist. Preis: 12,50 € – „Anführungszeichen“ und ‚einfache‘ … Ende.",
+    ),
+    (
+        "greek-cyrillic",
+        "Ελληνικά και κείμενο, Русский текст и ещё немного — gemischte Schriften.",
+    ),
+    (
+        "emoji",
+        "Emoji-Test: 👍 🎉 🚀 und zusammengesetzt 👩‍💻 sowie Hautton 👋🏽.",
+    ),
+    ("cjk", "日本語のテキスト, 한국어 — gemischte Schriften."),
+];
+
+/// `line` with a line number in front, repeated with LF until `size` bytes.
+fn repeat_line(line: &str, size: usize) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(size + 256);
+    let mut number = 1;
+    while bytes.len() < size {
+        bytes.extend_from_slice(format!("{number:05} {line}\n").as_bytes());
+        number += 1;
+    }
+    bytes
+}
+
 fn gen_testdata() -> Result<(), String> {
     let dir = testdata_dir();
     let io = |what: &Path, error: std::io::Error| format!("{}: {error}", what.display());
@@ -118,6 +146,14 @@ fn gen_testdata() -> Result<(), String> {
     let small_log = dir.join("log-100k.log");
     suni_testdata::write_log(&small_log, SMALL_LOG_SIZE).map_err(|error| io(&small_log, error))?;
     println!("{SMALL_LOG_SIZE:>12} bytes  {}", small_log.display());
+    // One kind of text each, about as large as utf8-100k.txt: shows which
+    // scripts make the first frame slow (font fallback).
+    for (name, line) in SCRIPT_SAMPLES {
+        let path = dir.join(format!("scripts-{name}.txt"));
+        let bytes = repeat_line(line, suni_testdata::SMALL_SIZE);
+        fs::write(&path, &bytes).map_err(|error| io(&path, error))?;
+        println!("{:>12} bytes  {}", bytes.len(), path.display());
+    }
     let log = dir.join("log-100mb.log");
     suni_testdata::write_log(&log, LOG_SIZE).map_err(|error| io(&log, error))?;
     println!("{LOG_SIZE:>12} bytes  {}", log.display());
