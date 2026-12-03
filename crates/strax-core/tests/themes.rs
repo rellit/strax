@@ -24,6 +24,11 @@ fn three_themes_are_built_in() {
 }
 
 #[test]
+fn the_default_theme_is_the_builtin_dark_one() {
+    assert_eq!(Theme::default(), builtin("dark"));
+}
+
+#[test]
 fn a_theme_with_extends_changes_only_its_own_values() {
     let (theme, problems) = parse(
         "extends = \"light\"\nname = \"Mein\"\n\n[editor]\nbackground = \"#FAFAF5\"\ncursor = \"#FF0000\"\n\n[syntax]\nkeyword = \"#123456\"\n",

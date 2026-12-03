@@ -449,6 +449,13 @@ const FONT_KEYS: &[&str] = &[
     "ui_size",
 ];
 
+/// The built-in dark theme, which settings use unless they name another.
+impl Default for Theme {
+    fn default() -> Self {
+        DARK.theme()
+    }
+}
+
 impl Theme {
     /// Names of the built-in themes.
     pub const BUILTIN: [&str; 3] = ["light", "dark", "high-contrast"];
