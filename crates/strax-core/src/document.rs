@@ -15,6 +15,7 @@ use crate::indent::Indentation;
 use crate::language::Language;
 use crate::line_ending::{LineEnding, LineEndingStats};
 use crate::selection::{Selection, Selections};
+use crate::text_changes::TextChangeLog;
 use crate::transaction::Change;
 use crate::word;
 
@@ -72,6 +73,8 @@ pub struct Document {
     pub(crate) cursor_history: Vec<Selections>,
     /// Ctrl+D started from a word under the cursor: match whole words only.
     pub(crate) word_search: bool,
+    /// Text changes for a copy of the text, when recording.
+    pub(crate) text_changes: Option<TextChangeLog>,
     /// The whole text as one string for searching, built on demand.
     snapshot: RefCell<Option<(u64, Arc<str>)>>,
 }
@@ -134,6 +137,7 @@ impl Document {
             auto_closers: Vec::new(),
             cursor_history: Vec::new(),
             word_search: false,
+            text_changes: None,
             snapshot: RefCell::new(None),
         }
     }

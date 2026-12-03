@@ -171,6 +171,9 @@ impl Document {
     fn splice(&mut self, at: usize, removed: &str, inserted: &str) {
         let removed_len = removed.chars().count();
         let inserted_len = inserted.chars().count();
+        if let Some(log) = &mut self.text_changes {
+            log.push(at, removed_len, inserted);
+        }
         if !self.may_change_line_endings(at, removed_len, removed, inserted) {
             self.replace_text(at, removed_len, inserted);
             return;
@@ -311,6 +314,7 @@ impl Document {
             } => {
                 self.text = before.clone();
                 self.line_ending_stats = *stats_before;
+                self.text_replaced();
             }
             Edits::Group(group) => {
                 for edits in group.iter().rev() {
@@ -333,6 +337,7 @@ impl Document {
             } => {
                 self.text = after.clone();
                 self.line_ending_stats = *stats_after;
+                self.text_replaced();
             }
             Edits::Group(group) => {
                 for edits in group {

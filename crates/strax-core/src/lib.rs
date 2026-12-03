@@ -31,6 +31,7 @@ mod selection;
 mod session;
 mod settings;
 mod syntax;
+mod text_changes;
 mod theme;
 mod transaction;
 mod transform;
@@ -63,6 +64,7 @@ pub use settings::{
     SETTINGS_TEMPLATE, Settings, TabPosition,
 };
 pub use syntax::{Highlight, HighlightSpan, Syntax, SyntaxError, SyntaxTree, TextChange};
+pub use text_changes::TextChanges;
 pub use theme::{
     Color, CursorShape, CursorStyle, DiffColors, EditorColors, LoadedTheme, Shadow, SyntaxStyle,
     Theme, ThemeFonts, ThemeProblem, UiColors,

@@ -192,6 +192,7 @@ impl Document {
         self.selections = Selections::with_primary(mapped, before.primary_index());
 
         let original = std::mem::replace(&mut self.text, converted);
+        self.text_replaced();
         self.line_ending = target;
         self.line_ending_stats = stats_after;
         let edits = Edits::Whole {
