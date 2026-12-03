@@ -8,7 +8,8 @@
 //! `target/bench-startup`, so the settings and session of the user change
 //! nothing: the settings are the unchanged template, which Strax reads like
 //! any settings.toml; `--session-tabs N` measures a restored session with
-//! N tabs.
+//! N tabs, `--session-folder DIR` one whose window has the folder DIR open
+//! with the file tree shown.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -63,6 +64,8 @@ struct Options {
     before: Option<String>,
     /// Tabs of a restored session (the measured file is the last one).
     session_tabs: Option<usize>,
+    /// The folder of the restored window, with the file tree shown.
+    session_folder: Option<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
@@ -74,6 +77,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         label: None,
         before: None,
         session_tabs: None,
+        session_folder: None,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -109,6 +113,14 @@ fn parse(args: &[String]) -> Result<Options, String> {
                         .ok_or("--session-tabs needs a positive number")?,
                 );
             }
+            "--session-folder" => {
+                let folder = PathBuf::from(value()?);
+                let folder = fs::canonicalize(&folder)
+                    .ok()
+                    .filter(|folder| folder.is_dir())
+                    .ok_or_else(|| format!("{} is not a folder", folder.display()))?;
+                options.session_folder = Some(folder);
+            }
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -135,8 +147,11 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
     }
     let binary = binary_path()?;
     let folders = Folders::prepare("bench-startup")?;
-    if let Some(tabs) = options.session_tabs {
-        folders.write_session(tabs)?;
+    if options.session_tabs.is_some() || options.session_folder.is_some() {
+        folders.write_session(
+            options.session_tabs.unwrap_or(1),
+            options.session_folder.as_deref(),
+        )?;
     }
 
     let mut runs = Vec::new();
@@ -200,12 +215,20 @@ impl Folders {
 
     /// A session with one window of `tabs` tabs: small files of their own,
     /// and the measured file, which the command line adds as the last tab.
-    fn write_session(&self, tabs: usize) -> Result<(), String> {
+    /// With `folder` the window has that folder open and shows its tree.
+    fn write_session(&self, tabs: usize, folder: Option<&Path>) -> Result<(), String> {
         let files = self.root.join("tabs");
         fs::create_dir_all(&files).map_err(|error| format!("{}: {error}", files.display()))?;
         let mut session = String::from(
             "version = 1\nzoom_percent = 100\nribbon_collapsed = false\n\n[[window]]\nactive = 0\n",
         );
+        if let Some(folder) = folder {
+            let _ = writeln!(
+                session,
+                "folder = {}\nfile_tree_open = true",
+                toml_string(&folder.to_string_lossy())
+            );
+        }
         for number in 1..tabs {
             let file = files.join(format!("tab-{number:03}.txt"));
             fs::write(&file, format!("Tab {number}\n"))
@@ -413,8 +436,13 @@ fn results_path(options: &Options) -> PathBuf {
         .session_tabs
         .map(|tabs| format!("-tabs{tabs}"))
         .unwrap_or_default();
+    let folder = if options.session_folder.is_some() {
+        "-folder"
+    } else {
+        ""
+    };
     workspace_root().join("docs/measurements").join(format!(
-        "results-{}-{}{suffix}{tabs}{label}.md",
+        "results-{}-{}{suffix}{tabs}{folder}{label}.md",
         std::env::consts::OS,
         options.renderer
     ))
@@ -502,15 +530,7 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
                 number(first, "lines").map_or("–".into(), |lines| format!("{lines:.0}"))
             ),
         ),
-        (
-            "Sitzung",
-            match options.session_tabs {
-                Some(tabs) => format!(
-                    "ein Fenster mit {tabs} Tabs, die Datei als letzter und aktiver (`--session-tabs {tabs}`); geladen wird nur der aktive"
-                ),
-                None => "keine (eigener leerer Datenordner)".into(),
-            },
-        ),
+        ("Sitzung", session_description(options)),
         (
             "Einstellungen",
             "settings.toml aus der Vorlage, unverändert (eigener Ordner unter `target/`)".into(),
@@ -584,6 +604,35 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
     out
 }
 
+/// The restored session, for the results.
+fn session_description(options: &Options) -> String {
+    let tabs = match options.session_tabs {
+        Some(tabs) => format!(
+            "ein Fenster mit {tabs} Tabs, die Datei als letzter und aktiver (`--session-tabs {tabs}`); geladen wird nur der aktive"
+        ),
+        None if options.session_folder.is_some() => {
+            "ein Fenster, die Datei als einziger Tab".into()
+        }
+        None => return "keine (eigener leerer Datenordner)".into(),
+    };
+    match &options.session_folder {
+        Some(folder) => format!(
+            "{tabs}; im Fenster ist der Ordner `{}` geöffnet und der Dateibaum eingeblendet (`--session-folder`)",
+            shown_path(folder)
+        ),
+        None => tabs,
+    }
+}
+
+/// `path` relative to the workspace, if it lies in it.
+fn shown_path(path: &Path) -> String {
+    match path.strip_prefix(workspace_root()) {
+        Ok(relative) if relative.as_os_str().is_empty() => ".".into(),
+        Ok(relative) => relative.display().to_string(),
+        Err(_) => path.display().to_string(),
+    }
+}
+
 /// The optional parts of the command line, so the run can be repeated.
 fn file_option(options: &Options) -> String {
     let mut text = String::new();
@@ -606,6 +655,9 @@ fn file_option(options: &Options) -> String {
     }
     if let Some(tabs) = options.session_tabs {
         text.push_str(&format!(" --session-tabs {tabs}"));
+    }
+    if let Some(folder) = &options.session_folder {
+        text.push_str(&format!(" --session-folder {}", shown_path(folder)));
     }
     let settings: Vec<String> = ENVIRONMENT
         .iter()
