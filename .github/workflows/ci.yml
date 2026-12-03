@@ -40,7 +40,15 @@ jobs:
         shell: bash
         run: |
           f=target/release/strax; [ -f "$f.exe" ] && f="$f.exe"
-          echo "Release binary: $(wc -c < "$f") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          size=$(wc -c < "$f")
+          echo "Release binary: $size bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Goal < 20 MB; with the WebAssembly runtime for the grammars Tim
+          # accepted about 23 MB (GOAL.md, M7). Fail before it creeps past.
+          limit=$((23 * 1000 * 1000))
+          if [ "$size" -gt "$limit" ]; then
+            echo "::error::Release binary is $size bytes, above $limit"
+            exit 1
+          fi
 
   grammars:
     name: WebAssembly grammars

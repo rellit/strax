@@ -53,6 +53,22 @@ jobs:
         run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }} --file testdata/generated/log-100k.log
       - name: Software, 100 MB log
         run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }} --file testdata/generated/log-100mb.log
+      - name: Frame times, software (Linux, docs/measurements/results-linux-m11.md)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 -c "print('\n'.join(f'word line {n}' for n in range(10000)))" > cursors-10k.txt
+          frames() {
+            rm -rf frames && mkdir -p frames/config frames/data
+            printf 'restore_session = false\nsingle_instance = false\nshow_invisibles = "%s"\n' "$2" > frames/config/settings.toml
+            STRAX_CONFIG_DIR="$PWD/frames/config" STRAX_DATA_DIR="$PWD/frames/data" \
+              STRAX_BENCH_FRAMES="$1" STRAX_BENCH_STEPS=200 \
+              timeout 300 target/release/strax --renderer software "$3" | tee -a frame-times.jsonl
+          }
+          frames zoom none testdata/generated/log-100k.log
+          frames scroll all testdata/generated/log-100mb.log
+          frames cursors none cursors-10k.txt
+          { echo '### Frame times (software, Xvfb)'; echo '```'; cat frame-times.jsonl; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: GPU, 100 KB ASCII (attempt)
         if: runner.os != 'Linux'
         continue-on-error: true
@@ -71,7 +87,9 @@ jobs:
         if: always()
         with:
           name: bench-${{ matrix.os }}
-          path: docs/spike/results-*.md
+          path: |
+            docs/spike/results-*.md
+            frame-times.jsonl
 
   core:
     name: Core measurements (${{ matrix.os }})
@@ -86,7 +104,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Measurement tests (release, one thread for clean timings)
         shell: bash
-        run: cargo test --release -p strax-core -- --ignored --nocapture --test-threads=1 2>&1 | tee core-measurements.txt
+        # The grammar check needs grammars from `cargo xtask build-grammars`;
+        # ci.yml runs it with them.
+        run: cargo test --release -p strax-core -- --ignored --nocapture --test-threads=1 --skip every_built_grammar 2>&1 | tee core-measurements.txt
       - name: Summary
         if: always()
         shell: bash
