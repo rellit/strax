@@ -34,6 +34,11 @@ windows-sys = { version = "0.61.2", features = [
 
 tempfile = "3.20"
 
+# iced_graphics without the system font scan before the first frame:
+# patches/iced_graphics/STRAX-PATCH.md.
+[patch.crates-io]
+iced_graphics = { path = "patches/iced_graphics" }
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 

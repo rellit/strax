@@ -52,19 +52,3 @@ impl EditorTheme {
 fn rgb(hex: u32) -> Color {
     Color::from_rgb8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
-
-/// Monospace families tried in this order; the first one installed is used.
-/// JetBrains Mono is the font of the design mock-ups (docs/DESIGN.md); the
-/// others ship with the operating system. Nothing is bundled in the spike.
-pub const EDITOR_FONT_CANDIDATES: &[&str] = if cfg!(target_os = "windows") {
-    &["JetBrains Mono", "Cascadia Mono", "Consolas"]
-} else if cfg!(target_os = "macos") {
-    &["JetBrains Mono", "SF Mono", "Menlo"]
-} else {
-    &[
-        "JetBrains Mono",
-        "DejaVu Sans Mono",
-        "Noto Sans Mono",
-        "Liberation Mono",
-    ]
-};

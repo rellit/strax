@@ -1,6 +1,7 @@
 //! Strax: a lean text editor that starts in under 150 ms.
 
 mod editor;
+mod fonts;
 mod measure;
 mod theme;
 
@@ -18,8 +19,9 @@ use strax_app::keymap::Action;
 use strax_core::{Document, Loaded, SaveError};
 
 use crate::editor::Editor;
+use crate::fonts::StartupFonts;
 use crate::measure::{Clock, FrameProbe, Json};
-use crate::theme::{EDITOR_FONT_CANDIDATES, EditorTheme};
+use crate::theme::EditorTheme;
 
 /// The program name; defined once in crates/strax-app/Cargo.toml (`[[bin]]`).
 const BIN_NAME: &str = env!("CARGO_BIN_NAME");
@@ -32,7 +34,8 @@ Opens FILE, or an empty document without one.
 Options:
       --renderer <auto|gpu|software>
                              gpu: wgpu only; software: tiny-skia only;
-                             auto: wgpu, falling back to tiny-skia (default)
+                             auto: software on Linux, elsewhere wgpu
+                             falling back to tiny-skia (default)
       --verbose              Print renderer, graphics backend, adapter and
                              start-up times to stderr
       --bench-startup <FILE> Open FILE, print one JSON line with start-up
@@ -215,15 +218,23 @@ fn configure_renderer(renderer: Option<Renderer>) {
             .is_none()
             .then_some(WGPU_BACKENDS)
     };
+    // On Linux the software renderer is ready sooner and needs less memory
+    // than Vulkan (docs/SPIKE-REPORT.md); elsewhere iced tries wgpu first and
+    // falls back to tiny-skia.
+    let auto_backend = (!cfg!(any(windows, target_os = "macos"))).then_some("tiny-skia");
     // SAFETY: this runs at the start of `main`, before any other thread is
     // started, so nothing can read the environment at the same time.
     unsafe {
-        match renderer {
-            // iced tries wgpu first and falls back to tiny-skia.
-            Some(Renderer::Auto) => env::remove_var("ICED_BACKEND"),
-            Some(Renderer::Gpu) => env::set_var("ICED_BACKEND", "wgpu"),
-            Some(Renderer::Software) => env::set_var("ICED_BACKEND", "tiny-skia"),
-            None => {}
+        match (renderer, auto_backend) {
+            (Some(Renderer::Gpu), _) => env::set_var("ICED_BACKEND", "wgpu"),
+            (Some(Renderer::Software), _) => env::set_var("ICED_BACKEND", "tiny-skia"),
+            (Some(Renderer::Auto), Some(backend)) => env::set_var("ICED_BACKEND", backend),
+            (Some(Renderer::Auto), None) => env::remove_var("ICED_BACKEND"),
+            // Without --renderer an explicit ICED_BACKEND is kept.
+            (None, Some(backend)) if env::var_os("ICED_BACKEND").is_none() => {
+                env::set_var("ICED_BACKEND", backend);
+            }
+            (None, _) => {}
         }
         if let Some(backends) = wgpu_backends {
             env::set_var("WGPU_BACKEND", backends);
@@ -309,10 +320,8 @@ fn probe_wgpu_adapter() -> Option<(String, String)> {
 #[derive(Debug)]
 struct Opened {
     content: Content,
-    /// The editor font family found on the system.
-    font_family: Option<&'static str>,
-    /// When the font database was ready and how long building it took.
-    fonts: (Instant, Duration),
+    /// The fonts loaded before the first frame.
+    fonts: StartupFonts,
     /// When the document was ready and how long loading it took.
     document: (Instant, Duration),
 }
@@ -329,11 +338,7 @@ fn open_in_background(file: Option<PathBuf>) -> oneshot::Receiver<Opened> {
     let (sender, receiver) = oneshot::channel();
     let fonts = thread::Builder::new()
         .name("fonts".into())
-        .spawn(|| {
-            let start = Instant::now();
-            let family = load_fonts();
-            (family, (Instant::now(), start.elapsed()))
-        })
+        .spawn(fonts::load_startup_fonts)
         .expect("spawn font thread");
     thread::Builder::new()
         .name("open".into())
@@ -341,30 +346,16 @@ fn open_in_background(file: Option<PathBuf>) -> oneshot::Receiver<Opened> {
             let start = Instant::now();
             let content = open(file.as_deref());
             let document = (Instant::now(), start.elapsed());
-            let (font_family, fonts) = fonts
-                .join()
-                .unwrap_or((None, (Instant::now(), Duration::ZERO)));
+            let fonts = fonts.join().unwrap_or_else(|_| StartupFonts::none());
             // The receiver is gone only if the window was already closed.
             let _ = sender.send(Opened {
                 content,
-                font_family,
                 fonts,
                 document,
             });
         })
         .expect("spawn open thread");
     receiver
-}
-
-/// Builds the font database (it scans the system fonts) and picks the editor font.
-fn load_fonts() -> Option<&'static str> {
-    let mut font_system = iced::advanced::graphics::text::font_system().write().ok()?;
-    let database = font_system.raw().db();
-    EDITOR_FONT_CANDIDATES.iter().copied().find(|name| {
-        database
-            .faces()
-            .any(|face| face.families.iter().any(|(family, _)| family == name))
-    })
 }
 
 fn open(file: Option<&Path>) -> Content {
@@ -384,8 +375,8 @@ fn open(file: Option<&Path>) -> Content {
     }
 }
 
-/// Start-up milestones (docs/spike/GOAL-SPIKE.md, Z5). Collected only with `--bench-startup`
-/// or `--verbose`.
+/// Start-up milestones (docs/spike/GOAL-SPIKE.md, Z5). Reported only with
+/// `--bench-startup` or `--verbose`.
 struct Startup {
     clock: Clock,
     t_main: Instant,
@@ -405,7 +396,7 @@ impl Startup {
         self.bench || self.verbose
     }
 
-    fn report(&self, content: &Content, font: Option<&str>) -> String {
+    fn report(&self, content: &Content, interface_font: Option<&str>) -> String {
         let ms = |at: Option<Instant>| at.map(|at| self.clock.ms(at));
         let duration = |d: Option<Duration>| d.map(|d| d.as_secs_f64() * 1000.0);
         let renderer = self.probe.renderer.get().unwrap_or("none");
@@ -452,7 +443,11 @@ impl Startup {
             .number("rss_mb", measure::rss_mb())
             .number("file_bytes", bytes)
             .number("lines", lines)
-            .text("font", font.unwrap_or("default monospace"))
+            .text("font", fonts::EDITOR_FAMILY)
+            .text(
+                "interface_font",
+                interface_font.unwrap_or(fonts::EDITOR_FAMILY),
+            )
             .text("os", std::env::consts::OS)
             .text("version", env!("CARGO_PKG_VERSION"))
             .finish()
@@ -464,8 +459,9 @@ struct App {
     file_name: Option<String>,
     content: Content,
     theme: EditorTheme,
-    /// The editor font found on the system, if any.
-    font_family: Option<&'static str>,
+    /// The interface font found at a fixed path; `None` until loaded or when
+    /// none was found (the editor font stands in then).
+    interface_family: Option<&'static str>,
     /// A message for the user, e.g. why saving failed. Cleared by the next edit.
     notice: Option<String>,
     startup: Startup,
@@ -477,6 +473,9 @@ enum Message {
     Action(Action),
     WindowOpened,
     FirstFramePresented,
+    /// The system fonts were added after the first frame; the value is how
+    /// long reading them took.
+    SystemFontsLoaded(Duration),
 }
 
 impl App {
@@ -488,16 +487,15 @@ impl App {
         let app = Self {
             file_name: args.file.as_deref().map(file_name),
             content: Content::Loading,
-            theme: EditorTheme::dark(Font::MONOSPACE),
-            font_family: None,
+            theme: EditorTheme::dark(Font::with_name(fonts::EDITOR_FAMILY)),
+            interface_family: None,
             notice: None,
             startup,
         };
         let task = Task::perform(opened, |opened| {
             Message::Opened(Box::new(opened.unwrap_or_else(|_| Opened {
                 content: Content::Unavailable("loading stopped unexpectedly".into()),
-                font_family: None,
-                fonts: (Instant::now(), Duration::ZERO),
+                fonts: StartupFonts::none(),
                 document: (Instant::now(), Duration::ZERO),
             })))
         });
@@ -509,11 +507,8 @@ impl App {
             Message::Opened(opened) => {
                 let opened = *opened;
                 self.startup.t_loaded = Some(Instant::now());
-                if let Some(family) = opened.font_family {
-                    self.theme.font = Font::with_name(family);
-                }
-                self.font_family = opened.font_family;
-                self.startup.fonts = Some(opened.fonts);
+                self.interface_family = opened.fonts.interface_family;
+                self.startup.fonts = Some((opened.fonts.finished, opened.fonts.duration));
                 self.startup.document = Some(opened.document);
                 self.content = opened.content;
                 if self.startup.bench
@@ -527,12 +522,27 @@ impl App {
                 self.startup.t_window.get_or_insert_with(Instant::now);
             }
             Message::FirstFramePresented => {
-                let report = self.startup.report(&self.content, self.font_family);
-                if self.startup.bench {
-                    println!("{report}");
-                    return iced::exit();
+                if self.startup.measuring() {
+                    let report = self.startup.report(&self.content, self.interface_family);
+                    if self.startup.bench {
+                        println!("{report}");
+                        return iced::exit();
+                    }
+                    eprintln!("{BIN_NAME}: {report}");
                 }
-                eprintln!("{BIN_NAME}: {report}");
+                // Fallback fonts for characters the bundled fonts lack; read
+                // only now, so they never delay the first frame.
+                return Task::perform(fonts::load_system_fonts_in_background(), |duration| {
+                    Message::SystemFontsLoaded(duration.unwrap_or_default())
+                });
+            }
+            Message::SystemFontsLoaded(duration) => {
+                if self.startup.verbose {
+                    eprintln!(
+                        "{BIN_NAME}: system fonts read in {:.1} ms",
+                        duration.as_secs_f64() * 1000.0
+                    );
+                }
             }
             Message::Action(action) => {
                 let Content::Ready(document) = &mut self.content else {
@@ -566,14 +576,10 @@ impl App {
             Content::Ready(document) => (Some(document), self.notice.as_deref()),
             Content::Unavailable(message) => (None, Some(message.as_str())),
         };
-        let editor = Editor::new(document, notice, &self.theme, Message::Action);
-        if self.startup.measuring() {
-            editor
-                .probe(&self.startup.probe, || Message::FirstFramePresented)
-                .into()
-        } else {
-            editor.into()
-        }
+        // The probe also tells when to read the system fonts.
+        Editor::new(document, notice, &self.theme, Message::Action)
+            .probe(&self.startup.probe, || Message::FirstFramePresented)
+            .into()
     }
 
     fn subscription(&self) -> Subscription<Message> {

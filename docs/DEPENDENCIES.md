@@ -20,6 +20,8 @@ Nur für Tests: tempfile (MIT oder Apache-2.0), strax-testdata (eigene Crate).
 | Crate | Lizenz | Zweck | Größe / Startzeit |
 | --- | --- | --- | --- |
 | iced 0.14 | MIT | Fenster, Eingabe, Renderer (wgpu und tiny-skia) | der Löwenanteil der Programmgröße, siehe unten |
+| iced_graphics 0.14 (gepatcht) | MIT | Teil von iced; liegt als Kopie in `patches/iced_graphics` und wird per `[patch.crates-io]` eingebunden. Die Schriftdatenbank beginnt ohne Systemschriften, `FontSystem::add_faces` fügt Schriften später hinzu. Begründung und Pflege: `patches/iced_graphics/STRAX-PATCH.md` | spart vor dem ersten Frame das Einlesen der Systemschriften: warm 21 ms, kalt 381 ms (Spike) |
+| sys-locale 0.3 (über den Patch) | MIT oder Apache-2.0 | Sprache des Systems für cosmic-text, die das Original über `FontSystem::new` selbst ermittelt | steckt über cosmic-text ohnehin im Programm |
 | log 0.4 | MIT oder Apache-2.0 | Ausgabe mit `--verbose` | winzig |
 | libc 0.2 (nur Unix) | MIT oder Apache-2.0 | Startzeitmessung (Z5): Prozessstart und Arbeitsspeicher unter Linux (`sysconf`, `clock_gettime`) und macOS (`proc_pidinfo`) | steckt über winit, wgpu und memmap2 ohnehin im Programm; reine Funktionsdeklarationen, keine Startkosten |
 | windows-sys 0.61 (nur Windows) | MIT oder Apache-2.0 | Startzeitmessung (Z5): `GetProcessTimes`, `GetSystemTimePreciseAsFileTime`, `GetProcessMemoryInfo` | dieselbe Version zieht softbuffer (über iced) ohnehin herein; nur Deklarationen, eingeschaltet sind vier Feature-Module |
@@ -28,6 +30,14 @@ iced läuft **ohne** Standard-Features. Eingeschaltet: `wgpu`, `tiny-skia`, `cri
 
 - `linux-theme-detection`: fragt beim Start über D-Bus das Systemthema ab (Crate mundy, Apache-2.0) – Startzeit und weitere Abhängigkeiten. Hell/Dunkel nach System kommt in Phase 1, dann nach dem ersten Bild.
 - `web-colors`: andere Farbmischung im wgpu-Renderer; ohne sie zeichnen beide Renderer gleich.
+
+## Schriften (im Programm)
+
+| Schrift | Lizenz | Zweck | Größe / Startzeit |
+| --- | --- | --- | --- |
+| JetBrains Mono 2.304: Regular, Italic, Bold, Bold Italic | OFL-1.1 (`crates/strax-app/fonts/OFL.txt`, auch in `about.hbs` und damit in `THIRD-PARTY-LICENSES.html`) | Editorschrift auf allen Systemen gleich, ohne Suche nach installierten Schriften | +1 119 488 Bytes Programmgröße (10 582 264 → 11 701 752, Linux x86_64); Laden aus dem Speicher samt Oberflächenschrift 0,9 ms (Median, `fonts_ms` in `docs/measurements/results-linux-software.md`) |
+
+Die Oberflächenschrift wird nicht mitgeliefert: Strax liest genau eine Datei der Systemschrift über feste Pfade (Segoe UI, SF Pro, unter Linux Adwaita Sans, Cantarell, Ubuntu, Noto Sans oder DejaVu Sans; `crates/strax-app/src/fonts.rs`). Fehlt sie, gilt JetBrains Mono.
 
 ## strax-testdata und xtask (nicht im Programm)
 

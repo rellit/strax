@@ -24,14 +24,14 @@ Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md
 
 ### M1 – Schrift und Start
 
-- [ ] JetBrains Mono (Regular, Italic, Bold, Bold Italic; OFL-1.1) ist ins Programm eingebettet. Lizenztext liegt im Repository und kommt in die Lizenzdatei für Releases.
-- [ ] iced_graphics ist gepatcht (`patches/iced_graphics`, eingebunden per `[patch.crates-io]`): Die Schriftdatenbank beginnt ohne Systemschriften. Ein Hintergrund-Thread lädt sie nach dem ersten Frame und zählt die Version hoch. Der Unterschied zum Original ist dokumentiert.
-- [ ] Oberflächenschrift: die Systemschrift (Segoe UI, SF Pro, Linux-Standard), geladen als eine Datei über feste Pfade je Plattform. Fehlt sie, gilt die eingebaute Schrift.
-- [ ] Zeichen, die der Editorschrift fehlen, erscheinen zuerst als Kästchen. Sobald die Systemschriften geladen sind, werden die betroffenen Zeilen neu geformt.
-- [ ] `--renderer auto` wählt unter Linux Software (Empfehlung aus dem Spike). Windows und macOS bleiben bei wgpu, bis dort gemessen ist.
-- [ ] Messung warm und kalt, ASCII und `utf8-100k.txt`, beide Renderer. Ziel: kalt mit Software unter 150 ms.
+- [x] JetBrains Mono (Regular, Italic, Bold, Bold Italic; OFL-1.1) ist ins Programm eingebettet. Lizenztext liegt im Repository und kommt in die Lizenzdatei für Releases.
+- [x] iced_graphics ist gepatcht (`patches/iced_graphics`, eingebunden per `[patch.crates-io]`): Die Schriftdatenbank beginnt ohne Systemschriften. Ein Hintergrund-Thread lädt sie nach dem ersten Frame und zählt die Version hoch. Der Unterschied zum Original ist dokumentiert.
+- [x] Oberflächenschrift: die Systemschrift (Segoe UI, SF Pro, Linux-Standard), geladen als eine Datei über feste Pfade je Plattform. Fehlt sie, gilt die eingebaute Schrift.
+- [x] Zeichen, die der Editorschrift fehlen, erscheinen zuerst als Kästchen. Sobald die Systemschriften geladen sind, werden die betroffenen Zeilen neu geformt.
+- [x] `--renderer auto` wählt unter Linux Software (Empfehlung aus dem Spike). Windows und macOS bleiben bei wgpu, bis dort gemessen ist.
+- [x] Messung warm und kalt, ASCII und `utf8-100k.txt`, beide Renderer. Ziel: kalt mit Software unter 150 ms.
 
-**Prüfen:** Ergebnisdateien unter `docs/v01/`; Test, dass vor dem ersten Frame keine Systemschrift geladen ist.
+**Prüfen:** Ergebnisdateien unter `docs/measurements/`; Test, dass vor dem ersten Frame keine Systemschrift geladen ist.
 
 ### M2 – Einstellungen, Konfigordner, Sitzungszustand
 
@@ -122,7 +122,7 @@ Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md
 
 ### M15 – Messen, README, Bericht
 
-- [ ] Alle Leistungsziele erneut gemessen (Linux, beide Renderer), dazu eine Sitzung mit 50 Tabs (Ziel: Kaltstart unter 150 ms). Ergebnisse unter `docs/v01/`.
+- [ ] Alle Leistungsziele erneut gemessen (Linux, beide Renderer), dazu eine Sitzung mit 50 Tabs (Ziel: Kaltstart unter 150 ms). Ergebnisse unter `docs/measurements/`.
 - [ ] README in erster Fassung nach `docs/KONZEPT-LANG.md`, Abschnitt „README und Auftritt auf GitHub“.
 - [ ] Bericht `docs/V01-REPORT.md`: Umsetzung je Meilenstein, Status jedes Kriteriums (Test, Messung oder offen), Messwerte und Prüfanleitung für Tim (Gefühl, Optik, Windows, macOS, VM, RDP).
 - [ ] CI-Workflows decken die neuen Tests und Messungen ab.
@@ -133,7 +133,7 @@ Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md
 
 ## Fortschritt
 
-_(noch nichts)_
+**M1 (3. Dezember 2026):** JetBrains Mono ist eingebettet, iced_graphics gepatcht (`patches/iced_graphics/STRAX-PATCH.md`), die Oberflächenschrift kommt aus einer Datei (hier Adwaita Sans), die Systemschriften lädt ein Thread nach dem ersten Frame (hier 456 ms kalt, unsichtbar für den Start). Belege: Tests `system_fonts_are_read_only_when_asked_for` und `release_licenses_carry_the_font_license` (`crates/strax-app/src/fonts.rs`); Xvfb-Bildschirmfoto mit Thai, Devanagari und Arabisch nach dem Nachladen geprüft. Messung Linux, 20 Läufe, `utf8-100k.txt`, Median bis editierbar: Software warm 58,8 ms, kalt 80,8 ms (vorher etwa 411 ms); GPU warm 91,6 ms, kalt 120,3 ms; `auto` = Software, 61,8 ms; RSS mit Software 24,4 MiB (`docs/measurements/`). Programmgröße 11 701 752 Bytes (+1,1 MB Schrift). Ohne installierte CJK-Schrift bleiben CJK-Zeichen Kästchen; das ist richtig so.
 
 ## Blocker
 

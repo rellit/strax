@@ -111,6 +111,9 @@ impl Default for State {
 struct Cache {
     /// The look the cached paragraphs were shaped with.
     theme: Option<EditorTheme>,
+    /// The font system version they were shaped with; fonts added later
+    /// (system fonts after the first frame) may fill in missing glyphs.
+    font_version: Option<crate::fonts::FontVersion>,
     char_width: f32,
     lines: HashMap<usize, ShapedLine>,
     numbers: HashMap<usize, Paragraph>,
@@ -156,12 +159,14 @@ impl ShapedLine {
 impl Cache {
     /// Drops everything shaped with another font or size.
     fn prepare(&mut self, theme: &EditorTheme) {
-        if self.theme.as_ref() != Some(theme) {
+        let font_version = crate::fonts::version();
+        if self.theme.as_ref() != Some(theme) || self.font_version != font_version {
             self.lines.clear();
             self.numbers.clear();
             let sample = "0123456789";
             self.char_width = shape(sample, theme).min_bounds().width / sample.len() as f32;
             self.theme = Some(theme.clone());
+            self.font_version = font_version;
         }
     }
 
