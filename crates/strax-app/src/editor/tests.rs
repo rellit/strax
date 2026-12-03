@@ -1,11 +1,12 @@
-//! CPU work per frame in large files. Presenting the frame is not included;
-//! the frame benchmark of the application measures that.
+//! CPU work per frame in large files, and what the visible lines are
+//! decorated with. Presenting the frame is not included; the frame
+//! benchmark of the application measures that.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use iced::{Font, Point, Rectangle, Size};
-use strax_core::{Document, Invisibles, Loaded};
+use strax_core::{Document, Invisibles, LineEnding, Loaded};
 
 use super::State;
 use super::shaping::LineSource;
@@ -39,6 +40,7 @@ fn scroll(document: &Document, invisibles: Invisibles) -> (Duration, Duration) {
         document,
         highlights: None,
         invisibles,
+        line_endings: false,
         selections: &[],
         find: None,
     };
@@ -95,5 +97,52 @@ fn scrolling_the_100_mb_log_with_all_invisibles_prepares_frames_quickly() {
     assert!(
         jump_p95 < Duration::from_millis(16),
         "jumps p95 {jump_p95:?}"
+    );
+}
+
+/// The line ending the editor names after the first line of `text`.
+fn drawn_ending(text: &str, invisibles: Invisibles, line_endings: bool) -> Option<LineEnding> {
+    let Loaded::Text(document) = Document::from_bytes(text.as_bytes()) else {
+        panic!("binary");
+    };
+    let theme = EditorTheme::dark(Font::MONOSPACE);
+    let bounds = Rectangle::new(Point::ORIGIN, Size::new(1200.0, 800.0));
+    let state = State::default();
+    let geometry = state.geometry(bounds, &theme, &document, 0.0);
+    let source = LineSource {
+        document: &document,
+        highlights: None,
+        invisibles,
+        line_endings,
+        selections: &[],
+        find: None,
+    };
+    let mut cache = state.cache.borrow_mut();
+    cache.shape_visible(
+        source,
+        &theme,
+        geometry.visible_lines(0.0, document.len_lines()),
+        geometry.cell_window(0.0),
+    );
+    cache.lines.get(&0).and_then(|line| line.display.ending)
+}
+
+#[test]
+fn line_endings_are_named_when_switched_on_without_invisibles() {
+    assert_eq!(
+        drawn_ending("one\r\ntwo\r\n", Invisibles::None, true),
+        Some(LineEnding::CrLf)
+    );
+    assert_eq!(
+        drawn_ending("one\r\ntwo\r\n", Invisibles::None, false),
+        None
+    );
+}
+
+#[test]
+fn line_endings_are_named_when_invisibles_show_them_too() {
+    assert_eq!(
+        drawn_ending("one\ntwo\n", Invisibles::All, true),
+        Some(LineEnding::Lf)
     );
 }

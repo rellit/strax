@@ -13,7 +13,8 @@ use iced::{Color, Font, Pixels, Size, alignment, font};
 use strax_app::display::{Decorations, DisplayLine, Ink};
 use strax_app::highlights::Highlights;
 use strax_core::{
-    Document, Highlight, HighlightSpan, Invisibles, Line, Matcher, Selection, invisible_markers,
+    Document, Highlight, HighlightSpan, InvisibleKind, InvisibleMarker, Invisibles, Line, Matcher,
+    Selection, invisible_markers,
 };
 
 use super::FindMarks;
@@ -32,6 +33,8 @@ pub(super) struct LineSource<'a> {
     pub document: &'a Document,
     pub highlights: Option<&'a Highlights>,
     pub invisibles: Invisibles,
+    /// Line endings are drawn whatever `invisibles` says.
+    pub line_endings: bool,
     /// The selections touching the visible lines (for `selection` mode).
     pub selections: &'a [Selection],
     pub find: Option<FindMarks<'a>>,
@@ -44,6 +47,7 @@ pub(super) struct LineKey {
     text_revision: u64,
     window: Range<usize>,
     invisibles: Invisibles,
+    line_endings: bool,
     selected: Vec<Range<usize>>,
     /// Text revision, first line and number of lines of the highlights.
     highlights: Option<(u64, usize, usize)>,
@@ -184,6 +188,7 @@ impl Cache {
                 text_revision,
                 window: window.clone(),
                 invisibles: source.invisibles,
+                line_endings: source.line_endings,
                 selected,
                 highlights: source.highlights.map(|highlights| {
                     (
@@ -226,7 +231,11 @@ impl Cache {
         key: LineKey,
     ) {
         let document = source.document;
-        let markers = invisible_markers(&line.text, line.ending, source.invisibles, &key.selected);
+        let mut markers =
+            invisible_markers(&line.text, line.ending, source.invisibles, &key.selected);
+        if source.line_endings {
+            add_line_ending(&mut markers, line);
+        }
         let spans: Cow<'_, [HighlightSpan]> =
             source.highlights.map_or(Cow::Borrowed(&[]), |highlights| {
                 highlights.spans_for(
@@ -282,6 +291,23 @@ impl Cache {
     /// A label shaped by the last [`Cache::shape_visible`].
     pub fn label(&self, label: &str) -> Option<&Paragraph> {
         self.labels.get(label)
+    }
+}
+
+/// Adds the line ending of `line` after its last character unless the
+/// invisibles mode already marked it.
+fn add_line_ending(markers: &mut Vec<InvisibleMarker>, line: &Line<'_>) {
+    let Some(ending) = line.ending else {
+        return;
+    };
+    let marked = markers
+        .last()
+        .is_some_and(|marker| matches!(marker.kind, InvisibleKind::LineEnding(_)));
+    if !marked {
+        markers.push(InvisibleMarker {
+            column: line.text.chars().count(),
+            kind: InvisibleKind::LineEnding(ending),
+        });
     }
 }
 

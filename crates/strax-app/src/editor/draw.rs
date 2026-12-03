@@ -80,6 +80,7 @@ impl Editor<'_> {
             document,
             highlights: self.highlights,
             invisibles: self.invisibles,
+            line_endings: self.line_endings,
             selections,
             find: self.find,
         };

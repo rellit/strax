@@ -76,6 +76,8 @@ pub struct Editor<'a> {
     probe: Option<&'a FrameProbe>,
     highlights: Option<&'a Highlights>,
     invisibles: Invisibles,
+    /// `show_line_endings`: LF, CRLF or CR after every line.
+    line_endings: bool,
     find: Option<FindMarks<'a>>,
     /// Remote mode: the caret does not blink and nothing animates.
     remote: bool,
@@ -103,6 +105,7 @@ impl<'a> Editor<'a> {
             probe: None,
             highlights: None,
             invisibles: Invisibles::None,
+            line_endings: false,
             find: None,
             remote: false,
             shadow: Shadow::default(),
@@ -133,6 +136,13 @@ impl<'a> Editor<'a> {
     /// invisible Unicode characters are boxes in every mode.
     pub fn invisibles(mut self, invisibles: Invisibles) -> Self {
         self.invisibles = invisibles;
+        self
+    }
+
+    /// Draws LF, CRLF or CR at the end of every line, whatever
+    /// [`Editor::invisibles`] shows (`show_line_endings`).
+    pub fn line_endings(mut self, line_endings: bool) -> Self {
+        self.line_endings = line_endings;
         self
     }
 
