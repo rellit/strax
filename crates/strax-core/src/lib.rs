@@ -14,6 +14,7 @@ mod diff;
 mod document;
 mod encoding;
 mod enter;
+mod folder_search;
 mod fuzzy;
 mod grapheme;
 mod history;
@@ -32,6 +33,7 @@ mod settings;
 mod syntax;
 mod theme;
 mod transaction;
+mod transform;
 mod word;
 
 pub use command::{ClipboardText, Command, Motion, Paste};
@@ -45,6 +47,7 @@ pub use encoding::{
     BINARY_SNIFF_LEN, Detection, EncodingInfo, EncodingOrigin, GUESS_SNIFF_LEN, TextEncoding,
     detect,
 };
+pub use folder_search::{FileMatch, FolderSearchSummary, search_folder};
 pub use fuzzy::{FuzzyMatch, fuzzy_match, rank_matches};
 pub use indent::Indentation;
 pub use io::{SaveError, UnmappableChar, write_file_atomically};
@@ -64,6 +67,7 @@ pub use theme::{
     Color, CursorShape, CursorStyle, DiffColors, EditorColors, LoadedTheme, Shadow, SyntaxStyle,
     Theme, ThemeFonts, ThemeProblem, UiColors,
 };
+pub use transform::{Transform, TransformError, apply_transform};
 
 /// Re-exported so callers can name legacy encodings such as Windows-1252.
 pub use encoding_rs;
