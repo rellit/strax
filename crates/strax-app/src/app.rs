@@ -1,0 +1,549 @@
+//! The application: windows with tabs, the session and recovery copies,
+//! live settings and the single-instance server.
+//!
+//! All state lives in [`App`]; iced calls `update` with a [`Message`] and
+//! `view` for each window. Widgets of a window send [`WindowEvent`]s, which
+//! `view` tags with the window's id.
+
+mod background;
+mod closing;
+mod files;
+mod persistence;
+mod view;
+mod workspace;
+
+use std::time::{Duration, Instant};
+
+use iced::futures::channel::oneshot;
+use iced::keyboard::{self, key::Named};
+use iced::{Event, Font, Size, Subscription, Task, Theme, event, window};
+
+use strax_app::folders::Folders;
+use strax_app::instance;
+use strax_app::keymap::Action;
+use strax_app::loader::{LoadRequest, LoadResult, new_document};
+use strax_app::recovery;
+use strax_app::restore::WindowPlan;
+use strax_app::tabs::TabId;
+use strax_core::{Command, Session, Settings};
+
+use crate::editor::{EditorEvent, ViewState};
+use crate::fonts;
+use crate::startup::{self, Opened, Startup};
+use crate::theme::EditorTheme;
+use crate::{BIN_NAME, app_name};
+
+use self::background::Background;
+use self::persistence::Persistence;
+use self::workspace::{Answer, Content, Tab, Window};
+
+/// Everything `main` prepared before the windows exist.
+pub struct Boot {
+    pub folders: Option<Folders>,
+    pub settings: Settings,
+    /// Problems with settings.toml or the session file.
+    pub notice: Option<String>,
+    /// The restored session, or a new one; its windows are in `plans`.
+    pub session: Session,
+    /// The session file could not be read as a whole.
+    pub session_damaged: bool,
+    pub plans: Vec<WindowPlan>,
+    pub opened: oneshot::Receiver<Opened>,
+    pub startup: Startup,
+}
+
+/// What happened.
+#[derive(Debug)]
+pub enum Message {
+    /// Fonts and the first documents are loaded.
+    Started(Result<Box<Opened>, oneshot::Canceled>),
+    WindowOpened,
+    /// Something in a window: a key, a click on a tab, an answer.
+    Window(window::Id, WindowEvent),
+    CloseRequested(window::Id),
+    WindowClosed(window::Id),
+    Focused(window::Id),
+    /// Ctrl was released: a Ctrl+Tab walk ends.
+    ControlReleased(window::Id),
+    Escape(window::Id),
+    Loaded {
+        window: window::Id,
+        tab: TabId,
+        result: Box<LoadResult>,
+    },
+    FilesPicked {
+        window: window::Id,
+        files: Vec<std::path::PathBuf>,
+    },
+    FolderPicked {
+        window: window::Id,
+        folder: Option<std::path::PathBuf>,
+    },
+    SavePathPicked {
+        window: window::Id,
+        tab: TabId,
+        path: Option<std::path::PathBuf>,
+        then_close: bool,
+    },
+    /// Time to write recovery copies and the session.
+    PersistTick,
+    /// settings.toml changed on disk.
+    SettingsChanged,
+    ReloadSettings,
+    /// A second start handed over files.
+    InstanceRequest(Box<instance::Request>),
+    /// The system fonts were added after the first frame; the value is how
+    /// long reading them took.
+    SystemFontsLoaded(Duration),
+}
+
+impl Message {
+    /// Whether the session or the recovery copies may have to be written.
+    fn changes_state(&self) -> bool {
+        !matches!(
+            self,
+            Self::WindowOpened
+                | Self::Focused(_)
+                | Self::Escape(_)
+                | Self::PersistTick
+                | Self::SettingsChanged
+                | Self::ReloadSettings
+                | Self::SystemFontsLoaded(_)
+        )
+    }
+}
+
+/// What the widgets of a window report.
+#[derive(Debug, Clone)]
+pub enum WindowEvent {
+    Editor(EditorEvent),
+    SelectTab(TabId),
+    CloseTab(TabId),
+    Answer(Answer),
+}
+
+/// The application state.
+pub struct App {
+    folders: Option<Folders>,
+    settings: Settings,
+    /// Problems with settings.toml or the session, until the file changes.
+    settings_notice: Option<String>,
+    /// Problems with recovery copies, the session or the configuration
+    /// folder; cleared by the next edit.
+    notice: Option<String>,
+    /// In the order they were opened, which is the order in the session.
+    windows: Vec<(window::Id, Window)>,
+    focused: Option<window::Id>,
+    /// Zoom, ribbon and recent lists; the windows are added when written.
+    session: Session,
+    persistence: Persistence,
+    background: Background,
+    theme: EditorTheme,
+    /// The interface font found at a fixed path; the editor font stands in
+    /// without one.
+    interface_family: Option<&'static str>,
+    /// The start-up fonts are loaded; text can be shaped.
+    fonts_ready: bool,
+    startup: Startup,
+    /// The tabs the start-up threads load, in the order of `Opened::loads`.
+    startup_tabs: Vec<(window::Id, TabId)>,
+    /// A window presented its first frame with text.
+    started: bool,
+    quitting: bool,
+    /// The view of a window without tabs, which only exists for a moment.
+    empty_view: ViewState,
+}
+
+impl App {
+    pub fn boot(boot: Boot) -> (Self, Task<Message>) {
+        let bench = boot.startup.bench;
+        let mut app = Self {
+            persistence: Persistence::new(
+                boot.folders.as_ref(),
+                &boot.settings,
+                boot.session_damaged,
+                bench,
+            ),
+            folders: boot.folders,
+            settings: boot.settings,
+            settings_notice: boot.notice,
+            notice: None,
+            windows: Vec::new(),
+            focused: None,
+            session: boot.session,
+            background: Background::default(),
+            theme: EditorTheme::dark(Font::with_name(fonts::EDITOR_FAMILY)),
+            interface_family: None,
+            fonts_ready: false,
+            startup: boot.startup,
+            startup_tabs: Vec::new(),
+            started: false,
+            quitting: false,
+            empty_view: ViewState::default(),
+        };
+        let mut tasks = vec![Task::perform(boot.opened, |opened| {
+            Message::Started(opened.map(Box::new))
+        })];
+        for plan in boot.plans {
+            let (window, active) = Window::planned(plan);
+            let (id, opened) = window::open(window_settings());
+            app.windows.push((id, window));
+            if let Some(tab) = app.tab_mut(id, active) {
+                tab.content = Content::Loading;
+            }
+            app.startup_tabs.push((id, active));
+            tasks.push(opened.map(|_| Message::WindowOpened));
+        }
+        (app, Task::batch(tasks))
+    }
+
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        let persist = message.changes_state();
+        let task = match message {
+            Message::Started(opened) => self.on_started(opened),
+            Message::WindowOpened => {
+                self.startup.t_window.get_or_insert_with(Instant::now);
+                Task::none()
+            }
+            Message::Window(id, event) => self.on_window_event(id, event),
+            Message::CloseRequested(id) => self.on_close_requested(id),
+            Message::WindowClosed(id) => self.on_window_closed(id),
+            Message::Focused(id) => {
+                self.focused = Some(id);
+                Task::none()
+            }
+            Message::ControlReleased(id) => {
+                if let Some(window) = self.window_mut(id) {
+                    window.tabs.finish_walk();
+                }
+                Task::none()
+            }
+            Message::Escape(id) => self.answer(id, Answer::Cancel),
+            Message::Loaded {
+                window,
+                tab,
+                result,
+            } => self.on_loaded(window, tab, *result),
+            Message::FilesPicked { window, files } => self.open_files(window, files),
+            Message::FolderPicked { window, folder } => self.on_folder_picked(window, folder),
+            Message::SavePathPicked {
+                window,
+                tab,
+                path,
+                then_close,
+            } => self.on_save_path(window, tab, path, then_close),
+            Message::PersistTick => self.on_persist_tick(),
+            Message::SettingsChanged => self.on_settings_changed(),
+            Message::ReloadSettings => {
+                self.reload_settings();
+                Task::none()
+            }
+            Message::InstanceRequest(request) => self.on_instance_request(*request),
+            Message::SystemFontsLoaded(duration) => {
+                if self.startup.verbose {
+                    eprintln!(
+                        "{BIN_NAME}: system fonts read in {:.1} ms",
+                        duration.as_secs_f64() * 1000.0
+                    );
+                }
+                Task::none()
+            }
+        };
+        if persist {
+            Task::batch([task, self.schedule_persist()])
+        } else {
+            task
+        }
+    }
+
+    pub fn subscription(&self) -> Subscription<Message> {
+        Subscription::batch([
+            window::close_requests().map(Message::CloseRequested),
+            window::close_events().map(Message::WindowClosed),
+            event::listen_with(window_event),
+        ])
+    }
+
+    pub fn title(&self, id: window::Id) -> String {
+        let app = app_name();
+        let Some(window) = self.window(id) else {
+            return app;
+        };
+        let Some(tab) = window.active() else {
+            return app;
+        };
+        let dirty = if tab.is_dirty() { " ●" } else { "" };
+        let folder = window
+            .folder
+            .as_deref()
+            .map(|folder| format!(" – {}", strax_app::paths::label(folder)))
+            .unwrap_or_default();
+        format!("{}{dirty}{folder} – {app}", tab.label())
+    }
+
+    pub fn style(&self, _theme: &Theme) -> iced::theme::Style {
+        iced::theme::Style {
+            background_color: self.theme.background,
+            text_color: self.theme.foreground,
+        }
+    }
+
+    fn on_started(&mut self, opened: Result<Box<Opened>, oneshot::Canceled>) -> Task<Message> {
+        self.startup.t_loaded = Some(Instant::now());
+        self.fonts_ready = true;
+        let targets = std::mem::take(&mut self.startup_tabs);
+        let Ok(opened) = opened else {
+            // No start-up thread: load here, then tab by tab.
+            let fonts = fonts::load_startup_fonts();
+            self.interface_family = fonts.interface_family;
+            let tasks: Vec<_> = targets
+                .into_iter()
+                .map(|(window, tab)| {
+                    if let Some(tab) = self.tab_mut(window, tab) {
+                        tab.content = Content::Waiting;
+                    }
+                    self.load_tab(window, tab)
+                })
+                .collect();
+            return Task::batch(tasks);
+        };
+        let opened = *opened;
+        self.interface_family = opened.fonts.interface_family;
+        self.startup.fonts = Some((opened.fonts.finished, opened.fonts.duration));
+        self.startup.documents = Some(opened.finished);
+        self.startup.open = opened.loads.first().map(|load| load.took);
+        for ((window, tab), result) in targets.into_iter().zip(opened.loads) {
+            if self.startup.bench
+                && let Err(reason) = &result.document
+            {
+                eprintln!("{BIN_NAME}: cannot measure: {reason}");
+                std::process::exit(1);
+            }
+            self.apply_load(window, tab, result);
+        }
+        Task::none()
+    }
+
+    fn on_window_event(&mut self, id: window::Id, event: WindowEvent) -> Task<Message> {
+        match event {
+            WindowEvent::Editor(EditorEvent::Action(action)) => self.on_action(id, action),
+            WindowEvent::Editor(EditorEvent::Presented) => self.on_presented(id),
+            WindowEvent::SelectTab(tab) => self.show(id, tab),
+            WindowEvent::CloseTab(tab) => self.request_close_tab(id, tab),
+            WindowEvent::Answer(answer) => self.answer(id, answer),
+        }
+    }
+
+    fn on_action(&mut self, id: window::Id, action: Action) -> Task<Message> {
+        let Some(window) = self.window_mut(id) else {
+            return Task::none();
+        };
+        if window.prompt.is_some() {
+            return Task::none();
+        }
+        let active = window.tabs.active_id();
+        match action {
+            Action::Edit(command) => {
+                self.edit(id, command);
+                Task::none()
+            }
+            Action::Save => active.map_or_else(Task::none, |tab| self.save(id, tab, None, false)),
+            Action::SaveAs => {
+                active.map_or_else(Task::none, |tab| self.save_as_dialog(id, tab, false))
+            }
+            Action::Open => self.open_dialog(id),
+            Action::OpenFolder => self.folder_dialog(id),
+            Action::NewTab => self.new_tab(id),
+            Action::NewWindow => self.open_window(WindowPlan::default()).1,
+            Action::CloseTab => {
+                active.map_or_else(Task::none, |tab| self.request_close_tab(id, tab))
+            }
+            Action::ReopenClosedTab => self.reopen_closed(id),
+            Action::SwitchTabRecent { backward } => {
+                let shown = window.tabs.walk_recent(backward);
+                shown.map_or_else(Task::none, |tab| self.load_tab(id, tab))
+            }
+            Action::SwitchTabInBar { backward } => {
+                let shown = window.tabs.step_in_bar(backward);
+                shown.map_or_else(Task::none, |tab| self.load_tab(id, tab))
+            }
+            Action::OpenSettings => self.open_settings(id),
+        }
+    }
+
+    /// Applies a command to the active document.
+    fn edit(&mut self, id: window::Id, command: Command) {
+        let Some(tab) = self
+            .window_mut(id)
+            .and_then(|window| window.tabs.active_mut())
+        else {
+            return;
+        };
+        let Content::Ready(document) = &mut tab.content else {
+            return;
+        };
+        let text_before = document.text_revision();
+        if !document.apply(command) {
+            return;
+        }
+        let text_changed = document.text_revision() != text_before;
+        tab.notice = None;
+        if text_changed {
+            tab.changed_since.get_or_insert_with(Instant::now);
+            self.notice = None;
+        }
+    }
+
+    /// The first frame of a window with text has been presented.
+    fn on_presented(&mut self, id: window::Id) -> Task<Message> {
+        self.ack(id);
+        if self.started {
+            return Task::none();
+        }
+        self.started = true;
+        if self.startup.measuring()
+            && let Some(window) = self.window(id)
+        {
+            let report = self.startup.report(
+                &window.probe,
+                window.active().and_then(Tab::document),
+                window.tabs.len(),
+                self.interface_family,
+            );
+            if self.startup.bench {
+                println!("{report}");
+                return iced::exit();
+            }
+            eprintln!("{BIN_NAME}: {report}");
+        }
+        // Fallback fonts for characters the bundled fonts lack, the
+        // single-instance server and the settings watcher: only now, so they
+        // never delay the first frame.
+        let system_fonts = Task::perform(fonts::load_system_fonts_in_background(), |duration| {
+            Message::SystemFontsLoaded(duration.unwrap_or_default())
+        });
+        Task::batch([system_fonts, self.start_background()])
+    }
+
+    /// Opens a window as planned and loads its active tab.
+    fn open_window(&mut self, plan: WindowPlan) -> (window::Id, Task<Message>) {
+        let (window, active) = Window::planned(plan);
+        let (id, opened) = window::open(window_settings());
+        self.windows.push((id, window));
+        let load = self.load_tab(id, active);
+        (
+            id,
+            Task::batch([opened.map(|_| Message::WindowOpened), load]),
+        )
+    }
+
+    /// Activates a tab, loads it if needed and brings its window forward.
+    fn show(&mut self, id: window::Id, tab: TabId) -> Task<Message> {
+        let Some(window) = self.window_mut(id) else {
+            return Task::none();
+        };
+        window.tabs.activate(tab);
+        let load = self.load_tab(id, tab);
+        if self.focused == Some(id) {
+            load
+        } else {
+            Task::batch([load, window::gain_focus(id)])
+        }
+    }
+
+    /// Starts loading a tab that is not loaded yet. New documents need no
+    /// thread.
+    fn load_tab(&mut self, id: window::Id, tab_id: TabId) -> Task<Message> {
+        let recovery_dir = self.folders.as_ref().map(Folders::recovery_dir);
+        let settings = self.settings.clone();
+        let Some(tab) = self.tab_mut(id, tab_id) else {
+            return Task::none();
+        };
+        if !matches!(tab.content, Content::Waiting) {
+            return Task::none();
+        }
+        if tab.path.is_none() && tab.backup.is_none() {
+            tab.content = Content::Ready(Box::new(new_document(&settings)));
+            return Task::none();
+        }
+        tab.content = Content::Loading;
+        let request = LoadRequest {
+            path: tab.path.clone(),
+            encoding: tab.restored.encoding.clone(),
+            backup: tab.backup.as_ref().and_then(|name| {
+                recovery_dir
+                    .as_ref()
+                    .and_then(|folder| recovery::path_of(folder, name))
+            }),
+            cursor: tab.restored.cursor,
+        };
+        let receiver = startup::load_later(request, settings);
+        Task::perform(receiver, move |result| Message::Loaded {
+            window: id,
+            tab: tab_id,
+            result: Box::new(result.unwrap_or_else(|_| LoadResult {
+                document: Err("Loading stopped unexpectedly.".into()),
+                notice: None,
+                took: Duration::ZERO,
+            })),
+        })
+    }
+
+    fn on_loaded(&mut self, id: window::Id, tab: TabId, result: LoadResult) -> Task<Message> {
+        let failed = result.document.is_err();
+        self.apply_load(id, tab, result);
+        if failed {
+            // No text will be drawn; a second start must not wait for it.
+            self.ack(id);
+        }
+        self.continue_closing(id)
+    }
+
+    fn apply_load(&mut self, id: window::Id, tab: TabId, result: LoadResult) {
+        if let Some(tab) = self.tab_mut(id, tab) {
+            tab.accept(result);
+        }
+    }
+
+    fn window(&self, id: window::Id) -> Option<&Window> {
+        self.windows
+            .iter()
+            .find(|(window, _)| *window == id)
+            .map(|(_, window)| window)
+    }
+
+    fn window_mut(&mut self, id: window::Id) -> Option<&mut Window> {
+        self.windows
+            .iter_mut()
+            .find(|(window, _)| *window == id)
+            .map(|(_, window)| window)
+    }
+
+    fn tab_mut(&mut self, id: window::Id, tab: TabId) -> Option<&mut Tab> {
+        self.window_mut(id)?.tabs.get_mut(tab)
+    }
+}
+
+fn window_settings() -> window::Settings {
+    window::Settings {
+        size: Size::new(1200.0, 800.0),
+        // Closing asks about unsaved tabs or keeps them for the next start.
+        exit_on_close_request: false,
+        ..window::Settings::default()
+    }
+}
+
+/// Events the application needs from every window, whatever has the focus.
+fn window_event(event: Event, _status: event::Status, id: window::Id) -> Option<Message> {
+    match event {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(Named::Escape),
+            ..
+        }) => Some(Message::Escape(id)),
+        Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) if !modifiers.control() => {
+            Some(Message::ControlReleased(id))
+        }
+        Event::Window(window::Event::Focused) => Some(Message::Focused(id)),
+        _ => None,
+    }
+}

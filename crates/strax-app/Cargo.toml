@@ -17,6 +17,8 @@ strax-core.workspace = true
 iced.workspace = true
 log.workspace = true
 etcetera.workspace = true
+notify.workspace = true
+rfd.workspace = true
 
 # Process start time and memory for --bench-startup (src/measure.rs).
 [target.'cfg(unix)'.dependencies]

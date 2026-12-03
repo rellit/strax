@@ -1,0 +1,275 @@
+//! Windows and their tabs as the application holds them: a tab knows its
+//! file before its document is loaded, and keeps cursor, scroll position
+//! and recovery copy across switching and restarts.
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use strax_app::loader::LoadResult;
+use strax_app::paths;
+use strax_app::restore::{WindowPlan, worth_keeping};
+use strax_app::tabs::{TabId, TabList};
+use strax_core::{Document, EncodingOrigin, TabState, WindowState};
+
+use crate::editor::ViewState;
+use crate::measure::FrameProbe;
+
+/// What a tab shows.
+#[derive(Debug)]
+pub enum Content {
+    /// Not loaded yet; loads when the tab becomes active.
+    Waiting,
+    Loading,
+    Ready(Box<Document>),
+    /// The file cannot be shown; the text says why.
+    Unavailable(String),
+}
+
+/// One tab.
+#[derive(Debug)]
+pub struct Tab {
+    /// The file's identity (see [`paths::identity`]); `None` for a new
+    /// document that was never saved.
+    pub path: Option<PathBuf>,
+    pub content: Content,
+    pub view: ViewState,
+    /// Cursor, language and encoding from the session, used until the
+    /// document is loaded.
+    pub restored: TabState,
+    /// Name of the recovery copy with the unsaved text.
+    pub backup: Option<String>,
+    /// The text revision the recovery copy holds.
+    pub backup_revision: Option<u64>,
+    /// When the text first changed after the last recovery copy.
+    pub changed_since: Option<Instant>,
+    /// Something the user should know about this tab, e.g. why saving failed.
+    pub notice: Option<String>,
+}
+
+impl Tab {
+    /// A tab as the session describes it; nothing loaded.
+    pub fn restored(mut state: TabState) -> Self {
+        Self {
+            path: state.path.clone(),
+            content: Content::Waiting,
+            view: ViewState::starting_at(state.scroll_line),
+            backup: state.backup.take(),
+            backup_revision: None,
+            changed_since: None,
+            notice: None,
+            restored: state,
+        }
+    }
+
+    /// A tab for a file (an identity), loaded when it becomes active.
+    pub fn for_file(path: PathBuf) -> Self {
+        Self::restored(TabState {
+            path: Some(path),
+            ..TabState::default()
+        })
+    }
+
+    /// A tab with a document that is already there.
+    pub fn with_document(document: Document) -> Self {
+        let mut tab = Self::restored(TabState::default());
+        tab.path = document.path().map(paths::identity);
+        tab.content = Content::Ready(Box::new(document));
+        tab
+    }
+
+    /// Takes the result of loading. A result for a tab that is no longer
+    /// loading (it was loaded on the spot to save it) is late and dropped.
+    pub fn accept(&mut self, result: LoadResult) {
+        if !matches!(self.content, Content::Loading) {
+            return;
+        }
+        match result.document {
+            Ok(document) => {
+                // A restored tab shows what it showed, not its cursor.
+                self.view.keep_position(&document);
+                if document.is_dirty() {
+                    // The text came from the recovery copy.
+                    self.backup_revision = Some(document.text_revision());
+                }
+                self.content = Content::Ready(Box::new(document));
+                self.notice = result.notice;
+            }
+            Err(reason) => self.content = Content::Unavailable(reason),
+        }
+    }
+
+    pub fn document(&self) -> Option<&Document> {
+        match &self.content {
+            Content::Ready(document) => Some(document),
+            _ => None,
+        }
+    }
+
+    pub fn document_mut(&mut self) -> Option<&mut Document> {
+        match &mut self.content {
+            Content::Ready(document) => Some(document),
+            _ => None,
+        }
+    }
+
+    /// Unsaved changes, also when they wait in a recovery copy.
+    pub fn is_dirty(&self) -> bool {
+        match &self.content {
+            Content::Ready(document) => document.is_dirty(),
+            _ => self.backup.is_some(),
+        }
+    }
+
+    /// A new, empty, unchanged tab, which a file opened next replaces.
+    pub fn is_pristine(&self) -> bool {
+        self.path.is_none()
+            && self.backup.is_none()
+            && self
+                .document()
+                .is_some_and(|document| !document.is_dirty() && document.len_chars() == 0)
+    }
+
+    /// The name on the tab and in the window title.
+    pub fn label(&self) -> String {
+        let path = self
+            .document()
+            .and_then(Document::path)
+            .or(self.path.as_deref());
+        path.map_or_else(|| "Untitled".to_string(), paths::label)
+    }
+
+    /// What the session keeps of this tab.
+    pub fn state(&self) -> TabState {
+        let Some(document) = self.document() else {
+            return TabState {
+                path: self.path.clone(),
+                backup: self.backup.clone(),
+                scroll_line: self.view.top_line(),
+                ..self.restored.clone()
+            };
+        };
+        let encoding = document.encoding();
+        TabState {
+            path: self.path.clone(),
+            backup: self.backup.clone().filter(|_| document.is_dirty()),
+            cursor: document.cursor_line_col(),
+            scroll_line: self.view.top_line(),
+            language: self.restored.language.clone(),
+            encoding: (encoding.origin == EncodingOrigin::Chosen)
+                .then(|| encoding.encoding.name().to_string())
+                .or_else(|| self.restored.encoding.clone()),
+        }
+    }
+}
+
+/// A question that covers the editor until it is answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Question {
+    /// Closing a tab with unsaved changes.
+    SaveBeforeClose,
+    /// Saving would replace invalid bytes with U+FFFD. `path` is the
+    /// target of Save As, `None` for the tab's own file.
+    SaveLossy {
+        path: Option<PathBuf>,
+        then_close: bool,
+    },
+}
+
+/// The answers a question offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Save,
+    Discard,
+    SaveAnyway,
+    Cancel,
+}
+
+#[derive(Debug, Clone)]
+pub struct Prompt {
+    pub tab: TabId,
+    pub question: Question,
+    pub text: String,
+}
+
+impl Prompt {
+    /// The buttons, left to right.
+    pub fn answers(&self) -> &'static [(&'static str, Answer)] {
+        match self.question {
+            Question::SaveBeforeClose => &[
+                ("Save", Answer::Save),
+                ("Don't Save", Answer::Discard),
+                ("Cancel", Answer::Cancel),
+            ],
+            Question::SaveLossy { .. } => &[
+                ("Save Anyway", Answer::SaveAnyway),
+                ("Cancel", Answer::Cancel),
+            ],
+        }
+    }
+}
+
+/// One window.
+#[derive(Debug, Default)]
+pub struct Window {
+    pub tabs: TabList<Tab>,
+    /// The folder opened with Open Folder.
+    pub folder: Option<PathBuf>,
+    pub file_tree_open: bool,
+    /// Tells when a frame with text has been presented.
+    pub probe: FrameProbe,
+    pub prompt: Option<Prompt>,
+    /// The window closes and asks about unsaved tabs one by one.
+    pub closing: bool,
+}
+
+impl Window {
+    /// A window as planned for start-up; the active tab is activated.
+    pub fn planned(plan: WindowPlan) -> (Self, TabId) {
+        let mut window = Self {
+            folder: plan.folder,
+            file_tree_open: plan.file_tree_open,
+            ..Self::default()
+        };
+        let mut active = None;
+        for (index, state) in plan.tabs.into_iter().enumerate() {
+            let id = window.tabs.push(Tab::restored(state));
+            if index == plan.active || active.is_none() {
+                active = Some(id);
+            }
+        }
+        let active = match active {
+            Some(active) => active,
+            None => window.tabs.push(Tab::restored(TabState::default())),
+        };
+        window.tabs.activate(active);
+        (window, active)
+    }
+
+    pub fn active(&self) -> Option<&Tab> {
+        self.tabs.active()
+    }
+
+    /// What the session keeps of this window: tabs with a file or unsaved
+    /// text.
+    pub fn state(&self) -> WindowState {
+        let active = self.tabs.active_id();
+        let mut tabs = Vec::new();
+        let mut active_index = 0;
+        for (id, tab) in self.tabs.iter() {
+            let state = tab.state();
+            if !worth_keeping(&state) {
+                continue;
+            }
+            if Some(id) == active {
+                active_index = tabs.len();
+            }
+            tabs.push(state);
+        }
+        WindowState {
+            tabs,
+            active: active_index,
+            folder: self.folder.clone(),
+            file_tree_open: self.file_tree_open,
+        }
+    }
+}
