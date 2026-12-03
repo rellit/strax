@@ -203,7 +203,7 @@ fn report(options: &Options, binary: &Path, new_files: &[f64], open_files: &[f64
     );
     let _ = writeln!(
         out,
-        "Messmethode: Eine Instanz läuft mit eigenen leeren Ordnern für Einstellungen und Daten (`target/bench-single-instance`). Gemessen wird die Laufzeit des zweiten Prozesses `strax <Datei>` vom Start bis zum Ende, mit 1-ms-Abfrage. Der zweite Prozess übergibt den Pfad über 127.0.0.1 und wartet, bis die laufende Instanz den Frame mit dem Tab als präsentiert meldet (`OPENED`); seine Laufzeit reicht also vom Prozessstart bis zum sichtbaren Tab. Zwischen den Läufen {} ms Pause.\n",
+        "Messmethode: Eine Instanz läuft mit eigenen Ordnern für Einstellungen (unveränderte Vorlage) und Daten (anfangs leer) unter `target/bench-single-instance`; sie zeigt anfangs eine Datei mit 40 Zeilen, jeder Lauf übergibt eine weitere. Gemessen wird die Laufzeit des zweiten Prozesses `strax <Datei>` vom Start bis zum Ende, mit 1-ms-Abfrage. Der zweite Prozess übergibt den Pfad über 127.0.0.1 und wartet, bis die laufende Instanz den Frame mit dem Tab als präsentiert meldet (`OPENED`); seine Laufzeit reicht also vom Prozessstart bis zum sichtbaren Tab. Zwischen den Läufen {} ms Pause.\n",
         PAUSE.as_millis()
     );
     let _ = writeln!(out, "| Angabe | Wert |\n| --- | --- |");

@@ -697,11 +697,15 @@ pub fn display_description() -> String {
         let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+        // Named because it may differ from the session, e.g. a virtual X
+        // server such as Xvfb on a Wayland desktop.
+        let x11 = std::env::var("DISPLAY")
+            .map_or("X11".into(), |display| format!("X11 (`DISPLAY={display}`)"));
         format!(
             "{} ({}), Fenster über {}",
             if session.is_empty() { "?" } else { &session },
             if desktop.is_empty() { "?" } else { &desktop },
-            if wayland { "Wayland" } else { "X11" }
+            if wayland { "Wayland" } else { &x11 }
         )
     } else {
         "Desktop des Systems".into()
