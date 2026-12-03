@@ -9,6 +9,7 @@ use strax_app::tabs::TabId;
 use super::workspace::{Content, Prompt, Tab, Window};
 use super::{App, Message, WindowEvent};
 use crate::editor::Editor;
+use crate::search_bar::{self, SearchBar};
 use crate::theme::EditorTheme;
 
 const STRIP_HEIGHT: f32 = 34.0;
@@ -59,10 +60,29 @@ impl App {
             .or(self.notice.as_deref())
             .or(self.settings_notice.as_deref());
         let view = active.map_or(&self.empty_view, |tab| &tab.view);
+        let search = self.searches.get(&id);
+        // The cursor line stays below the search bar.
+        let inset = search.map_or(0.0, |bar| {
+            (bar.bottom() + 4.0 - self.theme.padding_top).max(0.0)
+        });
         let editor = Editor::new(active.and_then(Tab::document), view, notice, &self.theme)
             .interactive(window.prompt.is_none())
-            .probe(&window.probe);
-        let editor = Element::from(editor).map(WindowEvent::Editor);
+            .probe(&window.probe)
+            .invisibles(self.invisibles())
+            .remote(self.remote())
+            .find(search.and_then(SearchBar::find_marks))
+            .top_inset(inset);
+        // The editor stays the first child whether or not the bar is open,
+        // so its state survives.
+        let mut editor = Stack::new().push(Element::from(editor).map(WindowEvent::Editor));
+        if let Some(bar) = search {
+            let bar_look = search_bar::Look {
+                ui: self.theme.source.ui,
+                font: look.font,
+                remote: self.remote(),
+            };
+            editor = editor.push(bar.view(bar_look).map(WindowEvent::Search));
+        }
         let strip = if self.fonts_ready {
             tab_strip(window, look)
         } else {

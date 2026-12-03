@@ -9,9 +9,11 @@ mod background;
 mod closing;
 mod files;
 mod persistence;
+mod search;
 mod view;
 mod workspace;
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use iced::futures::channel::oneshot;
@@ -23,12 +25,14 @@ use strax_app::instance;
 use strax_app::keymap::Action;
 use strax_app::loader::{LoadRequest, LoadResult, new_document};
 use strax_app::recovery;
+use strax_app::remote;
 use strax_app::restore::WindowPlan;
 use strax_app::tabs::TabId;
-use strax_core::{Command, Session, Settings};
+use strax_core::{Command, Invisibles, Session, Settings};
 
 use crate::editor::{EditorEvent, ViewState};
 use crate::fonts;
+use crate::search_bar::{Mode, SearchBar, SearchEvent};
 use crate::startup::{self, Opened, Startup};
 use crate::theme::EditorTheme;
 use crate::{BIN_NAME, app_name};
@@ -95,6 +99,8 @@ pub enum Message {
     /// The system fonts were added after the first frame; the value is how
     /// long reading them took.
     SystemFontsLoaded(Duration),
+    /// Shift went down or up (Shift+Enter in the search field goes back).
+    Shift(bool),
 }
 
 impl Message {
@@ -109,6 +115,12 @@ impl Message {
                 | Self::SettingsChanged
                 | Self::ReloadSettings
                 | Self::SystemFontsLoaded(_)
+                | Self::Shift(_)
+                | Self::Window(
+                    _,
+                    WindowEvent::Editor(EditorEvent::VisibleLines(_))
+                        | WindowEvent::Search(SearchEvent::Counted(_))
+                )
         )
     }
 }
@@ -120,6 +132,7 @@ pub enum WindowEvent {
     SelectTab(TabId),
     CloseTab(TabId),
     Answer(Answer),
+    Search(SearchEvent),
 }
 
 /// The application state.
@@ -152,6 +165,13 @@ pub struct App {
     quitting: bool,
     /// The view of a window without tabs, which only exists for a moment.
     empty_view: ViewState,
+    /// The open search bars.
+    searches: HashMap<window::Id, SearchBar>,
+    shift_held: bool,
+    /// Why the session counts as remote (`remote_mode = "auto"`).
+    remote_detected: Option<&'static str>,
+    /// Ctrl+Shift+8 switched the invisible characters away from the setting.
+    invisibles_toggled: bool,
 }
 
 impl App {
@@ -180,7 +200,12 @@ impl App {
             started: false,
             quitting: false,
             empty_view: ViewState::default(),
+            searches: HashMap::new(),
+            shift_held: false,
+            remote_detected: remote::detect(),
+            invisibles_toggled: false,
         };
+        app.theme = app.zoomed(app.session.zoom_percent);
         let mut tasks = vec![Task::perform(boot.opened, |opened| {
             Message::Started(opened.map(Box::new))
         })];
@@ -218,7 +243,11 @@ impl App {
                 }
                 Task::none()
             }
-            Message::Escape(id) => self.answer(id, Answer::Cancel),
+            Message::Escape(id) => self.on_escape(id),
+            Message::Shift(held) => {
+                self.shift_held = held;
+                Task::none()
+            }
             Message::Loaded {
                 window,
                 tab,
@@ -249,6 +278,7 @@ impl App {
                 Task::none()
             }
         };
+        let task = Task::batch([task, self.refresh_searches()]);
         if persist {
             Task::batch([task, self.schedule_persist()])
         } else {
@@ -261,6 +291,7 @@ impl App {
             window::close_requests().map(Message::CloseRequested),
             window::close_events().map(Message::WindowClosed),
             event::listen_with(window_event),
+            event::listen_with(shift_event),
         ])
     }
 
@@ -328,6 +359,9 @@ impl App {
         match event {
             WindowEvent::Editor(EditorEvent::Action(action)) => self.on_action(id, action),
             WindowEvent::Editor(EditorEvent::Presented) => self.on_presented(id),
+            // Lines to highlight; the syntax thread will ask for them.
+            WindowEvent::Editor(EditorEvent::VisibleLines(_)) => Task::none(),
+            WindowEvent::Search(event) => self.on_search_event(id, event),
             WindowEvent::SelectTab(tab) => self.show(id, tab),
             WindowEvent::CloseTab(tab) => self.request_close_tab(id, tab),
             WindowEvent::Answer(answer) => self.answer(id, answer),
@@ -335,6 +369,7 @@ impl App {
     }
 
     fn on_action(&mut self, id: window::Id, action: Action) -> Task<Message> {
+        let search_has_focus = self.search_has_focus(id);
         let Some(window) = self.window_mut(id) else {
             return Task::none();
         };
@@ -343,7 +378,19 @@ impl App {
         }
         let active = window.tabs.active_id();
         match action {
+            Action::Edit(Command::Tab) if search_has_focus => {
+                // Tab in the search bar moves between its fields.
+                iced::widget::operation::focus_next()
+            }
             Action::Edit(command) => {
+                if matches!(
+                    command,
+                    Command::PlaceCursor { .. }
+                        | Command::ToggleCursor { .. }
+                        | Command::ColumnSelect { .. }
+                ) {
+                    self.search_lost_focus(id);
+                }
                 self.edit(id, command);
                 Task::none()
             }
@@ -368,6 +415,66 @@ impl App {
                 shown.map_or_else(Task::none, |tab| self.load_tab(id, tab))
             }
             Action::OpenSettings => self.open_settings(id),
+            Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
+                self.zoom(&action);
+                Task::none()
+            }
+            Action::ToggleInvisibles => {
+                self.invisibles_toggled = !self.invisibles_toggled;
+                Task::none()
+            }
+            Action::Find => self.open_search(id, Mode::Find),
+            Action::Replace => self.open_search(id, Mode::Replace),
+            Action::GoToLine => self.open_search(id, Mode::GoToLine),
+            Action::FindNext => self.find_from_keys(id, false),
+            Action::FindPrevious => self.find_from_keys(id, true),
+        }
+    }
+
+    /// Escape answers a question with Cancel, else closes the search bar.
+    fn on_escape(&mut self, id: window::Id) -> Task<Message> {
+        let asking = self
+            .window(id)
+            .is_some_and(|window| window.prompt.is_some());
+        if !asking && self.close_search(id) {
+            return Task::none();
+        }
+        self.answer(id, Answer::Cancel)
+    }
+
+    /// The editor look at another zoom, in percent.
+    fn zoomed(&self, zoom: u16) -> EditorTheme {
+        EditorTheme::new(self.theme.source.clone(), self.theme.font, zoom)
+    }
+
+    /// Ctrl+Plus, Ctrl+Minus, Ctrl+0 and Ctrl+wheel: the editor text of all
+    /// tabs in steps of `zoom_step` between 50 and 400 %, kept in the session.
+    fn zoom(&mut self, action: &Action) {
+        let step = self.settings.zoom_step;
+        let zoom = self.theme.zoom;
+        let zoom = match action {
+            Action::ZoomIn => zoom.saturating_add(step).min(400),
+            Action::ZoomOut => zoom.saturating_sub(step).max(50),
+            _ => 100,
+        };
+        if zoom != self.theme.zoom {
+            self.theme = self.zoomed(zoom);
+            self.session.zoom_percent = zoom;
+        }
+    }
+
+    /// Remote mode: as set, or as detected for `auto`.
+    fn remote(&self) -> bool {
+        remote::remote(self.settings.remote_mode, self.remote_detected.is_some())
+    }
+
+    /// The invisible characters to show: the setting, or after Ctrl+Shift+8
+    /// all of them (none if the setting already shows all).
+    fn invisibles(&self) -> Invisibles {
+        match (self.invisibles_toggled, self.settings.show_invisibles) {
+            (false, setting) => setting,
+            (true, Invisibles::All) => Invisibles::None,
+            (true, _) => Invisibles::All,
         }
     }
 
@@ -544,6 +651,16 @@ fn window_event(event: Event, _status: event::Status, id: window::Id) -> Option<
             Some(Message::ControlReleased(id))
         }
         Event::Window(window::Event::Focused) => Some(Message::Focused(id)),
+        _ => None,
+    }
+}
+
+/// Whether Shift is held, for Shift+Enter in the search field.
+fn shift_event(event: Event, _status: event::Status, _id: window::Id) -> Option<Message> {
+    match event {
+        Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+            Some(Message::Shift(modifiers.shift()))
+        }
         _ => None,
     }
 }
