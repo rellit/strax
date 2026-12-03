@@ -22,7 +22,7 @@ commands:
                     of the start-up times to docs/measurements/results-<os>-<renderer>.md
                     [--renderer auto|gpu|software] [--runs 20] [--file PATH]
                     [--no-build] [--label NAME] [--before COMMAND]
-                    [--session-tabs N]
+                    [--session-tabs N] [--diff LEFT RIGHT] [--binary PATH]
   bench-single-instance
                     start Strax, then time second starts that hand a file
                     over, and write docs/measurements/results-<os>-single-instance.md
@@ -34,6 +34,12 @@ const LOG_SIZE: u64 = 100 * 1024 * 1024;
 const SMALL_LOG_SIZE: u64 = strax_testdata::SMALL_SIZE as u64;
 /// Size of the file that is one long line.
 const LONG_LINE_SIZE: usize = 1024 * 1024;
+/// Pairs of log files for `bench-startup --diff` (docs/KONZEPT-LANG.md,
+/// "Zwei Dateien vergleichen"): name, size and number of differences.
+const DIFF_PAIRS: &[(&str, u64, usize)] = &[
+    ("diff-100k", SMALL_LOG_SIZE, 50),
+    ("diff-10mb", 10 * 1024 * 1024, 1000),
+];
 
 /// Crates the editor core must never depend on (CLAUDE.md, architecture rules).
 const FORBIDDEN_IN_CORE: &[&str] = &[
@@ -173,5 +179,68 @@ fn gen_testdata() -> Result<(), String> {
     let long = dir.join("long-line-1mb.txt");
     strax_testdata::write_long_line(&long, LONG_LINE_SIZE).map_err(|error| io(&long, error))?;
     println!("{LONG_LINE_SIZE:>12} bytes  {}", long.display());
+    for &(name, size, changes) in DIFF_PAIRS {
+        let left = dir.join(format!("{name}-left.log"));
+        strax_testdata::write_log(&left, size).map_err(|error| io(&left, error))?;
+        let text = fs::read_to_string(&left).map_err(|error| io(&left, error))?;
+        let right = dir.join(format!("{name}-right.log"));
+        fs::write(&right, changed_copy(&text, changes)).map_err(|error| io(&right, error))?;
+        println!(
+            "{size:>12} bytes  {} and -right ({changes} differences)",
+            left.display()
+        );
+    }
     Ok(())
+}
+
+/// A copy of `text` with `changes` differences spread evenly over it: in
+/// turn a line with a word more, an added line and a removed line. Many
+/// equal lines lie between them, so a comparison finds exactly `changes`
+/// differences.
+fn changed_copy(text: &str, changes: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let step = lines.len() / (changes + 1);
+    let mut out = String::with_capacity(text.len() + changes * 32);
+    let mut next = 1;
+    for (index, line) in lines.iter().enumerate() {
+        let change = (step > 2 && next <= changes && index == next * step).then_some(next % 3);
+        if change.is_some() {
+            next += 1;
+        }
+        match change {
+            Some(0) => out.push_str(&format!("{line} changed\n")),
+            Some(1) => out.push_str(&format!("{line}\nadded line {next}\n")),
+            Some(_) => {}
+            None => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicBool;
+
+    use strax_core::{DiffOptions, diff_lines};
+
+    use super::changed_copy;
+
+    #[test]
+    fn a_changed_copy_has_exactly_the_requested_differences() {
+        let text: String = (0..1000).map(|index| format!("entry {index}\n")).collect();
+        let copy = changed_copy(&text, 30);
+        let left: Vec<&str> = text.lines().collect();
+        let right: Vec<&str> = copy.lines().collect();
+        let diff = diff_lines(
+            &left,
+            &right,
+            &DiffOptions::default(),
+            &AtomicBool::new(false),
+        )
+        .expect("not cancelled");
+        assert_eq!(diff.hunks.len(), 30);
+    }
 }

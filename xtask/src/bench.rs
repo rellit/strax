@@ -8,7 +8,8 @@
 //! `target/bench-startup`, so the settings and session of the user change
 //! nothing: the settings are the unchanged template, which Strax reads like
 //! any settings.toml; `--session-tabs N` measures a restored session with
-//! N tabs.
+//! N tabs. `--diff LEFT RIGHT` measures `strax --diff`: the run ends when
+//! the first frame with the differences has been presented.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -49,6 +50,27 @@ const MEASURES: &[(&str, &str)] = &[
     ("rss_mb", "Arbeitsspeicher (RSS) in MiB"),
     ("tabs", "Tabs im Fenster"),
 ];
+/// The measures of a comparison (`--diff`).
+const DIFF_MEASURES: &[(&str, &str)] = &[
+    (
+        "t_compare_requested_ms",
+        "Vergleich an den Diff-Thread gegeben",
+    ),
+    ("t_compared_ms", "Ergebnis in der Oberfläche"),
+    ("compare_ms", "Dauer Vergleich im Diff-Thread"),
+    (
+        "t_differences_frame_ms",
+        "erster Frame mit Unterschieden präsentiert",
+    ),
+    (
+        "differences_after_first_frame_ms",
+        "Unterschiede nach dem ersten Frame",
+    ),
+    ("differences", "gefundene Unterschiede"),
+];
+/// Differences are visible at most this long after the first frame
+/// (docs/KONZEPT-LANG.md, "Zwei Dateien vergleichen").
+const DIFF_AFTER_FIRST_FRAME_MS: f64 = 50.0;
 
 struct Options {
     renderer: String,
@@ -63,6 +85,10 @@ struct Options {
     before: Option<String>,
     /// Tabs of a restored session (the measured file is the last one).
     session_tabs: Option<usize>,
+    /// The right side of `--diff`; `file` is the left one.
+    diff: Option<PathBuf>,
+    /// Measure this binary instead of the release build (no build).
+    binary: Option<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
@@ -74,6 +100,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
         label: None,
         before: None,
         session_tabs: None,
+        diff: None,
+        binary: None,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -109,6 +137,11 @@ fn parse(args: &[String]) -> Result<Options, String> {
                         .ok_or("--session-tabs needs a positive number")?,
                 );
             }
+            "--diff" => {
+                options.file = PathBuf::from(value()?);
+                options.diff = Some(PathBuf::from(value()?));
+            }
+            "--binary" => options.binary = Some(PathBuf::from(value()?)),
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -117,13 +150,15 @@ fn parse(args: &[String]) -> Result<Options, String> {
 
 pub fn bench_startup(args: &[String]) -> Result<(), String> {
     let options = parse(args)?;
-    if !options.file.exists() {
-        return Err(format!(
-            "{} is missing: run `cargo xtask gen-testdata` first",
-            options.file.display()
-        ));
+    for file in std::iter::once(&options.file).chain(&options.diff) {
+        if !file.exists() {
+            return Err(format!(
+                "{} is missing: run `cargo xtask gen-testdata` first",
+                file.display()
+            ));
+        }
     }
-    if options.build {
+    if options.build && options.binary.is_none() {
         let status = Command::new(env!("CARGO"))
             .args(["build", "--release", "--package", "strax-app"])
             .current_dir(workspace_root())
@@ -133,8 +168,15 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
             return Err("cargo build --release failed".into());
         }
     }
-    let binary = binary_path()?;
-    let folders = Folders::prepare("bench-startup")?;
+    let binary = match &options.binary {
+        Some(binary) => binary.clone(),
+        None => binary_path()?,
+    };
+    let folders = Folders::prepare(if options.diff.is_some() {
+        "bench-startup-diff"
+    } else {
+        "bench-startup"
+    })?;
     if let Some(tabs) = options.session_tabs {
         folders.write_session(tabs)?;
     }
@@ -173,7 +215,7 @@ pub struct Folders {
 
 impl Folders {
     pub fn prepare(name: &str) -> Result<Self, String> {
-        let root = workspace_root().join("target").join(name);
+        let root = target_dir().join(name);
         if root.exists() {
             fs::remove_dir_all(&root).map_err(|error| format!("{}: {error}", root.display()))?;
         }
@@ -254,9 +296,16 @@ pub fn binary_path() -> Result<PathBuf, String> {
         .find_map(|line| line.strip_prefix("name"))
         .and_then(|rest| rest.split('"').nth(1))
         .ok_or("no name in the [[bin]] section")?;
-    Ok(workspace_root()
-        .join("target/release")
+    Ok(target_dir()
+        .join("release")
         .join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
+}
+
+/// Where cargo builds: `CARGO_TARGET_DIR`, else `target/` in the workspace.
+fn target_dir() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|folder| !folder.is_empty())
+        .map_or_else(|| workspace_root().join("target"), PathBuf::from)
 }
 
 /// Runs `command` through the shell. The binary and the measured file are
@@ -291,9 +340,13 @@ fn run_once(binary: &Path, options: &Options, folders: &Folders) -> Result<Strin
         .as_nanos();
     let mut command = Command::new(binary);
     folders.apply(&mut command);
+    command.args(["--renderer", &options.renderer, "--bench-startup"]);
+    if let Some(right) = &options.diff {
+        command.arg("--diff").arg(&options.file).arg(right);
+    } else {
+        command.arg(&options.file);
+    }
     let mut child = command
-        .args(["--renderer", &options.renderer, "--bench-startup"])
-        .arg(&options.file)
         .env("STRAX_BENCH_T0_NS", t0.to_string())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -330,6 +383,7 @@ fn run_once(binary: &Path, options: &Options, folders: &Folders) -> Result<Strin
 enum Value {
     Number(f64),
     Text(String),
+    Flag(bool),
     Null,
 }
 
@@ -376,6 +430,8 @@ fn parse_flat_json(line: &str) -> Result<BTreeMap<String, Value>, String> {
             let raw: String = std::iter::from_fn(|| chars.next_if(|&ch| ch != ',')).collect();
             match raw.as_str() {
                 "null" => Value::Null,
+                "true" => Value::Flag(true),
+                "false" => Value::Flag(false),
                 number => Value::Number(number.parse().map_err(|_| error())?),
             }
         };
@@ -413,6 +469,11 @@ fn results_path(options: &Options) -> PathBuf {
         .session_tabs
         .map(|tabs| format!("-tabs{tabs}"))
         .unwrap_or_default();
+    let suffix = if options.diff.is_some() {
+        format!("-diff-{stem}")
+    } else {
+        suffix
+    };
     workspace_root().join("docs/measurements").join(format!(
         "results-{}-{}{suffix}{tabs}{label}.md",
         std::env::consts::OS,
@@ -490,17 +551,36 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
         ("Oberflächenschrift", text("interface_font")),
         ("t0-Quelle", text("t0")),
         (
-            "Datei",
+            if options.diff.is_some() {
+                "Datei (links)"
+            } else {
+                "Datei"
+            },
             format!(
                 "`{}` ({} Bytes, {} Zeilen)",
-                options
-                    .file
-                    .strip_prefix(workspace_root())
-                    .unwrap_or(&options.file)
-                    .display(),
+                relative(&options.file).display(),
                 file_size,
                 number(first, "lines").map_or("–".into(), |lines| format!("{lines:.0}"))
             ),
+        ),
+        (
+            "Vergleich",
+            match &options.diff {
+                Some(right) => format!(
+                    "`--diff`, rechts `{}` ({} Bytes, {} Zeilen); {} Unterschiede{}",
+                    relative(right).display(),
+                    fs::metadata(right).map(|meta| meta.len()).unwrap_or(0),
+                    number(first, "lines_right")
+                        .map_or("–".into(), |lines| format!("{lines:.0}")),
+                    number(first, "differences")
+                        .map_or("–".into(), |count| format!("{count:.0}")),
+                    match first.get("exact") {
+                        Some(Value::Flag(false)) => ", grob (Zeitlimit)",
+                        _ => "",
+                    }
+                ),
+                None => "keiner".into(),
+            },
         ),
         (
             "Sitzung",
@@ -529,7 +609,12 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
         out,
         "\n| Messgröße | Bedeutung | Median | p95 | Min | Max | 1. Lauf |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |"
     );
-    for (key, meaning) in MEASURES {
+    let diff_measures = if options.diff.is_some() {
+        DIFF_MEASURES
+    } else {
+        &[]
+    };
+    for (key, meaning) in MEASURES.iter().chain(diff_measures) {
         let values: Vec<f64> = runs
             .iter()
             .filter_map(|(_, run)| number(run, key))
@@ -573,6 +658,28 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
         );
     }
 
+    let after_first_frame: Vec<f64> = runs
+        .iter()
+        .filter_map(|(_, run)| number(run, "differences_after_first_frame_ms"))
+        .collect();
+    if options.diff.is_some()
+        && let Some((median, p95, _, _)) = statistics(after_first_frame)
+    {
+        let verdict = |value: f64| {
+            if value <= DIFF_AFTER_FIRST_FRAME_MS {
+                "erreicht"
+            } else {
+                "verfehlt"
+            }
+        };
+        let _ = writeln!(
+            out,
+            "\nZiel „Unterschiede spätestens {DIFF_AFTER_FIRST_FRAME_MS:.0} ms nach dem ersten Frame“: Median {median:.1} ms – {}; p95 {p95:.1} ms – {}.",
+            verdict(median),
+            verdict(p95),
+        );
+    }
+
     let _ = writeln!(
         out,
         "\n<details><summary>Rohdaten (JSON je Lauf)</summary>\n\n```json"
@@ -587,16 +694,18 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
 /// The optional parts of the command line, so the run can be repeated.
 fn file_option(options: &Options) -> String {
     let mut text = String::new();
-    if options
+    if let Some(right) = &options.diff {
+        text.push_str(&format!(
+            " --diff {} {}",
+            relative(&options.file).display(),
+            relative(right).display()
+        ));
+    } else if options
         .file
         .file_name()
         .is_none_or(|name| name != DEFAULT_FILE)
     {
-        let file = options
-            .file
-            .strip_prefix(workspace_root())
-            .unwrap_or(&options.file);
-        text.push_str(&format!(" --file {}", file.display()));
+        text.push_str(&format!(" --file {}", relative(&options.file).display()));
     }
     if let Some(label) = &options.label {
         text.push_str(&format!(" --label {label}"));
@@ -621,6 +730,12 @@ fn file_option(options: &Options) -> String {
         text = format!("{text}` mit `{}", settings.join(" "));
     }
     text
+}
+
+/// `path` relative to the workspace when it lies inside it.
+fn relative(path: &Path) -> PathBuf {
+    path.strip_prefix(workspace_root())
+        .map_or_else(|_| path.to_path_buf(), Path::to_path_buf)
 }
 
 pub fn today() -> String {
@@ -748,6 +863,9 @@ mod tests {
         assert_eq!(values["adapter"], Value::Text("A \"B\" ä".into()));
         assert_eq!(values["t_ms"], Value::Number(12.5));
         assert_eq!(values["x"], Value::Null);
+        let flags = parse_flat_json(r#"{"exact":true,"stale":false}"#).expect("valid");
+        assert_eq!(flags["exact"], Value::Flag(true));
+        assert_eq!(flags["stale"], Value::Flag(false));
         assert!(parse_flat_json("not json").is_err());
     }
 
