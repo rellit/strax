@@ -1,0 +1,317 @@
+# Suni – Design
+
+Stand: 3. Dezember 2026 · Tim Haller · gilt ab Version 0.1 (der Spike bleibt ohne Menüband und Toolbar, siehe `GOAL.md`)
+
+Dieses Dokument legt fest, wie Suni aussieht und sich bedienen lässt: Fensteraufbau, Menüband, Tabs, Editor-Fläche, Statusleiste, Farben, Schrift, Maße und Icons. Was Suni kann, steht in `docs/KONZEPT-LANG.md`. Bei Widersprüchen gelten die Nicht-Ziele und Leistungsziele aus `CLAUDE.md`.
+
+Entwürfe: Leinwand „Moderner Texteditor“ in Claude Design (https://claude.ai/code/artifact/7182ab51-d24b-4bcc-9db1-2b65b4614d80). Die Entwürfe sind klickbare Mockups (HTML), kein Code für Suni.
+
+## Entscheidung
+
+Vier Entwürfe wurden verglichen:
+
+| Entwurf | Idee | Ergebnis |
+| --- | --- | --- |
+| A · Fokus | Tabs als Pillen, keine Seitenleiste, schwebende Suche | Optik übernommen |
+| B · Werkbank | Notepad++-Erbe: Menüleiste, Werkzeugleiste, Liste offener Dateien, Suche in Dateien | Menü übernommen, als Menüband; Dateiliste verworfen |
+| C · Leinwand | Befehlsfeld (Strg+K), geteilte Ansicht, Markdown-Vorschau | nicht weiterverfolgt |
+| **D · Fokus + Menüband** | Optik von A, Menüband statt Menüleiste, Tabs wahlweise oben, links oder rechts | **gewählt** |
+
+Begründung in Tims Worten: A ist optisch am schönsten, das Menü aus B wird gebraucht, und ein gut gemachtes Menüband ist besser auffindbar als eine Menüleiste. Eine Liste offener Dateien neben den Tabs braucht es nicht.
+
+## Grundsätze
+
+1. **Ruhe vor Funktionen.** Eine Fläche, eine Akzentfarbe, keine Verläufe, keine Panels. Was nicht gebraucht wird, ist nicht sichtbar.
+2. **Groß statt winzig.** Suni ist bewusst größer als VS Code: Oberflächenschrift 14,5 px, Editor 15,5 px bei 29 px Zeilenhöhe, Schaltflächen 40–44 px. Lesbar ohne Zoom, auch auf einem 14-Zoll-Laptop.
+3. **Hell und Dunkel sind gleichwertig.** Jede Farbe gibt es in beiden Themes, plus „hoher Kontrast“. Kein Theme ist eine Ableitung zweiter Klasse.
+4. **Auffindbar statt auswendig.** Jede Funktion ist über das Menüband erreichbar und zeigt dort ihr Tastenkürzel. Wer die Kürzel kennt, kann das Menüband einklappen.
+5. **Kein Pixel kostet Startzeit.** Icons sind Vektorpfade im Programm, keine Bilddateien. Nur der sichtbare Menüband-Reiter wird beim Start gelayoutet.
+6. **Nie IDE-Optik.** Keine Aktivitätsleiste, keine Panel-Docks, kein Terminal-Bereich, keine Seitenleiste mit Werkzeugfenstern. Die Prüffrage aus `CLAUDE.md` gilt für jede Fläche.
+
+## Fensteraufbau
+
+```
+┌───────────────────────────────────────────────────────────────────────────┐
+│ ▣ [Datei]  Start  Ansicht  Kodierung  Sprache  Werkzeuge   server.js  ⌕ ◐ ⌃ │  Kopfzeile   54 px
+│ ╭───────────────────────────────────────────────────────────────────────╮ │
+│ │ Zwischenablage │ Verlauf │ Auswahl │ Suchen …                           │ │  Menüband   118 px (+10 Rand)
+│ ╰───────────────────────────────────────────────────────────────────────╯ │
+│ (server.js ●) (notizen.md ●) (nginx.conf ×) (todo.txt ×)  +               │  Tableiste   56 px (nur wenn oben)
+├───────────────────────────────────────────────────────────────────────────┤
+│  1  import http from "node:http";                     ┌ Suche ─────────┐ │
+│  2  …                                                 └────────────────┘ │  Editor      Rest
+├───────────────────────────────────────────────────────────────────────────┤
+│ notizen / server.js            Zeile 15, Spalte 9 · JavaScript · … · LF   │  Statusleiste 40 px
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+Kopfzeile, Menüband und Tableiste (oben) teilen sich eine Fläche in der Farbe `ui.chrome`. Das Menüband liegt darin als abgerundete Karte. Der Editor hat die Farbe `editor.background` und ist die größte Fläche. Bei Tabs links oder rechts entfällt die Tableiste; an der gewählten Seite erscheint eine Tab-Spalte.
+
+Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 100 %), mit eingeklapptem Menüband rund 650 px.
+
+## Kopfzeile
+
+- Von links: Logo (32 px, Platzhalter), Knopf **Datei** (gefüllt in Akzentfarbe), die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen, Hell/Dunkel, Menüband ein-/ausklappen.
+- Der aktive Reiter ist eine Pille in `ui.ribbon` mit 1-px-Rand, inaktive Reiter sind Text in `ui.text_muted`.
+- Die Kopfzeile dient als Titelleiste: Ziehen verschiebt das Fenster, Doppelklick maximiert. Fensterknöpfe plattformgerecht: Windows und Linux rechts, macOS links (Ampel), dann rückt das Logo nach rechts.
+- **Vorbehalt:** Eine eigene Titelleiste braucht Client-Side-Decorations über winit/iced. Klappt das auf einer Plattform nicht sauber (Einrasten unter Windows, Wayland), bleibt die native Titelleiste und die Kopfzeile wird eine normale Leiste darunter. Wird in Phase 1 geprüft.
+
+### Das Datei-Menü
+
+Der Knopf **Datei** öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer):
+
+Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen (öffnet die TOML-Datei) · Beenden
+
+Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
+
+## Menüband
+
+### Aufbau
+
+- Karte mit 14 px Eckenradius, Hintergrund `ui.ribbon`, 1-px-Rand `ui.border`, im hellen Theme ein Hauch Schatten, im dunklen keiner.
+- Gruppen nebeneinander, durch 1-px-Linien getrennt, Gruppenname unten mittig (12,5 px, `ui.text_muted`).
+- **Große Knöpfe:** mindestens 76 px breit, Icon 28 px über der Beschriftung (13,5 px). Für die wichtigste Aktion einer Gruppe.
+- **Kleine Knöpfe:** 40 px hoch, Icon 19 px links neben der Beschriftung (14 px), in zwei Reihen gestapelt.
+- Schalter (zum Beispiel Zeilenumbruch) zeigen ihren Zustand als Fläche `accent.soft` mit Text `accent.strong`.
+- Ist das Fenster zu schmal, scrollt das Menüband waagerecht. Gruppen klappen nicht zu Symbolen zusammen (das wäre schwer zu bauen und schlecht auffindbar).
+
+### Reiter und Inhalte
+
+„Beschlossen“ heißt: Die Funktion steht schon im Konzept. „Kandidat“ heißt: Die Funktion war im Entwurf zu sehen, ist aber nicht beschlossen und muss die Prüffrage aus `CLAUDE.md` bestehen. Kandidaten werden erst gebaut, wenn Tim sie freigibt.
+
+| Reiter | Gruppe | Inhalt | Status |
+| --- | --- | --- | --- |
+| Start | Zwischenablage | Einfügen (groß), Ausschneiden, Kopieren | beschlossen |
+| Start | Verlauf | Rückgängig, Wiederholen | beschlossen |
+| Start | Auswahl | Nächstes Vorkommen (Strg+D), Alle Vorkommen (Strg+Umschalt+L), Spaltenauswahl | beschlossen |
+| Start | Suchen | Suchen (groß), Ersetzen, Gehe zu Zeile | beschlossen |
+| Start | Suchen | In Dateien suchen | Kandidat (braucht einen geöffneten Ordner) |
+| Start | Zeilen | Duplizieren, Löschen, Sortieren, Groß/klein | Kandidat |
+| Ansicht | Tabs | Oben, Links, Rechts (groß, als Auswahl) | beschlossen |
+| Ansicht | Anzeigen | Zeilenumbruch, Leerraum, Zeilenenden, Zeilennummern | beschlossen (Zeilenumbruch und Zeilennummern als Kandidat zu bestätigen) |
+| Ansicht | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
+| Ansicht | Design | Hell, Dunkel, Hoher Kontrast, Wie System | beschlossen |
+| Kodierung | Zeichensatz | aktueller Zeichensatz (groß), Neu öffnen mit …, Speichern mit … | beschlossen |
+| Kodierung | Zeilenende | LF, CRLF, CR (groß, als Auswahl; Umwandeln ist ein Undo-Schritt) | beschlossen |
+| Kodierung | Einrückung | Leerzeichen, Tabs, Breite | beschlossen |
+| Sprache | Sprache | aktuelle Sprache (groß), Automatisch erkennen, Alle Sprachen … | beschlossen |
+| Sprache | Kommentare | Zeile kommentieren, Block kommentieren | Kandidat |
+| Werkzeuge | Vergleichen | Mit Datei vergleichen, Mit aktivem Tab vergleichen | beschlossen |
+| Werkzeuge | Text | Duplikate entfernen, Leerzeichen am Zeilenende entfernen, Leerzeilen entfernen | Kandidat |
+| Werkzeuge | Umwandeln | Base64, URL-Kodierung, JSON formatieren | Kandidat |
+| Werkzeuge | Makro | Aufnehmen, Abspielen | Kandidat |
+
+Werden keine Kandidaten für „Werkzeuge“ freigegeben, wandert „Vergleichen“ in den Reiter „Ansicht“ und der Reiter „Werkzeuge“ entfällt.
+
+### Verhalten
+
+- **Einklappen:** Strg+F1 oder der Pfeil rechts in der Kopfzeile. Eingeklappt bleiben nur die Reiter sichtbar; ein Klick auf einen Reiter öffnet das Menüband vorübergehend über dem Text, bis eine Aktion gewählt oder Esc gedrückt wird. Der Zustand bleibt in der Sitzung erhalten.
+- **Standard:** ausgeklappt.
+- **Tastatur:** Alt (macOS: Ctrl+F2) zeigt Zugriffsbuchstaben an Reitern und Knöpfen (wie Office-KeyTips), zum Beispiel Alt, A, T, L für Ansicht › Tabs › Links. Pfeiltasten wandern zwischen Knöpfen, Tab zwischen Gruppen.
+- **Tooltips:** Name, Tastenkürzel und ein Satz Erklärung, nach 600 ms.
+- Das Menüband enthält keine Eingabefelder und keine Galerien. Was eine Eingabe braucht (Gehe zu Zeile, Zeichensatz wählen), öffnet eine kleine Auswahl am Knopf.
+
+## Tabs
+
+### Form
+
+- Pillen: 42 px hoch, 11 px Eckenradius, 6 px Abstand, Innenabstand 16 px links und 8 px rechts.
+- **Aktiv:** Fläche `ui.tab_active`, 1-px-Rand `ui.border`, im hellen Theme ein leichter Schatten, Schrift 600.
+- **Inaktiv:** keine Fläche, Text `ui.text_muted`, Schrift 500. Hover zeigt die Fläche `ui.tab_hover`.
+- Rechts im Tab: `●` in Akzentfarbe bei ungespeicherten Änderungen, sonst `×` (24 px Klickfläche). Beim Hover über `●` wird daraus `×`.
+- Gleiche Dateinamen: unterscheidender Ordner gedämpft dahinter („index.html · src“), wie im Konzept.
+
+### Position
+
+Einstellung `tab_position = "top" | "left" | "right"`, Standard `"top"`. Umschaltbar über Ansicht › Tabs, wirkt sofort ohne Neustart.
+
+- **Oben:** Tableiste unter dem Menüband in `ui.chrome`. Viele Tabs: Die Leiste scrollt waagerecht, ein Knopf am Ende zeigt die Liste aller Tabs.
+- **Links / rechts:** Spalte in `ui.chrome`, 236 px breit, per Ziehen 180–400 px, mit 1-px-Linie zum Editor. Tabs 46 px hoch, untereinander, mit 4 px Abstand; der Ordner bei gleichen Namen steht als zweite Zeile darunter. Am Ende „Neuer Tab“ mit gestricheltem Rand. Viele Tabs: Die Spalte scrollt senkrecht.
+- Die Spalte zeigt **nur offene Tabs**: keine Dateiliste, kein Dateibaum, keine weiteren Bereiche.
+
+Alle Bedienregeln aus dem Konzept (Strg+Tab, Mittelklick, Ziehen ordnet um, Kontextmenü) gelten in allen drei Positionen. Beim Ziehen bewegt sich der Tab entlang der Leiste bzw. Spalte.
+
+## Editor-Fläche
+
+- Hintergrund `editor.background`, Innenabstand oben und unten 16 px, rechts 24 px.
+- **Zeilennummern:** Spalte mit 24 px Abstand zum Text, rechtsbündig, Farbe `editor.line_number`; die Spalte wächst mit der Stellenzahl. Die aktuelle Zeile hat Nummer in `editor.foreground` und Hintergrund `editor.current_line` über die ganze Breite.
+- **Cursor:** Strich, 2 px, `editor.cursor` (Akzentfarbe). Blinken an, im Remote-Modus aus.
+- **Auswahl:** `editor.selection`; Syntaxfarben bleiben in der Auswahl erhalten.
+- **Suchtreffer:** `editor.find_match` als Fläche mit 4 px Radius, der aktuelle Treffer zusätzlich mit 1,5-px-Rand in `editor.cursor`.
+- **Unsichtbare Zeichen:** `·` für Leerzeichen, `→` für Tab, `LF`/`CRLF`/`CR` als kleines Kürzel am Zeilenende, alles in `editor.whitespace`.
+
+### Suchleiste
+
+- Schwebt oben rechts im Editor (12 px Abstand), Karte in `ui.chrome` mit Rand und Schatten (`ui.shadow`), 14 px Radius.
+- Suchfeld 42 px hoch mit 1,5-px-Rand in Akzentfarbe, Trefferzähler im Feld („3 Treffer“, „2 von 5“).
+- Knöpfe: vorheriger, nächster Treffer, Groß-/Kleinschreibung, ganzes Wort, regulärer Ausdruck, Ersetzen (klappt ein zweites Feld darunter auf), Schließen.
+- Strg+F öffnet und markiert den Suchbegriff, Esc schließt und gibt den Fokus an den Text zurück. Die Suchleiste verdeckt nie die Cursorzeile; liegt sie darunter, scrollt der Text.
+
+## Statusleiste
+
+- 40 px hoch, Fläche `ui.chrome`, 1-px-Linie oben, Schrift 13,5 px in `ui.text_muted`.
+- Links: Ordner / **Dateiname** des aktiven Tabs.
+- Rechts, Reihenfolge wie im Konzept: Position (`Zeile 15, Spalte 9` bzw. `3 Auswahlen`) · Sprache · Einrückung · Zeichensatz · Zeilenende · Zoom (nur wenn nicht 100 %).
+- Jedes Feld ist ein flacher Knopf (32 px hoch, 8 px Radius) und öffnet seine Auswahl. Die Sprache hebt sich als Chip ab (`accent.soft` / `accent.strong`).
+- Ein geratener Zeichensatz erscheint als „Windows-1252 (geraten)“; „Gemischt“ bei gemischten Zeilenenden in `syntax.number` (orange), damit es auffällt.
+
+## Farben
+
+Ein Akzent (Indigo), sonst kühle Grautöne. Die Werte sind die Vorgabe für die drei eingebauten Themes. Die Schlüssel sind ein Vorschlag für die Theme-Dateien (TOML), die endgültigen Namen legt die Implementierung fest.
+
+### Oberfläche
+
+| Schlüssel | Hell | Dunkel | Hoher Kontrast | Verwendung |
+| --- | --- | --- | --- | --- |
+| `ui.chrome` | `#F2F3F7` | `#1C1F28` | `#000000` | Kopfzeile, Tableiste, Tab-Spalte, Statusleiste |
+| `ui.ribbon` | `#FFFFFF` | `#21242F` | `#0A0A0A` | Menüband-Karte, aktiver Reiter |
+| `ui.border` | `#E1E4EB` | `#2E3240` | `#7A7A7A` | Ränder, Trennlinien |
+| `ui.text` | `#1B1E27` | `#E6E8EE` | `#FFFFFF` | Beschriftungen |
+| `ui.text_muted` | `#5B6170` | `#A2A8B6` | `#E0E0E0` | Gruppennamen, inaktive Tabs, Statusleiste |
+| `ui.tab_active` | `#FFFFFF` | `#2A2E3B` | `#1A1A1A` | aktiver Tab |
+| `ui.tab_hover` | `#E7E9F0` | `#252935` | `#262626` | Hover über Tab oder Knopf |
+| `ui.shadow` | `0 12 32 #14182820` | keiner | keiner | Suchleiste, Aufklappmenüs |
+| `accent` | `#4450D0` | `#8C96FF` | `#FFD23F` | Datei-Knopf, Cursor, ●, Fokus |
+| `accent.on` | `#FFFFFF` | `#11132A` | `#000000` | Text auf `accent` |
+| `accent.soft` | `#E8EAFD` | `#2D3358` | `#332A00` | eingeschaltete Schalter, Sprach-Chip |
+| `accent.strong` | `#3540B5` | `#C3C8FF` | `#FFE680` | Text auf `accent.soft` |
+
+Im hohen Kontrast haben auch inaktive Tabs und Knöpfe einen 1-px-Rand in `ui.border`, damit Flächen ohne Farbunterschied erkennbar bleiben.
+
+### Editor
+
+| Schlüssel | Hell | Dunkel | Hoher Kontrast |
+| --- | --- | --- | --- |
+| `editor.background` | `#FFFFFF` | `#15171E` | `#000000` |
+| `editor.foreground` | `#1B1E27` | `#E6E8EE` | `#FFFFFF` |
+| `editor.current_line` | `#F3F4FB` | `#1E2230` | `#1A1A1A` |
+| `editor.line_number` | `#656B7A` | `#868DA0` | `#C8C8C8` |
+| `editor.cursor` | `#4450D0` | `#8C96FF` | `#FFD23F` |
+| `editor.selection` | `#E0E4FD` | `#34407A` | `#00264D` |
+| `editor.find_match` | `#FFE27A` | `#6B5A12` | `#5C4A00` |
+| `editor.whitespace` | `#8A90A0` | `#6A7182` | `#A0A0A0` |
+| `editor.bracket_match` | `#E1E4EB` | `#2E3240` | `#333333` |
+| `editor.control_char` | `#B4540A` | `#F5A962` | `#FFC266` |
+
+### Syntax
+
+| Kategorie (tree-sitter) | Hell | Dunkel | Hoher Kontrast | Stil |
+| --- | --- | --- | --- | --- |
+| `keyword` | `#8E2FB8` | `#D19BFF` | `#FF9EFF` | |
+| `string` | `#0F7B4A` | `#7FD6A2` | `#7CFF9B` | |
+| `comment` | `#656B7A` | `#8D94A5` | `#C8C8C8` | kursiv |
+| `function` | `#2B54C9` | `#8FB3FF` | `#8FD0FF` | |
+| `type` | `#0B6C82` | `#6FD3E8` | `#7FF5FF` | |
+| `number`, `constant` | `#B4540A` | `#F5A962` | `#FFC266` | |
+| `tag` | `#B4261A` | `#FF8A7A` | `#FF9C8A` | |
+| `attribute` | `#2B54C9` | `#8FB3FF` | `#8FD0FF` | |
+| `variable`, `punctuation` | wie `editor.foreground` | | | |
+
+### Vergleich
+
+| Schlüssel | Hell | Dunkel | Hoher Kontrast |
+| --- | --- | --- | --- |
+| `diff.added_line` | `#E3F6EA` | `#1B3527` | `#00331A` |
+| `diff.removed_line` | `#FDE7E7` | `#3D1F22` | `#400000` |
+| `diff.changed_line` | `#FFF3D6` | `#3A3015` | `#332B00` |
+| `diff.added_char` | `#B8E8C8` | `#2A5A3C` | `#005A27` |
+| `diff.removed_char` | `#F7C1C1` | `#6A2C30` | `#6B0000` |
+| `diff.changed_char` | `#FFE08A` | `#5E4C14` | `#5C4D00` |
+
+Hinzugefügt und entfernt unterscheiden sich zusätzlich durch ein Zeichen am Rand (`+`, `−`), nicht nur durch die Farbe.
+
+### Kontrastregeln
+
+Gerechnet nach WCAG 2.x (relative Leuchtdichte), Werte vom 3. Dezember 2026:
+
+| Regel | Hell | Dunkel | Hoher Kontrast |
+| --- | --- | --- | --- |
+| Text auf Editor-Hintergrund | 16,7:1 | 14,6:1 | 21:1 |
+| Schwächste Syntaxfarbe auf Hintergrund (Ziel ≥ 4,5, HK ≥ 7) | 4,98 (`number`) | 5,89 (`comment`) | 10,4 (`tag`) |
+| Syntax auf aktueller Zeile (Ziel ≥ 4,5) | ≥ 4,54 | ≥ 5,21 | ≥ 8,6 |
+| Syntax auf Auswahl (Ziel ≥ 3) | ≥ 3,96 | ≥ 3,20 | ≥ 7,49 |
+| Zeilennummern auf aktueller Zeile (Ziel ≥ 4,5) | 4,86 | 4,77 | 10,4 |
+| Gedämpfter Text auf `ui.chrome` (Ziel ≥ 4,5) | 5,59 | 6,91 | 15,9 |
+| Unsichtbare Zeichen auf Hintergrund (Ziel ≥ 3) | 3,19 | 3,66 | 8,03 |
+| Text auf Suchtreffer | 13,0 | 5,54 | 8,63 |
+
+Die Kriterien aus dem Konzept (hoher Kontrast ≥ 7:1 für Text) sind damit erfüllt. Ein Test in `suni-app` sollte diese Werte aus den eingebauten Themes nachrechnen, damit spätere Farbänderungen sie nicht unterschreiten.
+
+Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare noch etwas hellere Werte. Gültig sind die Tabellen hier.
+
+## Schrift
+
+| Verwendung | Größe | Gewicht | Zeilenhöhe |
+| --- | --- | --- | --- |
+| Editor-Text (100 %) | 15,5 px | 400 | 29 px |
+| Oberfläche, Tabs, Reiter | 14,5 px | 500, aktiv 600 | normal |
+| Kleine Menüband-Knöpfe | 14 px | 400 | normal |
+| Große Menüband-Knöpfe, Statusleiste | 13,5 px | 500 / 400 | normal |
+| Gruppennamen im Menüband | 12,5 px | 400 | normal |
+
+12,5 px ist die kleinste Schrift in Suni. Alle Größen sind logische Pixel und folgen der Skalierung des Betriebssystems; der Schrift-Zoom ändert nur den Editor-Text.
+
+- **Editor:** Monospace. In den Entwürfen JetBrains Mono (OFL-1.1). Alternative ohne Mitliefern: Cascadia Mono (Windows 11), SF Mono (macOS), DejaVu Sans Mono (Linux).
+- **Oberfläche:** Systemschrift (Segoe UI Variable, SF Pro, Linux-Standardschrift). In den Entwürfen Inter als Platzhalter, sie wird nicht mitgeliefert.
+- Hängt an der offenen Entscheidung „Schrift mitliefern oder nur Systemschriften“ und an der Messung, was die Schriftsuche vor dem ersten Bild kostet. Höchstens zwei Schriftfamilien werden vor dem ersten Bild geladen: Oberfläche und Editor.
+
+## Maße und Formen
+
+| Element | Wert |
+| --- | --- |
+| Raster | 2 px fein, 4 px für Abstände |
+| Eckenradius | 14 px Karten (Menüband, Suchleiste) · 11 px Tabs · 9–10 px Knöpfe · 4 px Suchtreffer |
+| Klickflächen | mindestens 40 × 40 px; Kopfzeilen-Knöpfe 42–44 px |
+| Abstände | 6 px zwischen Tabs · 4 px zwischen Menüband-Knöpfen · 10 px Rand um das Menüband |
+| Linien | 1 px; Fokusring 2 px `accent` mit 2 px Abstand |
+| Schatten | nur Suchleiste, Aufklappmenüs, aktiver Tab (hell); im dunklen und kontrastreichen Theme keine |
+
+## Icons
+
+- Eigene Linien-Icons im 24-px-Raster, Strichstärke 1,8 (klein) bzw. 1,7 (groß), runde Enden, Farbe = Textfarbe.
+- Im Programm als Vektorpfade (SVG-Pfaddaten, zur Build-Zeit eingebettet). Keine PNG-Dateien, kein Icon-Font, nichts wird beim Start dekodiert.
+- Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Spaltenauswahl, Tabs oben/links/rechts, Zeilenumbruch, Leerraum (¶), Zeilennummern, Größer, Kleiner, Sonne, Mond, Kontrast, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab.
+- Die Pfade aus den Entwürfen sind Platzhalter. Icons und Logo entstehen mit Claude Design (Entscheidung im Konzept).
+
+## Bewegung und Remote-Modus
+
+- Animationen nur für Menüband auf/zu, Suchleiste und Aufklappmenüs: höchstens 120 ms, nur Deckkraft und Position. Nichts wartet auf eine Animation.
+- **Remote-Modus** (VM, RDP, VNC, siehe Konzept): keine Animationen, keine Schatten (stattdessen 1-px-Rand), kein Cursorblinken, kein weiches Scrollen. Abgerundete Ecken bleiben.
+- Schatten und Rundungen müssen im Software-Renderer (tiny-skia) billig sein. Ist ein Schatten messbar teuer, entfällt er dort ganz.
+
+## Startzeit
+
+Im ersten Bild sind sichtbar: Kopfzeile, Menüband (nur der aktive Reiter), Tableiste, Text und Statusleiste. Damit das nichts kostet:
+
+- Menüband-Inhalte sind feste Daten im Programm; nur der sichtbare Reiter wird gelayoutet, die anderen beim ersten Anklicken.
+- Icons sind Vektorpfade im Programm (siehe Icons).
+- Tooltips, Aufklappmenüs, Datei-Menü und KeyTips werden erst bei Bedarf gebaut.
+- Der Spike baut kein Menüband. Ob es das erste Bild verzögert, wird in Phase 1 gemessen (Kaltstart mit und ohne Menüband, gleiches Messverfahren wie im Spike). Kostet es mehr als 5 ms, wird es nach dem ersten Bild nachgezeichnet.
+
+## Barrierefreiheit
+
+- Alles ist per Tastatur erreichbar: Menüband über Alt und KeyTips, Tabs über Strg+Tab. Was die Statusleiste per Klick anbietet (Sprache, Zeichensatz, Zeilenende), ist auch über das Menüband erreichbar. Ein Befehlsfeld wie Strg+Umschalt+P gibt es bewusst nicht.
+- Jeder Knopf hat einen zugänglichen Namen, auch reine Icon-Knöpfe (Grundlage für Screenreader in Phase 3).
+- Fokus ist immer sichtbar (2-px-Ring in Akzentfarbe).
+- Zustände nie nur über Farbe: ungespeichert = `●`, Vergleich = `+`/`−`, Schalter = Fläche und Zustand im Tooltip.
+
+## Was noch nicht gestaltet ist
+
+Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste, Vergleichsansicht, Dialoge (ungespeicherte Änderungen, Fehlermeldung bei kaputtem Theme), das Theme „hoher Kontrast“ als Mockup, Logo und Icons in Endfassung. Diese entstehen mit Claude Design auf derselben Leinwand.
+
+## Offene Punkte
+
+- **Dateibaum:** Das Konzept sieht für v0.1 „Ordner öffnen mit Dateibaum“ vor, das Design zeigt keinen. Zu klären: Entfällt der Dateibaum, wird er eine Extension (wie in der Vision genannt), oder bekommt er eine eigene, standardmäßig geschlossene Spalte, getrennt von der Tab-Spalte?
+- **Kandidaten** im Menüband (siehe Tabelle) freigeben oder streichen.
+- **Eigene Titelleiste** oder native: hängt an winit/iced, Prüfung in Phase 1.
+- **Schriften:** siehe Abschnitt Schrift.
+
+## Prüfschritte für Tim
+
+Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
+
+1. Bei 100 % und 150 % Windows-Skalierung: Ist die Oberfläche groß genug, ohne plump zu wirken? Vergleich mit Notepad++ und VS Code nebeneinander.
+2. Hell, Dunkel, hoher Kontrast je 10 Minuten mit einer echten Datei arbeiten: Stört eine Farbe, ist etwas zu blass?
+3. Tabs links und rechts mit 15 offenen Dateien: Findet man den gesuchten Tab schneller als oben?
+4. Menüband ein- und ausgeklappt: Wird es nach einer Woche noch benutzt oder nur noch die Kürzel?
+5. Über Remote Desktop: Wirkt Suni ohne Schatten und Animationen noch ruhig und fertig?

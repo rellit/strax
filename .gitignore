@@ -1,0 +1,4 @@
+/target/
+/testdata/generated/
+*.suni-tmp
+.DS_Store

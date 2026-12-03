@@ -1,0 +1,45 @@
+[workspace]
+resolver = "3"
+members = ["crates/suni-core", "crates/suni-app", "crates/suni-testdata", "xtask"]
+
+# The binary name lives in crates/suni-app/Cargo.toml ([[bin]] name), because
+# Cargo does not allow [[bin]] in a virtual workspace manifest. Everything else
+# (window title, CLI help, xtask) derives the name from there.
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+suni-core = { path = "crates/suni-core" }
+suni-testdata = { path = "crates/suni-testdata" }
+
+encoding_rs = "0.8.35"
+memmap2 = "0.9.5"
+ropey = { version = "1.6.1", default-features = false, features = ["cr_lines", "simd"] }
+unicode-segmentation = "1.12"
+
+iced = { version = "0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "thread-pool", "x11", "wayland", "advanced"] }
+log = "0.4.22"
+
+tempfile = "3.20"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+[profile.release]
+# Trimmed for start-up time and binary size; effect documented in docs/DEPENDENCIES.md.
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev.package."*"]
+# Dependencies optimised even in debug builds, so the editor stays usable while developing.
+opt-level = 2
