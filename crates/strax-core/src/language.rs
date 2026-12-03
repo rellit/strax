@@ -193,7 +193,10 @@ impl Language {
         if line.starts_with("<?xml") {
             return Some(Language::Xml);
         }
-        if line.len() >= 9 && line[..9].eq_ignore_ascii_case("<!doctype") {
+        if line
+            .get(..9)
+            .is_some_and(|start| start.eq_ignore_ascii_case("<!doctype"))
+        {
             return Some(Language::Html);
         }
         let interpreter = line.strip_prefix("#!")?;
@@ -325,6 +328,11 @@ mod tests {
     fn markup_declarations_decide_when_the_name_does_not() {
         assert_eq!(detect("feed", "<?xml version=\"1.0\"?>"), Language::Xml);
         assert_eq!(detect("page", "<!DOCTYPE html>"), Language::Html);
+    }
+
+    #[test]
+    fn a_first_line_with_wide_characters_is_no_problem() {
+        assert_eq!(detect("notes", "Größe: 日本語"), Language::PlainText);
     }
 
     #[test]
