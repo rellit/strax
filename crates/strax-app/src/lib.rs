@@ -2,9 +2,11 @@
 //! tested without a window.
 
 pub mod display;
+pub mod folders;
 pub mod keymap;
 pub mod paths;
 pub mod persist;
 pub mod random;
 pub mod recovery;
+pub mod settings_file;
 pub mod tabs;
