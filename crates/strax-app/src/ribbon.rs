@@ -70,6 +70,14 @@ impl RibbonTab {
 /// The key tip of the File button.
 pub const FILE_KEY_TIP: &str = "F";
 
+/// How to select a column. Column selection is a drag, not a mode, so its
+/// button explains it instead of switching something on.
+pub const COLUMN_SELECTION_HINT: &str = if cfg!(target_os = "macos") {
+    "Drag with Shift+Option held, or with the middle mouse button, to select a rectangle across lines."
+} else {
+    "Drag with Shift+Alt held, or with the middle mouse button, to select a rectangle across lines."
+};
+
 /// What a button of the ribbon, an entry of the File menu or a field of the
 /// status bar asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -149,24 +157,12 @@ pub enum UiAction {
 
 impl UiAction {
     /// Whether the target of the action is built in another milestone and
-    /// not connected yet: search bar, go to line, zoom, several cursors and
-    /// column selection (M11), comparison (M13) and search in files (M14).
-    /// Their buttons are shown, but disabled.
+    /// not connected yet: comparison (M13) and search in files (M14). Their
+    /// buttons are shown, but disabled.
     pub fn awaits_wiring(self) -> bool {
         matches!(
             self,
-            UiAction::Find
-                | UiAction::Replace
-                | UiAction::GoToLine
-                | UiAction::ZoomIn
-                | UiAction::ZoomOut
-                | UiAction::ZoomReset
-                | UiAction::NextOccurrence
-                | UiAction::AllOccurrences
-                | UiAction::ColumnSelection
-                | UiAction::FindInFiles
-                | UiAction::CompareWithFile
-                | UiAction::CompareWithActiveTab
+            UiAction::FindInFiles | UiAction::CompareWithFile | UiAction::CompareWithActiveTab
         )
     }
 }
@@ -385,7 +381,7 @@ const HOME: &[Group] = &[
                 Icon::ColumnSelection,
                 "B",
                 Some(Shortcut::shift_alt("Drag")),
-                "Selects a rectangle across lines.",
+                COLUMN_SELECTION_HINT,
             ),
         ],
     },
@@ -1064,6 +1060,24 @@ mod tests {
                 assert!(seen.insert(item.action), "{:?} twice", item.action);
             }
         }
+    }
+
+    #[test]
+    fn only_comparison_and_search_in_files_wait_for_their_milestones() {
+        let waiting: Vec<UiAction> = RibbonTab::ALL
+            .iter()
+            .flat_map(|tab| tab.items())
+            .map(|item| item.action)
+            .filter(|action| action.awaits_wiring())
+            .collect();
+        assert_eq!(
+            waiting,
+            [
+                UiAction::FindInFiles,
+                UiAction::CompareWithFile,
+                UiAction::CompareWithActiveTab
+            ]
+        );
     }
 
     #[test]

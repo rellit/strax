@@ -75,6 +75,9 @@ impl App {
                 | UiAction::ToggleRibbon
                 | UiAction::ToggleDarkLight
                 | UiAction::SaveAll
+                | UiAction::ZoomIn
+                | UiAction::ZoomOut
+                | UiAction::ZoomReset
         );
         if needs_document && document.is_none() {
             state.enabled = false;
@@ -131,6 +134,9 @@ impl App {
                 }
             }
             UiAction::PlayMacro => state.enabled &= self.recorded_macro.is_some(),
+            UiAction::ZoomIn => state.enabled = self.theme.zoom < super::ZOOM_MAX,
+            UiAction::ZoomOut => state.enabled = self.theme.zoom > super::ZOOM_MIN,
+            UiAction::ZoomReset => state.enabled = self.theme.zoom != 100,
             _ => {}
         }
         state
@@ -301,14 +307,10 @@ impl App {
             press = press.on_press(ui(UiEvent::Action(action)));
         }
         let tip = container(
-            text(if state.enabled {
-                name
-            } else {
-                "Find comes with the search bar"
-            })
-            .font(look.font)
-            .size(look::TEXT_STATUS)
-            .color(look.text),
+            text(name)
+                .font(look.font)
+                .size(look::TEXT_STATUS)
+                .color(look.text),
         )
         .padding([6, 10])
         .style(move |_| look.menu());

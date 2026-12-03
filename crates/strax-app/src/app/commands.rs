@@ -6,8 +6,9 @@ use std::path::PathBuf;
 
 use iced::{Task, window};
 
+use strax_app::keymap::Action;
 use strax_app::restore::WindowPlan;
-use strax_app::ribbon::{RibbonTab, UiAction};
+use strax_app::ribbon::{COLUMN_SELECTION_HINT, RibbonTab, UiAction};
 use strax_app::settings_file;
 use strax_app::tabs::TabId;
 use strax_core::{
@@ -18,6 +19,7 @@ use strax_core::{
 use super::chrome::{EncodingUse, Origin, Picker, Popup, TabCommand, UiEvent};
 use super::workspace::{Content, Prompt, Question};
 use super::{App, Message};
+use crate::search_bar::Mode;
 
 impl App {
     pub(super) fn on_ui(&mut self, id: window::Id, event: UiEvent) -> Task<Message> {
@@ -65,9 +67,7 @@ impl App {
             }
             UiEvent::ZoomReset => {
                 self.dismiss(id);
-                self.session.zoom_percent = 100;
-                self.theme.zoom = 100;
-                self.reload_theme();
+                self.zoom(&Action::ZoomReset);
                 Task::none()
             }
             UiEvent::TabPressed(tab) => {
@@ -196,6 +196,29 @@ impl App {
             UiAction::Cut => self.copy_to_clipboard(id, true),
             UiAction::Copy => self.copy_to_clipboard(id, false),
             UiAction::Undo => self.command(id, Command::Undo),
+            UiAction::NextOccurrence => self.command(id, Command::AddNextOccurrence),
+            UiAction::AllOccurrences => self.command(id, Command::SelectAllOccurrences),
+            UiAction::ColumnSelection => {
+                // Column selection is a drag, not a mode: the button says how.
+                if let Some(tab) = self
+                    .window_mut(id)
+                    .and_then(|window| window.tabs.active_mut())
+                {
+                    tab.notice = Some(COLUMN_SELECTION_HINT.to_owned());
+                }
+                Task::none()
+            }
+            UiAction::Find => self.open_search(id, Mode::Find),
+            UiAction::Replace => self.open_search(id, Mode::Replace),
+            UiAction::GoToLine => self.open_search(id, Mode::GoToLine),
+            UiAction::ZoomIn | UiAction::ZoomOut | UiAction::ZoomReset => {
+                self.zoom(&match action {
+                    UiAction::ZoomIn => Action::ZoomIn,
+                    UiAction::ZoomOut => Action::ZoomOut,
+                    _ => Action::ZoomReset,
+                });
+                Task::none()
+            }
             UiAction::Redo => self.command(id, Command::Redo),
             UiAction::DuplicateLines => self.command(id, Command::DuplicateLines),
             UiAction::DeleteLines => self.command(id, Command::DeleteLines),
@@ -279,7 +302,8 @@ impl App {
                 Task::none()
             }
             // Pickers are opened above; the rest waits for its milestone
-            // (`UiAction::awaits_wiring`) and is drawn disabled.
+            // (`UiAction::awaits_wiring`: comparison, search in files) and
+            // is drawn disabled.
             _ => Task::none(),
         }
     }

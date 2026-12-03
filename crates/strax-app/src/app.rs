@@ -59,6 +59,10 @@ use self::syntax::SyntaxState;
 use self::themes::Themes;
 use self::workspace::{Answer, Content, Tab, Window};
 
+/// The smallest and largest zoom of the editor text, in percent.
+const ZOOM_MIN: u16 = 50;
+const ZOOM_MAX: u16 = 400;
+
 /// Everything `main` prepared before the windows exist.
 pub struct Boot {
     pub folders: Option<Folders>,
@@ -566,8 +570,8 @@ impl App {
         let step = self.settings.zoom_step;
         let zoom = self.theme.zoom;
         let zoom = match action {
-            Action::ZoomIn => zoom.saturating_add(step).min(400),
-            Action::ZoomOut => zoom.saturating_sub(step).max(50),
+            Action::ZoomIn => zoom.saturating_add(step).min(ZOOM_MAX),
+            Action::ZoomOut => zoom.saturating_sub(step).max(ZOOM_MIN),
             _ => 100,
         };
         if zoom != self.theme.zoom {
