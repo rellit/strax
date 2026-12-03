@@ -1,6 +1,7 @@
 //! Development helpers for Strax. Run with `cargo xtask <command>`.
 
 mod bench;
+mod single_instance;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,9 +14,14 @@ commands:
   check-core-deps   fail if strax-core depends on a GUI, window or graphics crate
   gen-testdata      write the test files to testdata/generated/
   bench-startup     start the release build repeatedly and write median and p95
-                    of the start-up times to docs/spike/results-<os>-<renderer>.md
+                    of the start-up times to docs/measurements/results-<os>-<renderer>.md
                     [--renderer auto|gpu|software] [--runs 20] [--file PATH]
-                    [--no-build] [--label NAME] [--before COMMAND]";
+                    [--no-build] [--label NAME] [--before COMMAND]
+                    [--session-tabs N]
+  bench-single-instance
+                    start Strax, then time second starts that hand a file
+                    over, and write docs/measurements/results-<os>-single-instance.md
+                    [--renderer auto|gpu|software] [--runs 20] [--no-build]";
 
 /// Size of the large log file (Leistungsziel: 100 MB bis erste Ansicht < 1 s).
 const LOG_SIZE: u64 = 100 * 1024 * 1024;
@@ -40,6 +46,7 @@ fn main() -> ExitCode {
         Some("check-core-deps") => check_core_deps(),
         Some("gen-testdata") => gen_testdata(),
         Some("bench-startup") => bench::bench_startup(&args[1..]),
+        Some("bench-single-instance") => single_instance::bench_single_instance(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {

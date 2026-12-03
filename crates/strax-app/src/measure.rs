@@ -217,6 +217,15 @@ pub struct FrameProbe {
     pub renderer: Cell<Option<&'static str>>,
 }
 
+impl FrameProbe {
+    /// Waits for the next frame with text again, e.g. one showing the tabs a
+    /// second start asked for.
+    pub fn arm(&self) {
+        self.first_text_draw.set(None);
+        self.presented.set(None);
+    }
+}
+
 /// One flat JSON object, written by hand to avoid a serialisation dependency.
 #[derive(Debug, Default)]
 pub struct Json(String);

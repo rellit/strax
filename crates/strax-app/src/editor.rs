@@ -5,7 +5,7 @@
 //! The widget never changes the text. Keys, typed text and clicks become
 //! [`Action`]s that the application applies to the document.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -37,52 +37,104 @@ const CELL_MARGIN: usize = 32;
 /// Lines scrolled per notch of the mouse wheel.
 const WHEEL_LINES: f64 = 3.0;
 
-/// The start-up probe and the message that reports the presented frame.
-type Probe<'a, Message> = (&'a FrameProbe, fn() -> Message);
-
-/// Draws a document, or a notice if there is none, and turns input into actions.
-pub struct Editor<'a, Message> {
-    document: Option<&'a Document>,
-    notice: Option<&'a str>,
-    theme: &'a EditorTheme,
-    on_action: fn(Action) -> Message,
-    /// Start-up measurement: notes the first frame with text and reports
-    /// when it has been presented.
-    probe: Option<Probe<'a, Message>>,
+/// What the editor reports to the application.
+#[derive(Debug, Clone)]
+pub enum EditorEvent {
+    /// A key, typed text or a click asks for this.
+    Action(Action),
+    /// The frame the probe was armed for has been presented.
+    Presented,
 }
 
-impl<'a, Message> Editor<'a, Message> {
+/// Draws a document, or a notice if there is none, and turns input into actions.
+pub struct Editor<'a> {
+    document: Option<&'a Document>,
+    view: &'a ViewState,
+    notice: Option<&'a str>,
+    theme: &'a EditorTheme,
+    /// False while a question covers the editor: no keys, no clicks.
+    interactive: bool,
+    /// Notes the first frame with text and reports when it has been
+    /// presented (start-up measurement, single-instance answer).
+    probe: Option<&'a FrameProbe>,
+}
+
+impl<'a> Editor<'a> {
     pub fn new(
         document: Option<&'a Document>,
+        view: &'a ViewState,
         notice: Option<&'a str>,
         theme: &'a EditorTheme,
-        on_action: fn(Action) -> Message,
     ) -> Self {
         Self {
             document,
+            view,
             notice,
             theme,
-            on_action,
+            interactive: true,
             probe: None,
         }
     }
 
-    pub fn probe(mut self, probe: &'a FrameProbe, on_presented: fn() -> Message) -> Self {
-        self.probe = Some((probe, on_presented));
+    pub fn interactive(mut self, interactive: bool) -> Self {
+        self.interactive = interactive;
+        self
+    }
+
+    pub fn probe(mut self, probe: &'a FrameProbe) -> Self {
+        self.probe = Some(probe);
         self
     }
 }
 
-/// Scroll position, input state and shaped lines; lives in the widget tree
-/// between frames.
-struct State {
+/// The scroll position of one tab. The application keeps it with the tab,
+/// so it survives switching tabs and, as a line, restarts.
+#[derive(Debug, Default)]
+pub struct ViewState {
+    /// Lines from the top of the document to the top of the view; a
+    /// fraction while scrolling by pixels. Lines rather than pixels, so the
+    /// position stays when the line height changes.
+    top_line: Cell<f64>,
+    /// Pixels from the left edge of the text.
+    scroll_x: Cell<f32>,
+    /// The document revision the view last followed the cursor for.
+    seen_revision: Cell<Option<u64>>,
+}
+
+impl ViewState {
+    /// A view whose first line is `line`.
+    pub fn starting_at(line: usize) -> Self {
+        let view = Self::default();
+        view.top_line.set(line as f64);
+        view
+    }
+
+    /// The first visible line, for the session.
+    pub fn top_line(&self) -> usize {
+        self.top_line.get().round().max(0.0) as usize
+    }
+
+    /// Keeps the current position for the document as it is now instead of
+    /// scrolling to its cursor (a restored tab shows what it showed).
+    pub fn keep_position(&self, document: &Document) {
+        self.seen_revision.set(Some(document.revision()));
+    }
+
     /// Pixels from the top of the document. `f64` keeps whole pixels exact
     /// even for millions of lines.
-    scroll_y: f64,
-    scroll_x: f32,
+    fn y(&self, line_height: f32) -> f64 {
+        self.top_line.get() * line_height as f64
+    }
+
+    fn set_y(&self, y: f64, line_height: f32) {
+        self.top_line.set(y / line_height as f64);
+    }
+}
+
+/// Input state and shaped lines; lives in the widget tree between frames.
+/// The scroll position belongs to the tab ([`ViewState`]).
+struct State {
     modifiers: keyboard::Modifiers,
-    /// The document revision the view last followed the cursor for.
-    seen_revision: Option<u64>,
     /// Last position while the left button is down and extends the selection.
     dragging: Option<(usize, usize)>,
     window_focused: bool,
@@ -95,10 +147,7 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            scroll_y: 0.0,
-            scroll_x: 0.0,
             modifiers: keyboard::Modifiers::default(),
-            seen_revision: None,
             dragging: None,
             window_focused: true,
             preedit: None,
@@ -337,12 +386,42 @@ impl State {
         Geometry::new(bounds, theme, cache.char_width, document.len_lines())
     }
 
-    fn clamp_scroll(&mut self, document: &Document, geometry: &Geometry) {
-        let max_y = document.len_lines().saturating_sub(1) as f64 * geometry.line_height as f64;
-        self.scroll_y = self.scroll_y.clamp(0.0, max_y);
+    /// Document position (line, column) under a point in window coordinates.
+    fn position_at(
+        &self,
+        view: &ViewState,
+        point: Point,
+        document: &Document,
+        geometry: &Geometry,
+        theme: &EditorTheme,
+    ) -> (usize, usize) {
+        let scroll_y = view.y(geometry.line_height);
+        let scroll_x = view.scroll_x.get();
+        let line = geometry.line_at(point.y, scroll_y, document.len_lines());
+        let cache = self.cache.borrow();
+        let fresh;
+        let shaped = match cache.lines.get(&line) {
+            Some(shaped) => shaped,
+            None => {
+                let window = geometry.cell_window(scroll_x);
+                fresh = ShapedLine::new(document, line, window, theme);
+                &fresh
+            }
+        };
+        let x = point.x - geometry.text_origin(&shaped.display, scroll_x);
+        (line, shaped.column_at(x, geometry.line_height))
+    }
+}
+
+impl ViewState {
+    fn clamp(&self, document: &Document, geometry: &Geometry) {
+        let line_height = geometry.line_height;
+        let max_y = document.len_lines().saturating_sub(1) as f64 * line_height as f64;
+        let scroll_y = self.y(line_height).clamp(0.0, max_y);
+        self.set_y(scroll_y, line_height);
 
         // Horizontally, as far as the longest visible line needs.
-        let visible = geometry.visible_lines(self.scroll_y, document.len_lines());
+        let visible = geometry.visible_lines(scroll_y, document.len_lines());
         let widest = document
             .lines(visible.start, visible.len())
             .map(|line| cell_of(&line.text, usize::MAX, document.tab_width()))
@@ -351,52 +430,31 @@ impl State {
         let max_x = (widest as f32 * geometry.char_width + geometry.padding_right
             - geometry.text_clip.width)
             .max(0.0);
-        self.scroll_x = self.scroll_x.clamp(0.0, max_x);
+        self.scroll_x.set(self.scroll_x.get().clamp(0.0, max_x));
     }
 
     /// Scrolls just enough to show the primary cursor.
-    fn reveal_cursor(&mut self, document: &Document, geometry: &Geometry, theme: &EditorTheme) {
+    fn reveal_cursor(&self, document: &Document, geometry: &Geometry, theme: &EditorTheme) {
         let (line, column) = document.cursor_line_col();
         let line_height = geometry.line_height as f64;
         let top = geometry.padding_top as f64 + line as f64 * line_height;
         let view = (geometry.bounds.height - geometry.padding_bottom) as f64;
-        if top - (geometry.padding_top as f64) < self.scroll_y {
-            self.scroll_y = top - geometry.padding_top as f64;
-        } else if top + line_height > self.scroll_y + view {
-            self.scroll_y = top + line_height - view;
+        let scroll_y = self.y(geometry.line_height);
+        if top - (geometry.padding_top as f64) < scroll_y {
+            self.set_y(top - geometry.padding_top as f64, geometry.line_height);
+        } else if top + line_height > scroll_y + view {
+            self.set_y(top + line_height - view, geometry.line_height);
         }
 
         let cell = cell_of(&document.line(line).text, column, document.tab_width());
         let x = cell as f32 * geometry.char_width;
         let width = geometry.text_clip.width - geometry.padding_right;
-        if x < self.scroll_x {
-            self.scroll_x = (x - 4.0 * geometry.char_width).max(0.0);
-        } else if x + theme.cursor_width > self.scroll_x + width {
-            self.scroll_x = x + theme.cursor_width - width;
+        let scroll_x = self.scroll_x.get();
+        if x < scroll_x {
+            self.scroll_x.set((x - 4.0 * geometry.char_width).max(0.0));
+        } else if x + theme.cursor_width > scroll_x + width {
+            self.scroll_x.set(x + theme.cursor_width - width);
         }
-    }
-
-    /// Document position (line, column) under a point in window coordinates.
-    fn position_at(
-        &self,
-        point: Point,
-        document: &Document,
-        geometry: &Geometry,
-        theme: &EditorTheme,
-    ) -> (usize, usize) {
-        let line = geometry.line_at(point.y, self.scroll_y, document.len_lines());
-        let cache = self.cache.borrow();
-        let fresh;
-        let shaped = match cache.lines.get(&line) {
-            Some(shaped) => shaped,
-            None => {
-                let window = geometry.cell_window(self.scroll_x);
-                fresh = ShapedLine::new(document, line, window, theme);
-                &fresh
-            }
-        };
-        let x = point.x - geometry.text_origin(&shaped.display, self.scroll_x);
-        (line, shaped.column_at(x, geometry.line_height))
     }
 
     /// Where the input method should open its window.
@@ -404,8 +462,8 @@ impl State {
         let (line, column) = document.cursor_line_col();
         let cell = cell_of(&document.line(line).text, column, document.tab_width());
         Rectangle {
-            x: geometry.text_clip.x - self.scroll_x + cell as f32 * geometry.char_width,
-            y: geometry.line_top(line, self.scroll_y),
+            x: geometry.text_clip.x - self.scroll_x.get() + cell as f32 * geometry.char_width,
+            y: geometry.line_top(line, self.y(geometry.line_height)),
             width: 1.0,
             height: geometry.line_height,
         }
@@ -450,7 +508,189 @@ fn key_press<'a>(
     }
 }
 
-impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
+impl Editor<'_> {
+    /// Before a frame: follows the cursor after changes, runs the probe and
+    /// places the input method.
+    fn before_frame(
+        &self,
+        state: &State,
+        document: &Document,
+        geometry: &Geometry,
+        shell: &mut Shell<'_, EditorEvent>,
+    ) {
+        let view = self.view;
+        let revision = document.revision();
+        if view.seen_revision.get() != Some(revision) {
+            view.seen_revision.set(Some(revision));
+            view.reveal_cursor(document, geometry, self.theme);
+            view.clamp(document, geometry);
+        }
+        if let Some(probe) = self.probe {
+            if probe.first_text_draw.get().is_none() {
+                // This frame shows text; one more frame tells when it has
+                // been presented.
+                shell.request_redraw();
+            } else if probe.presented.get().is_none() {
+                probe.presented.set(Some(Instant::now()));
+                shell.publish(EditorEvent::Presented);
+            }
+        }
+        if state.window_focused && self.interactive {
+            shell.request_input_method(&InputMethod::Enabled {
+                cursor: view.caret_rectangle(document, geometry),
+                purpose: input_method::Purpose::Normal,
+                preedit: state.preedit.as_ref().map(input_method::Preedit::as_ref),
+            });
+        }
+    }
+
+    /// Keys, the input method and the mouse. Returns how far to scroll.
+    fn input(
+        &self,
+        state: &mut State,
+        event: &Event,
+        cursor: mouse::Cursor,
+        document: &Document,
+        geometry: &Geometry,
+        shell: &mut Shell<'_, EditorEvent>,
+    ) -> Option<(f64, f64)> {
+        match event {
+            Event::Keyboard(_) => {
+                let action = key_action(event, geometry.page_lines())?;
+                // The view moves by a page together with the cursor.
+                let page = geometry.page_lines() as f64 * geometry.line_height as f64;
+                let page_scroll = match &action {
+                    Action::Edit(Command::Move {
+                        motion: Motion::PageDown(_),
+                        ..
+                    }) => page,
+                    Action::Edit(Command::Move {
+                        motion: Motion::PageUp(_),
+                        ..
+                    }) => -page,
+                    _ => 0.0,
+                };
+                act(shell, action);
+                Some((0.0, page_scroll))
+            }
+            Event::InputMethod(event) => {
+                self.input_method(state, event, shell);
+                None
+            }
+            Event::Mouse(event) => self.mouse(state, event, cursor, document, geometry, shell),
+            _ => None,
+        }
+    }
+
+    fn input_method(
+        &self,
+        state: &mut State,
+        event: &input_method::Event,
+        shell: &mut Shell<'_, EditorEvent>,
+    ) {
+        match event {
+            input_method::Event::Opened => {
+                state.preedit = Some(input_method::Preedit::new());
+            }
+            input_method::Event::Preedit(content, selection) => {
+                state.preedit = Some(input_method::Preedit {
+                    content: content.clone(),
+                    selection: selection.clone(),
+                    text_size: Some(Pixels(self.theme.font_size)),
+                });
+            }
+            input_method::Event::Commit(text) => {
+                act(shell, Action::Edit(Command::InsertText(text.clone())));
+            }
+            input_method::Event::Closed => state.preedit = None,
+        }
+        shell.request_redraw();
+    }
+
+    /// Clicks and drags place the cursor; the wheel returns how far to scroll.
+    fn mouse(
+        &self,
+        state: &mut State,
+        event: &mouse::Event,
+        cursor: mouse::Cursor,
+        document: &Document,
+        geometry: &Geometry,
+        shell: &mut Shell<'_, EditorEvent>,
+    ) -> Option<(f64, f64)> {
+        let place = |line, column, extend| {
+            Action::Edit(Command::PlaceCursor {
+                line,
+                column,
+                extend,
+            })
+        };
+        let bounds = geometry.bounds;
+        match event {
+            mouse::Event::ButtonPressed(mouse::Button::Left) => {
+                let point = cursor.position_over(bounds)?;
+                let (line, column) =
+                    state.position_at(self.view, point, document, geometry, self.theme);
+                state.dragging = Some((line, column));
+                act(shell, place(line, column, state.modifiers.shift()));
+                None
+            }
+            mouse::Event::CursorMoved { .. } => {
+                let (last, point) = (state.dragging?, cursor.position()?);
+                let (line, column) =
+                    state.position_at(self.view, point, document, geometry, self.theme);
+                if (line, column) != last {
+                    state.dragging = Some((line, column));
+                    act(shell, place(line, column, true));
+                }
+                None
+            }
+            mouse::Event::ButtonReleased(mouse::Button::Left) => {
+                state.dragging = None;
+                None
+            }
+            mouse::Event::WheelScrolled { delta } if cursor.is_over(bounds) => {
+                let (x, y) = match *delta {
+                    mouse::ScrollDelta::Lines { x, y } => (
+                        x as f64 * WHEEL_LINES * geometry.char_width as f64,
+                        y as f64 * WHEEL_LINES * geometry.line_height as f64,
+                    ),
+                    mouse::ScrollDelta::Pixels { x, y } => (x as f64, y as f64),
+                };
+                shell.capture_event();
+                // Shift turns the wheel sideways.
+                if state.modifiers.shift() && x == 0.0 {
+                    Some((-y, 0.0))
+                } else {
+                    Some((-x, -y))
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+fn act(shell: &mut Shell<'_, EditorEvent>, action: Action) {
+    shell.publish(EditorEvent::Action(action));
+    shell.capture_event();
+}
+
+/// The action of a key press event, if it has one.
+fn key_action(event: &Event, page_lines: usize) -> Option<Action> {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        physical_key,
+        modifiers,
+        text,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    let press = key_press(key, *physical_key, *modifiers, text.as_deref());
+    keymap::action(&press, page_lines)
+}
+
+impl Widget<EditorEvent, Theme, iced::Renderer> for Editor<'_> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
     }
@@ -480,7 +720,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
         cursor: mouse::Cursor,
         _renderer: &iced::Renderer,
         _clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
+        shell: &mut Shell<'_, EditorEvent>,
         _viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
@@ -489,7 +729,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
                 state.modifiers = *modifiers;
             }
             Event::Window(window::Event::RedrawRequested(_)) => {
-                if let Some((probe, _)) = self.probe
+                if let Some(probe) = self.probe
                     && probe.first_redraw.get().is_none()
                 {
                     probe.first_redraw.set(Some(Instant::now()));
@@ -500,153 +740,33 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
             _ => {}
         }
         let Some(document) = self.document else {
+            // Still loading or not shown: shortcuts work, typing does not.
+            if self.interactive
+                && let Some(action) = key_action(event, 1)
+                && !matches!(action, Action::Edit(_))
+            {
+                act(shell, action);
+            }
             return;
         };
-        let theme = self.theme;
-        let bounds = layout.bounds();
-        let geometry = state.geometry(bounds, theme, document);
-        let on_action = self.on_action;
-        let act = |shell: &mut Shell<'_, Message>, action: Action| {
-            shell.publish(on_action(action));
-            shell.capture_event();
+        let geometry = state.geometry(layout.bounds(), self.theme, document);
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            self.before_frame(state, document, &geometry, shell);
+            return;
+        }
+        if !self.interactive {
+            return;
+        }
+        let Some((dx, dy)) = self.input(state, event, cursor, document, &geometry, shell) else {
+            return;
         };
-
-        let (dx, dy) = match event {
-            Event::Window(window::Event::RedrawRequested(_)) => {
-                let revision = document.revision();
-                if state.seen_revision != Some(revision) {
-                    state.seen_revision = Some(revision);
-                    state.reveal_cursor(document, &geometry, theme);
-                    state.clamp_scroll(document, &geometry);
-                }
-                if let Some((probe, on_presented)) = self.probe {
-                    if probe.first_text_draw.get().is_none() {
-                        // This frame shows text; one more frame tells when
-                        // it has been presented.
-                        shell.request_redraw();
-                    } else if probe.presented.get().is_none() {
-                        probe.presented.set(Some(Instant::now()));
-                        shell.publish(on_presented());
-                    }
-                }
-                if state.window_focused {
-                    shell.request_input_method(&InputMethod::Enabled {
-                        cursor: state.caret_rectangle(document, &geometry),
-                        purpose: input_method::Purpose::Normal,
-                        preedit: state.preedit.as_ref().map(input_method::Preedit::as_ref),
-                    });
-                }
-                return;
-            }
-            Event::Keyboard(keyboard::Event::KeyPressed {
-                key,
-                physical_key,
-                modifiers,
-                text,
-                ..
-            }) => {
-                let press = key_press(key, *physical_key, *modifiers, text.as_deref());
-                let Some(action) = keymap::action(&press, geometry.page_lines()) else {
-                    return;
-                };
-                // The view moves by a page together with the cursor.
-                let page = geometry.page_lines() as f64 * geometry.line_height as f64;
-                let page_scroll = match &action {
-                    Action::Edit(Command::Move {
-                        motion: Motion::PageDown(_),
-                        ..
-                    }) => page,
-                    Action::Edit(Command::Move {
-                        motion: Motion::PageUp(_),
-                        ..
-                    }) => -page,
-                    _ => 0.0,
-                };
-                act(shell, action);
-                (0.0, page_scroll)
-            }
-            Event::InputMethod(event) => {
-                match event {
-                    input_method::Event::Opened => {
-                        state.preedit = Some(input_method::Preedit::new());
-                    }
-                    input_method::Event::Preedit(content, selection) => {
-                        state.preedit = Some(input_method::Preedit {
-                            content: content.clone(),
-                            selection: selection.clone(),
-                            text_size: Some(Pixels(theme.font_size)),
-                        });
-                    }
-                    input_method::Event::Commit(text) => {
-                        act(shell, Action::Edit(Command::InsertText(text.clone())));
-                    }
-                    input_method::Event::Closed => state.preedit = None,
-                }
-                shell.request_redraw();
-                return;
-            }
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                let Some(point) = cursor.position_over(bounds) else {
-                    return;
-                };
-                let (line, column) = state.position_at(point, document, &geometry, theme);
-                state.dragging = Some((line, column));
-                let extend = state.modifiers.shift();
-                act(
-                    shell,
-                    Action::Edit(Command::PlaceCursor {
-                        line,
-                        column,
-                        extend,
-                    }),
-                );
-                return;
-            }
-            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                let (Some(last), Some(point)) = (state.dragging, cursor.position()) else {
-                    return;
-                };
-                let (line, column) = state.position_at(point, document, &geometry, theme);
-                if (line, column) != last {
-                    state.dragging = Some((line, column));
-                    act(
-                        shell,
-                        Action::Edit(Command::PlaceCursor {
-                            line,
-                            column,
-                            extend: true,
-                        }),
-                    );
-                }
-                return;
-            }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                state.dragging = None;
-                return;
-            }
-            Event::Mouse(mouse::Event::WheelScrolled { delta }) if cursor.is_over(bounds) => {
-                let (x, y) = match *delta {
-                    mouse::ScrollDelta::Lines { x, y } => (
-                        x as f64 * WHEEL_LINES * geometry.char_width as f64,
-                        y as f64 * WHEEL_LINES * geometry.line_height as f64,
-                    ),
-                    mouse::ScrollDelta::Pixels { x, y } => (x as f64, y as f64),
-                };
-                shell.capture_event();
-                // Shift turns the wheel sideways.
-                if state.modifiers.shift() && x == 0.0 {
-                    (-y, 0.0)
-                } else {
-                    (-x, -y)
-                }
-            }
-            _ => return,
-        };
-        let (old_x, old_y) = (state.scroll_x, state.scroll_y);
-        state.scroll_x += dx as f32;
-        state.scroll_y += dy;
-        state.clamp_scroll(document, &geometry);
-        if (state.scroll_x, state.scroll_y) != (old_x, old_y) {
+        let view = self.view;
+        let line_height = geometry.line_height;
+        let (old_x, old_y) = (view.scroll_x.get(), view.y(line_height));
+        view.scroll_x.set(old_x + dx as f32);
+        view.set_y(old_y + dy, line_height);
+        view.clamp(document, &geometry);
+        if (view.scroll_x.get(), view.y(line_height)) != (old_x, old_y) {
             shell.request_redraw();
         }
     }
@@ -683,18 +803,20 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
         };
 
         let geometry = state.geometry(bounds, theme, document);
-        let visible = geometry.visible_lines(state.scroll_y, document.len_lines());
-        let window = geometry.cell_window(state.scroll_x);
+        let scroll_y = self.view.y(geometry.line_height);
+        let scroll_x = self.view.scroll_x.get();
+        let visible = geometry.visible_lines(scroll_y, document.len_lines());
+        let window = geometry.cell_window(scroll_x);
         let mut cache = state.cache.borrow_mut();
         cache.shape_visible(document, theme, visible.clone(), window);
 
         let line_rectangle = |line: usize, x0: f32, x1: f32| Rectangle {
             x: x0,
-            y: geometry.line_top(line, state.scroll_y),
+            y: geometry.line_top(line, scroll_y),
             width: (x1 - x0).max(0.0),
             height: geometry.line_height,
         };
-        let origin = |shaped: &ShapedLine| geometry.text_origin(&shaped.display, state.scroll_x);
+        let origin = |shaped: &ShapedLine| geometry.text_origin(&shaped.display, scroll_x);
 
         let (cursor_line, _) = document.cursor_line_col();
         if visible.contains(&cursor_line) {
@@ -714,7 +836,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
                 let x0 = if line == start_line {
                     origin(shaped) + shaped.x_of_column(start_column)
                 } else {
-                    geometry.text_clip.x - state.scroll_x
+                    geometry.text_clip.x - scroll_x
                 };
                 let x1 = if line == end_line {
                     origin(shaped) + shaped.x_of_column(end_column)
@@ -730,7 +852,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
         }
 
         for index in visible.clone() {
-            let top = geometry.line_top(index, state.scroll_y);
+            let top = geometry.line_top(index, scroll_y);
             let number = &cache.numbers[&index];
             let color = if index == cursor_line {
                 theme.foreground
@@ -769,7 +891,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
             draw_notice(renderer, theme, bounds, notice);
         }
 
-        if let Some((probe, _)) = self.probe
+        if let Some(probe) = self.probe
             && probe.first_text_draw.get().is_none()
         {
             probe.first_text_draw.set(Some(Instant::now()));
@@ -788,7 +910,7 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
         _viewport: &Rectangle,
         _renderer: &iced::Renderer,
     ) -> mouse::Interaction {
-        if self.document.is_some() && cursor.is_over(layout.bounds()) {
+        if self.document.is_some() && self.interactive && cursor.is_over(layout.bounds()) {
             mouse::Interaction::Text
         } else {
             mouse::Interaction::None
@@ -810,36 +932,40 @@ fn draw_notice(
         width: bounds.width,
         height,
     };
-    renderer.fill_quad(
-        Quad {
-            bounds: area,
-            ..Quad::default()
-        },
-        theme.current_line,
-    );
-    renderer.fill_text(
-        text::Text {
-            content: notice.to_string(),
-            bounds: Size::new(area.width - theme.padding_left * 2.0, theme.line_height),
-            size: Pixels(theme.font_size),
-            line_height: text::LineHeight::Absolute(Pixels(theme.line_height)),
-            font: theme.font,
-            align_x: text::Alignment::Left,
-            align_y: alignment::Vertical::Top,
-            shaping: text::Shaping::Auto,
-            wrapping: text::Wrapping::None,
-        },
-        Point::new(
-            area.x + theme.padding_left,
-            area.y + theme.padding_bottom / 2.0,
-        ),
-        theme.foreground,
-        area,
-    );
+    // A layer of its own: iced draws all text of a layer after its quads,
+    // so the band would not cover the lines under it otherwise.
+    renderer.with_layer(area, |renderer| {
+        renderer.fill_quad(
+            Quad {
+                bounds: area,
+                ..Quad::default()
+            },
+            theme.current_line,
+        );
+        renderer.fill_text(
+            text::Text {
+                content: notice.to_string(),
+                bounds: Size::new(area.width - theme.padding_left * 2.0, theme.line_height),
+                size: Pixels(theme.font_size),
+                line_height: text::LineHeight::Absolute(Pixels(theme.line_height)),
+                font: theme.font,
+                align_x: text::Alignment::Left,
+                align_y: alignment::Vertical::Top,
+                shaping: text::Shaping::Auto,
+                wrapping: text::Wrapping::None,
+            },
+            Point::new(
+                area.x + theme.padding_left,
+                area.y + theme.padding_bottom / 2.0,
+            ),
+            theme.foreground,
+            area,
+        );
+    });
 }
 
-impl<'a, Message: 'a> From<Editor<'a, Message>> for Element<'a, Message, Theme, iced::Renderer> {
-    fn from(editor: Editor<'a, Message>) -> Self {
+impl<'a> From<Editor<'a>> for Element<'a, EditorEvent, Theme, iced::Renderer> {
+    fn from(editor: Editor<'a>) -> Self {
         Element::new(editor)
     }
 }

@@ -3,6 +3,12 @@
 //! every measure to `docs/measurements/results-<os>-<renderer>[-<file>].md`
 //! (the spike's results stay in `docs/spike/`).
 //! Method: docs/spike/MESSMETHODE.md.
+//!
+//! Strax runs with configuration and data folders of its own under
+//! `target/bench-startup`, so the settings and session of the user change
+//! nothing: the settings are the unchanged template, which Strax reads like
+//! any settings.toml; `--session-tabs N` measures a restored session with
+//! N tabs.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -25,6 +31,8 @@ const ENVIRONMENT: &[&str] = &["WGPU_BACKEND", "WGPU_POWER_PREF", "FONTCONFIG_FI
 /// The measures in the order of the start-up phases.
 const MEASURES: &[(&str, &str)] = &[
     ("t_main_ms", "Prozessstart → `main`"),
+    ("settings_ms", "Dauer settings.toml lesen"),
+    ("session_ms", "Dauer Sitzung lesen"),
     ("t_document_ms", "Datei geladen (eigener Thread)"),
     ("t_fonts_ms", "Start-Schriften geladen (eigener Thread)"),
     ("t_first_redraw_ms", "erstes Neuzeichnen des Fensters"),
@@ -39,6 +47,7 @@ const MEASURES: &[(&str, &str)] = &[
     ),
     ("open_ms", "Dauer Datei laden und dekodieren"),
     ("rss_mb", "Arbeitsspeicher (RSS) in MiB"),
+    ("tabs", "Tabs im Fenster"),
 ];
 
 struct Options {
@@ -52,6 +61,8 @@ struct Options {
     /// A shell command run before every start, outside the measurement, e.g.
     /// to drop files from the cache for a cold start.
     before: Option<String>,
+    /// Tabs of a restored session (the measured file is the last one).
+    session_tabs: Option<usize>,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
@@ -62,6 +73,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         build: true,
         label: None,
         before: None,
+        session_tabs: None,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -88,6 +100,15 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--no-build" => options.build = false,
             "--label" => options.label = Some(value()?),
             "--before" => options.before = Some(value()?),
+            "--session-tabs" => {
+                options.session_tabs = Some(
+                    value()?
+                        .parse()
+                        .ok()
+                        .filter(|&tabs| tabs > 0)
+                        .ok_or("--session-tabs needs a positive number")?,
+                );
+            }
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -113,6 +134,10 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
         }
     }
     let binary = binary_path()?;
+    let folders = Folders::prepare("bench-startup")?;
+    if let Some(tabs) = options.session_tabs {
+        folders.write_session(tabs)?;
+    }
 
     let mut runs = Vec::new();
     for run in 1..=options.runs {
@@ -120,7 +145,7 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
             run_shell(command, &binary, &options.file)?;
         }
         std::thread::sleep(PAUSE);
-        let line = run_once(&binary, &options)?;
+        let line = run_once(&binary, &options, &folders)?;
         eprintln!("run {run}/{}: {line}", options.runs);
         runs.push((line.clone(), parse_flat_json(&line)?));
     }
@@ -136,9 +161,86 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Configuration and data folders of Strax for a benchmark, under
+/// `target/<name>`, emptied before each benchmark. The configuration
+/// folder holds the settings template, as after File › Settings: every
+/// value is read, none changed.
+pub struct Folders {
+    pub root: PathBuf,
+    pub config: PathBuf,
+    pub data: PathBuf,
+}
+
+impl Folders {
+    pub fn prepare(name: &str) -> Result<Self, String> {
+        let root = workspace_root().join("target").join(name);
+        if root.exists() {
+            fs::remove_dir_all(&root).map_err(|error| format!("{}: {error}", root.display()))?;
+        }
+        let folders = Self {
+            config: root.join("config"),
+            data: root.join("data"),
+            root,
+        };
+        for folder in [&folders.config, &folders.data] {
+            fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+        }
+        let settings = folders.config.join("settings.toml");
+        fs::write(&settings, strax_core::SETTINGS_TEMPLATE)
+            .map_err(|error| format!("{}: {error}", settings.display()))?;
+        Ok(folders)
+    }
+
+    /// Lets a Strax process use these folders.
+    pub fn apply(&self, command: &mut Command) {
+        command
+            .env("STRAX_CONFIG_DIR", &self.config)
+            .env("STRAX_DATA_DIR", &self.data);
+    }
+
+    /// A session with one window of `tabs` tabs: small files of their own,
+    /// and the measured file, which the command line adds as the last tab.
+    fn write_session(&self, tabs: usize) -> Result<(), String> {
+        let files = self.root.join("tabs");
+        fs::create_dir_all(&files).map_err(|error| format!("{}: {error}", files.display()))?;
+        let mut session = String::from(
+            "version = 1\nzoom_percent = 100\nribbon_collapsed = false\n\n[[window]]\nactive = 0\n",
+        );
+        for number in 1..tabs {
+            let file = files.join(format!("tab-{number:03}.txt"));
+            fs::write(&file, format!("Tab {number}\n"))
+                .map_err(|error| format!("{}: {error}", file.display()))?;
+            let _ = writeln!(
+                session,
+                "\n[[window.tab]]\npath = {}\nline = 0\ncolumn = 0",
+                toml_string(&file.to_string_lossy())
+            );
+        }
+        let path = self.data.join("session.toml");
+        fs::write(&path, session).map_err(|error| format!("{}: {error}", path.display()))
+    }
+}
+
+/// A TOML basic string.
+fn toml_string(text: &str) -> String {
+    let mut quoted = String::from('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            ch if ch.is_control() => {
+                let _ = write!(quoted, "\\u{:04X}", u32::from(ch));
+            }
+            ch => quoted.push(ch),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
 /// The program name from `[[bin]] name` in crates/strax-app/Cargo.toml, the
 /// one place it is defined.
-fn binary_path() -> Result<PathBuf, String> {
+pub fn binary_path() -> Result<PathBuf, String> {
     let manifest_path = workspace_root().join("crates/strax-app/Cargo.toml");
     let manifest = fs::read_to_string(&manifest_path)
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
@@ -182,12 +284,14 @@ fn run_shell(command: &str, binary: &Path, file: &Path) -> Result<(), String> {
     }
 }
 
-fn run_once(binary: &Path, options: &Options) -> Result<String, String> {
+fn run_once(binary: &Path, options: &Options, folders: &Folders) -> Result<String, String> {
     let t0 = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?
         .as_nanos();
-    let mut child = Command::new(binary)
+    let mut command = Command::new(binary);
+    folders.apply(&mut command);
+    let mut child = command
         .args(["--renderer", &options.renderer, "--bench-startup"])
         .arg(&options.file)
         .env("STRAX_BENCH_T0_NS", t0.to_string())
@@ -305,15 +409,19 @@ fn results_path(options: &Options) -> PathBuf {
         .as_ref()
         .map(|label| format!("-{label}"))
         .unwrap_or_default();
+    let tabs = options
+        .session_tabs
+        .map(|tabs| format!("-tabs{tabs}"))
+        .unwrap_or_default();
     workspace_root().join("docs/measurements").join(format!(
-        "results-{}-{}{suffix}{label}.md",
+        "results-{}-{}{suffix}{tabs}{label}.md",
         std::env::consts::OS,
         options.renderer
     ))
 }
 
 /// Median and 95th percentile (nearest rank).
-fn statistics(mut values: Vec<f64>) -> Option<(f64, f64, f64, f64)> {
+pub fn statistics(mut values: Vec<f64>) -> Option<(f64, f64, f64, f64)> {
     if values.is_empty() {
         return None;
     }
@@ -393,6 +501,19 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
                 file_size,
                 number(first, "lines").map_or("–".into(), |lines| format!("{lines:.0}"))
             ),
+        ),
+        (
+            "Sitzung",
+            match options.session_tabs {
+                Some(tabs) => format!(
+                    "ein Fenster mit {tabs} Tabs, die Datei als letzter und aktiver (`--session-tabs {tabs}`); geladen wird nur der aktive"
+                ),
+                None => "keine (eigener leerer Datenordner)".into(),
+            },
+        ),
+        (
+            "Einstellungen",
+            "settings.toml aus der Vorlage, unverändert (eigener Ordner unter `target/`)".into(),
         ),
         ("Läufe", runs.len().to_string()),
         (
@@ -483,6 +604,9 @@ fn file_option(options: &Options) -> String {
     if let Some(command) = &options.before {
         text.push_str(&format!(" --before '{command}'"));
     }
+    if let Some(tabs) = options.session_tabs {
+        text.push_str(&format!(" --session-tabs {tabs}"));
+    }
     let settings: Vec<String> = ENVIRONMENT
         .iter()
         .filter_map(|name| {
@@ -499,7 +623,7 @@ fn file_option(options: &Options) -> String {
     text
 }
 
-fn today() -> String {
+pub fn today() -> String {
     let days = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|since| since.as_secs() / 86_400)
@@ -523,7 +647,7 @@ fn command_output(program: &str, args: &[&str]) -> Option<String> {
     (output.status.success() && !text.is_empty()).then_some(text)
 }
 
-fn system_description() -> String {
+pub fn system_description() -> String {
     let description = if cfg!(target_os = "linux") {
         let name = fs::read_to_string("/etc/os-release")
             .ok()
@@ -548,7 +672,7 @@ fn system_description() -> String {
     description.unwrap_or_else(|| std::env::consts::OS.into())
 }
 
-fn cpu_description() -> String {
+pub fn cpu_description() -> String {
     let description = if cfg!(target_os = "linux") {
         fs::read_to_string("/proc/cpuinfo").ok().and_then(|info| {
             info.lines()
@@ -568,23 +692,27 @@ fn cpu_description() -> String {
     )
 }
 
-fn display_description() -> String {
+pub fn display_description() -> String {
     if cfg!(target_os = "linux") {
         let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+        // Named because it may differ from the session, e.g. a virtual X
+        // server such as Xvfb on a Wayland desktop.
+        let x11 = std::env::var("DISPLAY")
+            .map_or("X11".into(), |display| format!("X11 (`DISPLAY={display}`)"));
         format!(
             "{} ({}), Fenster über {}",
             if session.is_empty() { "?" } else { &session },
             if desktop.is_empty() { "?" } else { &desktop },
-            if wayland { "Wayland" } else { "X11" }
+            if wayland { "Wayland" } else { &x11 }
         )
     } else {
         "Desktop des Systems".into()
     }
 }
 
-fn git_commit() -> String {
+pub fn git_commit() -> String {
     let commit = command_output("git", &["rev-parse", "--short", "HEAD"]).unwrap_or("?".into());
     // Changes under docs/ (such as earlier result files) do not change the
     // program, so they do not count.

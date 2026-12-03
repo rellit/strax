@@ -1,45 +1,50 @@
 //! Strax: a lean text editor that starts in under 150 ms.
 
+mod app;
 mod editor;
 mod fonts;
 mod measure;
+mod startup;
 mod theme;
 
 use std::cell::Cell;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
-use std::thread;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use iced::futures::channel::oneshot;
-use iced::{Element, Font, Size, Subscription, Task, Theme, window};
+use iced::Theme;
 
-use strax_app::keymap::Action;
-use strax_core::{Document, Loaded, SaveError};
+use strax_app::folders::Folders;
+use strax_app::instance::{self, Handoff, Timeouts};
+use strax_app::loader::LoadRequest;
+use strax_app::restore::{self, WindowPlan};
+use strax_app::settings_file::{self, SettingsRead};
+use strax_app::{paths, recovery};
+use strax_core::{RendererChoice, Session, Settings, Severity};
 
-use crate::editor::Editor;
-use crate::fonts::StartupFonts;
-use crate::measure::{Clock, FrameProbe, Json};
-use crate::theme::EditorTheme;
+use crate::app::{App, Boot};
+use crate::measure::Clock;
+use crate::startup::{SELECTED_ADAPTER, Startup};
 
 /// The program name; defined once in crates/strax-app/Cargo.toml (`[[bin]]`).
-const BIN_NAME: &str = env!("CARGO_BIN_NAME");
+pub const BIN_NAME: &str = env!("CARGO_BIN_NAME");
 
 const USAGE: &str = "\
-Usage: {bin} [OPTIONS] [FILE]
+Usage: {bin} [OPTIONS] [FILE...]
 
-Opens FILE, or an empty document without one.
+Opens each FILE in a tab, or an empty document without one. When {bin} is
+already running, the files open there.
 
 Options:
       --renderer <auto|gpu|software>
                              gpu: wgpu only; software: tiny-skia only;
                              auto: software on Linux, elsewhere wgpu
-                             falling back to tiny-skia (default)
+                             falling back to tiny-skia (default: the
+                             renderer setting, else auto)
       --verbose              Print renderer, graphics backend, adapter and
                              start-up times to stderr
-      --bench-startup <FILE> Open FILE, print one JSON line with start-up
-                             times to stdout and quit
+      --bench-startup <FILE> Open FILE in a new instance, print one JSON
+                             line with start-up times to stdout and quit
   -h, --help                 Show this help
   -V, --version              Show the version";
 
@@ -64,7 +69,52 @@ const WGPU_BACKENDS: &str = if cfg!(windows) {
 fn main() -> iced::Result {
     let clock = Clock::start();
     let t_main = Instant::now();
-    let args = match Args::parse(std::env::args_os().skip(1)) {
+    let args = arguments();
+    let folders = Folders::locate(&app_name());
+    let read = read_settings(folders.as_ref());
+    let files: Vec<PathBuf> = args
+        .files
+        .iter()
+        .map(|file| paths::identity(file))
+        .collect();
+    if read.settings.single_instance
+        && !args.bench
+        && let Some(folders) = &folders
+        && hand_over(folders, &files, args.verbose)
+    {
+        return Ok(());
+    }
+
+    // Before any thread starts (see `configure_renderer`).
+    configure_renderer(args.renderer.or(match read.settings.renderer {
+        RendererChoice::Auto => None,
+        RendererChoice::Gpu => Some(Renderer::Gpu),
+        RendererChoice::Software => Some(Renderer::Software),
+    }));
+    if args.verbose {
+        AdapterLog::install();
+    }
+    let startup = Startup {
+        clock,
+        t_main,
+        t_window: None,
+        t_loaded: None,
+        fonts: None,
+        documents: None,
+        open: None,
+        settings: read.took,
+        session: None,
+        renderer_requested: args.renderer.map_or("default", Renderer::name),
+        bench: args.bench,
+        verbose: args.verbose,
+    };
+    run(prepare(folders, read, files, startup))
+}
+
+/// The command line, or the end of the process for help, version and
+/// usage errors.
+fn arguments() -> Args {
+    match Args::parse(std::env::args_os().skip(1)) {
         Ok(args) => args,
         Err(Exit { message, code }) => {
             if code == 0 {
@@ -74,42 +124,163 @@ fn main() -> iced::Result {
             }
             std::process::exit(code);
         }
-    };
-    configure_renderer(args.renderer);
-    if args.verbose {
-        AdapterLog::install();
     }
+}
 
-    // Fonts and file are loaded on their own threads while the main thread
-    // creates the window and the renderer.
-    let opened = open_in_background(args.file.clone());
-    let startup = Startup {
-        clock,
-        t_main,
-        t_window: None,
-        t_loaded: None,
-        fonts: None,
-        document: None,
-        probe: FrameProbe::default(),
-        renderer_requested: args.renderer.map_or("default", Renderer::name),
-        bench: args.bench,
-        verbose: args.verbose,
+/// The settings, or the defaults with a notice when there is no
+/// configuration folder.
+fn read_settings(folders: Option<&Folders>) -> SettingsRead {
+    folders.map_or_else(
+        || SettingsRead {
+            settings: Settings::default(),
+            notice: Some("No configuration folder found; all settings use their defaults".into()),
+            took: Duration::ZERO,
+        },
+        |folders| settings_file::read(&folders.settings_file()),
+    )
+}
+
+/// Reads the last session, plans the windows and starts loading their
+/// active tabs and the fonts in the background.
+fn prepare(
+    folders: Option<Folders>,
+    read: SettingsRead,
+    files: Vec<PathBuf>,
+    mut startup: Startup,
+) -> Boot {
+    let last = read_session(folders.as_ref());
+    startup.session = last.took;
+    let restored = last
+        .session
+        .as_ref()
+        .filter(|_| read.settings.restore_session);
+    let plans = restore::plan(restored, &files);
+    let requests = startup_requests(&plans, folders.as_ref());
+    // Not `Session::default()`: a new session has 100 % zoom.
+    let mut session = match last.session {
+        Some(session) => session,
+        None => Session::new(),
     };
-    let boot = Cell::new(Some((args, opened, startup)));
+    for file in files {
+        session.remember_file(file);
+    }
+    // Fonts and documents load on their own threads while the main thread
+    // creates the windows and the renderer.
+    let opened = startup::load_in_background(requests, read.settings.clone());
+    let notice = [read.notice, last.notice]
+        .into_iter()
+        .flatten()
+        .reduce(|first, second| format!("{first} | {second}"));
+    Boot {
+        folders,
+        settings: read.settings,
+        notice,
+        session,
+        session_damaged: last.damaged,
+        plans,
+        opened,
+        startup,
+    }
+}
 
-    iced::application(
+fn run(boot: Boot) -> iced::Result {
+    let boot = Cell::new(Some(boot));
+    iced::daemon(
         move || {
-            let (args, opened, startup) = boot.take().expect("the application boots once");
-            App::boot(args, opened, startup)
+            // iced 0.14 calls the boot function exactly once per run.
+            App::boot(boot.take().expect("the application boots once"))
         },
         App::update,
         App::view,
     )
     .title(App::title)
     .style(App::style)
+    .theme(|_: &App, _| Theme::Dark)
     .subscription(App::subscription)
-    .window_size(Size::new(1200.0, 800.0))
     .run()
+}
+
+/// Hands the files to a running Strax. Returns true when it took them.
+fn hand_over(folders: &Folders, files: &[PathBuf], verbose: bool) -> bool {
+    match instance::hand_off(&folders.instance_file(), files, Timeouts::default()) {
+        Handoff::Delivered { opened } => {
+            if verbose && !opened {
+                eprintln!("{BIN_NAME}: the running instance did not report the tabs as shown");
+            }
+            true
+        }
+        Handoff::NoInstance(reason) => {
+            if verbose {
+                eprintln!("{BIN_NAME}: starting a new instance: {reason}");
+            }
+            false
+        }
+    }
+}
+
+/// The session file of the last run and how reading it went.
+#[derive(Default)]
+struct SessionRead {
+    session: Option<Session>,
+    took: Option<Duration>,
+    /// A problem for the user.
+    notice: Option<String>,
+    /// The file exists but could not be read as a whole; recovery copies it
+    /// may refer to must not be swept.
+    damaged: bool,
+}
+
+/// Reads the session file. Its recent files count even when the windows
+/// are not restored.
+fn read_session(folders: Option<&Folders>) -> SessionRead {
+    let Some(folders) = folders else {
+        return SessionRead::default();
+    };
+    let start = Instant::now();
+    let text = match std::fs::read_to_string(folders.session_file()) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return SessionRead {
+                took: Some(start.elapsed()),
+                ..SessionRead::default()
+            };
+        }
+        Err(error) => {
+            return SessionRead {
+                took: Some(start.elapsed()),
+                notice: Some(format!("The last session cannot be read ({error})")),
+                damaged: true,
+                ..SessionRead::default()
+            };
+        }
+    };
+    let (session, problems) = Session::parse(&text);
+    SessionRead {
+        session: Some(session),
+        took: Some(start.elapsed()),
+        notice: settings_file::notice("session.toml", &problems),
+        damaged: problems
+            .iter()
+            .any(|problem| problem.severity == Severity::Error),
+    }
+}
+
+/// The active tab of each window, loaded before the first frame.
+fn startup_requests(plans: &[WindowPlan], folders: Option<&Folders>) -> Vec<LoadRequest> {
+    plans
+        .iter()
+        .map(|plan| {
+            let tab = &plan.tabs[plan.active];
+            LoadRequest {
+                path: tab.path.clone(),
+                encoding: tab.encoding.clone(),
+                backup: tab.backup.as_ref().and_then(|name| {
+                    folders.and_then(|folders| recovery::path_of(&folders.recovery_dir(), name))
+                }),
+                cursor: tab.cursor,
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,7 +303,7 @@ impl Renderer {
 /// Command line.
 #[derive(Debug, Default)]
 struct Args {
-    file: Option<PathBuf>,
+    files: Vec<PathBuf>,
     renderer: Option<Renderer>,
     verbose: bool,
     bench: bool,
@@ -188,18 +359,16 @@ impl Args {
                         return Err(usage_error("--bench-startup needs a file".into()));
                     };
                     parsed.bench = true;
-                    if parsed.file.replace(PathBuf::from(file)).is_some() {
-                        return Err(usage_error("only one file can be opened".into()));
-                    }
+                    parsed.files.push(PathBuf::from(file));
                 }
                 Some(option) if option.starts_with('-') => {
                     return Err(usage_error(format!("unknown option '{option}'")));
                 }
-                _ if parsed.file.is_some() => {
-                    return Err(usage_error("only one file can be opened".into()));
-                }
-                _ => parsed.file = Some(PathBuf::from(arg)),
+                _ => parsed.files.push(PathBuf::from(arg)),
             }
+        }
+        if parsed.bench && parsed.files.len() > 1 {
+            return Err(usage_error("--bench-startup opens exactly one file".into()));
         }
         Ok(parsed)
     }
@@ -222,15 +391,16 @@ fn configure_renderer(renderer: Option<Renderer>) {
     // than Vulkan (docs/SPIKE-REPORT.md); elsewhere iced tries wgpu first and
     // falls back to tiny-skia.
     let auto_backend = (!cfg!(any(windows, target_os = "macos"))).then_some("tiny-skia");
-    // SAFETY: this runs at the start of `main`, before any other thread is
-    // started, so nothing can read the environment at the same time.
+    // SAFETY: this runs in `main` before any other thread is started (the
+    // settings and the single-instance check run on the main thread), so
+    // nothing can read the environment at the same time.
     unsafe {
         match (renderer, auto_backend) {
             (Some(Renderer::Gpu), _) => env::set_var("ICED_BACKEND", "wgpu"),
             (Some(Renderer::Software), _) => env::set_var("ICED_BACKEND", "tiny-skia"),
             (Some(Renderer::Auto), Some(backend)) => env::set_var("ICED_BACKEND", backend),
             (Some(Renderer::Auto), None) => env::remove_var("ICED_BACKEND"),
-            // Without --renderer an explicit ICED_BACKEND is kept.
+            // Without a choice an explicit ICED_BACKEND is kept.
             (None, Some(backend)) if env::var_os("ICED_BACKEND").is_none() => {
                 env::set_var("ICED_BACKEND", backend);
             }
@@ -251,8 +421,6 @@ fn configure_renderer(renderer: Option<Renderer>) {
 /// Only installed with `--verbose`: at info level iced_wgpu also enumerates
 /// every adapter, which would distort `--bench-startup`.
 struct AdapterLog;
-
-static SELECTED_ADAPTER: OnceLock<(String, String)> = OnceLock::new();
 
 impl AdapterLog {
     fn install() {
@@ -295,336 +463,9 @@ impl log::Log for AdapterLog {
     fn flush(&self) {}
 }
 
-/// Asks wgpu which adapter it picks with the same settings. Runs after the
-/// measurement, so its cost does not count.
-fn probe_wgpu_adapter() -> Option<(String, String)> {
-    use iced::wgpu;
-    let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends,
-        ..Default::default()
-    });
-    let adapter =
-        iced::futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference:
-                wgpu::PowerPreference::from_env().unwrap_or(wgpu::PowerPreference::HighPerformance),
-            compatible_surface: None,
-            force_fallback_adapter: false,
-        }))
-        .ok()?;
-    let info = adapter.get_info();
-    Some((format!("{:?}", info.backend).to_lowercase(), info.name))
-}
-
-/// What the background threads deliver.
-#[derive(Debug)]
-struct Opened {
-    content: Content,
-    /// The fonts loaded before the first frame.
-    fonts: StartupFonts,
-    /// When the document was ready and how long loading it took.
-    document: (Instant, Duration),
-}
-
-#[derive(Debug)]
-enum Content {
-    Loading,
-    Ready(Box<Document>),
-    /// The file could not be shown; the message says why.
-    Unavailable(String),
-}
-
-fn open_in_background(file: Option<PathBuf>) -> oneshot::Receiver<Opened> {
-    let (sender, receiver) = oneshot::channel();
-    let fonts = thread::Builder::new()
-        .name("fonts".into())
-        .spawn(fonts::load_startup_fonts)
-        .expect("spawn font thread");
-    thread::Builder::new()
-        .name("open".into())
-        .spawn(move || {
-            let start = Instant::now();
-            let content = open(file.as_deref());
-            let document = (Instant::now(), start.elapsed());
-            let fonts = fonts.join().unwrap_or_else(|_| StartupFonts::none());
-            // The receiver is gone only if the window was already closed.
-            let _ = sender.send(Opened {
-                content,
-                fonts,
-                document,
-            });
-        })
-        .expect("spawn open thread");
-    receiver
-}
-
-fn open(file: Option<&Path>) -> Content {
-    let Some(path) = file else {
-        return Content::Ready(Box::new(Document::new()));
-    };
-    match Document::open(path) {
-        Ok(Loaded::Text(document)) => Content::Ready(Box::new(document)),
-        Ok(Loaded::Binary { len }) => Content::Unavailable(format!(
-            "{} looks like a binary file ({len} bytes) and was not opened.",
-            path.display()
-        )),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Content::Ready(Box::new(Document::new_file(path)))
-        }
-        Err(error) => Content::Unavailable(format!("{}: {error}", path.display())),
-    }
-}
-
-/// Start-up milestones (docs/spike/GOAL-SPIKE.md, Z5). Reported only with
-/// `--bench-startup` or `--verbose`.
-struct Startup {
-    clock: Clock,
-    t_main: Instant,
-    t_window: Option<Instant>,
-    /// When the loaded document reached the user interface.
-    t_loaded: Option<Instant>,
-    fonts: Option<(Instant, Duration)>,
-    document: Option<(Instant, Duration)>,
-    probe: FrameProbe,
-    renderer_requested: &'static str,
-    bench: bool,
-    verbose: bool,
-}
-
-impl Startup {
-    fn measuring(&self) -> bool {
-        self.bench || self.verbose
-    }
-
-    fn report(&self, content: &Content, interface_font: Option<&str>) -> String {
-        let ms = |at: Option<Instant>| at.map(|at| self.clock.ms(at));
-        let duration = |d: Option<Duration>| d.map(|d| d.as_secs_f64() * 1000.0);
-        let renderer = self.probe.renderer.get().unwrap_or("none");
-        let adapter = if renderer == "wgpu" {
-            SELECTED_ADAPTER
-                .get()
-                .cloned()
-                .map(|adapter| (adapter, "log"))
-                .or_else(|| probe_wgpu_adapter().map(|adapter| (adapter, "probe")))
-        } else {
-            None
-        };
-        let ((backend, adapter_name), adapter_source) =
-            adapter.unwrap_or(((String::new(), String::new()), ""));
-        let (bytes, lines) = match content {
-            Content::Ready(document) => (
-                document
-                    .path()
-                    .and_then(|path| std::fs::metadata(path).ok())
-                    .map(|meta| meta.len() as f64),
-                Some(document.len_lines() as f64),
-            ),
-            _ => (None, None),
-        };
-        let first_frame = self.probe.presented.get();
-        Json::default()
-            .text("renderer", renderer)
-            .text("renderer_requested", self.renderer_requested)
-            .text("backend", &backend)
-            .text("adapter", &adapter_name)
-            .text("adapter_source", adapter_source)
-            .text("t0", self.clock.source)
-            .number("t_main_ms", ms(Some(self.t_main)))
-            .number("t_window_ms", ms(self.t_window))
-            .number("t_first_redraw_ms", ms(self.probe.first_redraw.get()))
-            .number("t_fonts_ms", ms(self.fonts.map(|f| f.0)))
-            .number("fonts_ms", duration(self.fonts.map(|f| f.1)))
-            .number("t_document_ms", ms(self.document.map(|d| d.0)))
-            .number("open_ms", duration(self.document.map(|d| d.1)))
-            .number("t_loaded_ms", ms(self.t_loaded))
-            .number("t_first_draw_ms", ms(self.probe.first_text_draw.get()))
-            .number("t_first_frame_ms", ms(first_frame))
-            .number("t_editable_ms", ms(first_frame))
-            .number("rss_mb", measure::rss_mb())
-            .number("file_bytes", bytes)
-            .number("lines", lines)
-            .text("font", fonts::EDITOR_FAMILY)
-            .text(
-                "interface_font",
-                interface_font.unwrap_or(fonts::EDITOR_FAMILY),
-            )
-            .text("os", std::env::consts::OS)
-            .text("version", env!("CARGO_PKG_VERSION"))
-            .finish()
-    }
-}
-
-struct App {
-    /// File name for the title while the file is still loading.
-    file_name: Option<String>,
-    content: Content,
-    theme: EditorTheme,
-    /// The interface font found at a fixed path; `None` until loaded or when
-    /// none was found (the editor font stands in then).
-    interface_family: Option<&'static str>,
-    /// A message for the user, e.g. why saving failed. Cleared by the next edit.
-    notice: Option<String>,
-    startup: Startup,
-}
-
-#[derive(Debug)]
-enum Message {
-    Opened(Box<Opened>),
-    Action(Action),
-    WindowOpened,
-    FirstFramePresented,
-    /// The system fonts were added after the first frame; the value is how
-    /// long reading them took.
-    SystemFontsLoaded(Duration),
-}
-
-impl App {
-    fn boot(
-        args: Args,
-        opened: oneshot::Receiver<Opened>,
-        startup: Startup,
-    ) -> (Self, Task<Message>) {
-        let app = Self {
-            file_name: args.file.as_deref().map(file_name),
-            content: Content::Loading,
-            theme: EditorTheme::dark(Font::with_name(fonts::EDITOR_FAMILY)),
-            interface_family: None,
-            notice: None,
-            startup,
-        };
-        let task = Task::perform(opened, |opened| {
-            Message::Opened(Box::new(opened.unwrap_or_else(|_| Opened {
-                content: Content::Unavailable("loading stopped unexpectedly".into()),
-                fonts: StartupFonts::none(),
-                document: (Instant::now(), Duration::ZERO),
-            })))
-        });
-        (app, task)
-    }
-
-    fn update(&mut self, message: Message) -> Task<Message> {
-        match message {
-            Message::Opened(opened) => {
-                let opened = *opened;
-                self.startup.t_loaded = Some(Instant::now());
-                self.interface_family = opened.fonts.interface_family;
-                self.startup.fonts = Some((opened.fonts.finished, opened.fonts.duration));
-                self.startup.document = Some(opened.document);
-                self.content = opened.content;
-                if self.startup.bench
-                    && let Content::Unavailable(reason) = &self.content
-                {
-                    eprintln!("{BIN_NAME}: cannot measure: {reason}");
-                    std::process::exit(1);
-                }
-            }
-            Message::WindowOpened => {
-                self.startup.t_window.get_or_insert_with(Instant::now);
-            }
-            Message::FirstFramePresented => {
-                if self.startup.measuring() {
-                    let report = self.startup.report(&self.content, self.interface_family);
-                    if self.startup.bench {
-                        println!("{report}");
-                        return iced::exit();
-                    }
-                    eprintln!("{BIN_NAME}: {report}");
-                }
-                // Fallback fonts for characters the bundled fonts lack; read
-                // only now, so they never delay the first frame.
-                return Task::perform(fonts::load_system_fonts_in_background(), |duration| {
-                    Message::SystemFontsLoaded(duration.unwrap_or_default())
-                });
-            }
-            Message::SystemFontsLoaded(duration) => {
-                if self.startup.verbose {
-                    eprintln!(
-                        "{BIN_NAME}: system fonts read in {:.1} ms",
-                        duration.as_secs_f64() * 1000.0
-                    );
-                }
-            }
-            Message::Action(action) => {
-                let Content::Ready(document) = &mut self.content else {
-                    return Task::none();
-                };
-                match action {
-                    Action::Edit(command) => {
-                        if document.apply(command) {
-                            self.notice = None;
-                        }
-                    }
-                    Action::Save => {
-                        self.notice = match document.save() {
-                            Ok(()) => None,
-                            Err(SaveError::NoPath) => Some(
-                                "Not saved: the spike has no Save As dialog; start with a file name."
-                                    .into(),
-                            ),
-                            Err(error) => Some(format!("Not saved: {error}")),
-                        };
-                    }
-                }
-            }
-        }
-        Task::none()
-    }
-
-    fn view(&self) -> Element<'_, Message> {
-        let (document, notice) = match &self.content {
-            Content::Loading => (None, None),
-            Content::Ready(document) => (Some(&**document), self.notice.as_deref()),
-            Content::Unavailable(message) => (None, Some(message.as_str())),
-        };
-        // The probe also tells when to read the system fonts.
-        Editor::new(document, notice, &self.theme, Message::Action)
-            .probe(&self.startup.probe, || Message::FirstFramePresented)
-            .into()
-    }
-
-    fn subscription(&self) -> Subscription<Message> {
-        if self.startup.measuring() && self.startup.t_window.is_none() {
-            window::open_events().map(|_| Message::WindowOpened)
-        } else {
-            Subscription::none()
-        }
-    }
-
-    fn title(&self) -> String {
-        let app = app_name();
-        match &self.content {
-            Content::Ready(document) => {
-                let name = document
-                    .path()
-                    .map(file_name)
-                    .unwrap_or_else(|| "Untitled".into());
-                let dirty = if document.is_dirty() { " ●" } else { "" };
-                format!("{name}{dirty} – {app}")
-            }
-            _ => match &self.file_name {
-                Some(name) => format!("{name} – {app}"),
-                None => app,
-            },
-        }
-    }
-
-    fn style(&self, _theme: &Theme) -> iced::theme::Style {
-        iced::theme::Style {
-            background_color: self.theme.background,
-            text_color: self.theme.foreground,
-        }
-    }
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
-}
-
-/// The program name with a capital first letter, for the window title.
-fn app_name() -> String {
+/// The program name with a capital first letter, for window titles and the
+/// configuration folders.
+pub fn app_name() -> String {
     let mut chars = BIN_NAME.chars();
     chars
         .next()

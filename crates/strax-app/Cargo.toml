@@ -16,6 +16,9 @@ path = "src/main.rs"
 strax-core.workspace = true
 iced.workspace = true
 log.workspace = true
+etcetera.workspace = true
+notify.workspace = true
+rfd.workspace = true
 
 # Process start time and memory for --bench-startup (src/measure.rs).
 [target.'cfg(unix)'.dependencies]
@@ -23,6 +26,9 @@ libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

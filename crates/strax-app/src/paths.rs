@@ -1,0 +1,59 @@
+//! Paths of open files: one identity per file, so opening a file that is
+//! already open switches to its tab instead of opening it twice.
+
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+/// The identity of a file: its absolute path with `.`, `..` and symbolic
+/// links resolved. A file that does not exist yet keeps its name below its
+/// resolved folder, so it has the same identity once it is created.
+pub fn identity(path: &Path) -> PathBuf {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    if let Ok(resolved) = fs::canonicalize(&absolute) {
+        return simplified(resolved);
+    }
+    let normalized = normalize(&absolute);
+    match (normalized.parent(), normalized.file_name()) {
+        (Some(parent), Some(name)) => match fs::canonicalize(parent) {
+            Ok(parent) => simplified(parent).join(name),
+            Err(_) => normalized,
+        },
+        _ => normalized,
+    }
+}
+
+/// The name a tab shows: the file name.
+pub fn label(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Removes `.` and resolves `..` without asking the file system.
+fn normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Windows resolves to `\\?\C:\…`; the plain form is what people know and
+/// what file dialogs return. Elsewhere nothing changes.
+fn simplified(path: PathBuf) -> PathBuf {
+    if cfg!(windows)
+        && let Some(text) = path.to_str()
+        && let Some(rest) = text.strip_prefix(r"\\?\")
+        && rest.as_bytes().get(1) == Some(&b':')
+    {
+        return PathBuf::from(rest);
+    }
+    path
+}
