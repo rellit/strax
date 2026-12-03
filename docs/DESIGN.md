@@ -288,6 +288,7 @@ Im ersten Bild sind sichtbar: Kopfzeile, Menüband (nur der aktive Reiter), Tabl
 - Icons sind Vektorpfade im Programm (siehe Icons).
 - Tooltips, Aufklappmenüs, Datei-Menü und KeyTips werden erst bei Bedarf gebaut.
 - Der Spike baut kein Menüband. Ob es das erste Bild verzögert, wird in Phase 1 gemessen (Kaltstart mit und ohne Menüband, gleiches Messverfahren wie im Spike). Kostet es mehr als 5 ms, wird es nach dem ersten Bild nachgezeichnet.
+- **Gemessen mit M10** (Linux, Software-Renderer, `docs/measurements/results-linux-m10.md`): Das offene Menüband kostet gegenüber dem eingeklappten 2,3 ms (warm) bzw. 2,1 ms (Kaltstart-Näherung) bis zum ersten präsentierten Bild, die Icons davon etwa 1 ms. Es bleibt im ersten Bild.
 
 ## Barrierefreiheit
 
