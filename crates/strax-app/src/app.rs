@@ -208,7 +208,7 @@ impl App {
         let bench = boot.startup.bench;
         let themes_dir = themes::themes_dir(boot.folders.as_ref());
         let loaded = themes::load(&boot.settings, themes_dir.as_deref(), None);
-        let font = themes::editor_font(&boot.settings, &loaded.theme);
+        let font = themes::editor_font(&boot.settings, &loaded.theme, false);
         let zoom = boot.session.zoom_percent;
         let remote = themes::remote(&boot.settings);
         let software = themes::software_renderer();
@@ -315,6 +315,7 @@ impl App {
                         duration.as_secs_f64() * 1000.0
                     );
                 }
+                self.on_system_fonts();
                 Task::none()
             }
             Message::Key(id, input) => self.on_key(id, input),

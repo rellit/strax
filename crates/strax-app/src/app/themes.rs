@@ -8,6 +8,7 @@ use std::process::Child;
 use std::sync::Arc;
 use std::time::Duration;
 
+use iced::advanced::graphics::text::font_system;
 use iced::futures::channel::mpsc;
 use iced::{Font, Task};
 use notify::{RecursiveMode, Watcher};
@@ -40,6 +41,10 @@ pub struct Themes {
     reload_pending: bool,
     /// `gdbus monitor` for the appearance on Linux.
     monitor: Option<Child>,
+    /// The system fonts are read; before that only the bundled fonts exist.
+    pub system_fonts: bool,
+    /// The font family last reported as not installed.
+    missing_font: Option<String>,
 }
 
 impl std::fmt::Debug for Themes {
@@ -67,21 +72,41 @@ pub fn load(
     Theme::load(settings.theme_for(system_dark), themes_dir)
 }
 
-/// The editor font: the settings', else the theme's, else the bundled one.
-pub fn editor_font(settings: &Settings, theme: &Theme) -> Font {
-    match settings
-        .font_family
-        .as_ref()
-        .or(theme.font.editor_family.as_ref())
-    {
+/// The editor font: the family of the settings, else of the theme, once
+/// the system fonts are read and it is among them; else the bundled one.
+/// Until then (the first frame) the bundled font keeps the grid, instead of
+/// a stand-in that the chosen font would replace a moment later.
+pub fn editor_font(settings: &Settings, theme: &Theme, system_fonts: bool) -> Font {
+    match chosen_family(settings, theme) {
         // Fonts are named by `&'static str` in iced; a family set by the
         // user lives as long as the program, so leaking it once per change
         // is the honest lifetime.
-        Some(family) if family != fonts::EDITOR_FAMILY => {
-            Font::with_name(Box::leak(family.clone().into_boxed_str()))
+        Some(family) if system_fonts && is_installed(family) => {
+            Font::with_name(Box::leak(family.to_owned().into_boxed_str()))
         }
         _ => Font::with_name(fonts::EDITOR_FAMILY),
     }
+}
+
+/// A family other than the bundled one, from the settings or the theme.
+fn chosen_family<'a>(settings: &'a Settings, theme: &'a Theme) -> Option<&'a str> {
+    settings
+        .font_family
+        .as_deref()
+        .or(theme.font.editor_family.as_deref())
+        .filter(|family| *family != fonts::EDITOR_FAMILY)
+}
+
+/// Whether iced's font system has a face of `family`. The name must match
+/// exactly, as it must when the text is shaped.
+fn is_installed(family: &str) -> bool {
+    font_system().write().is_ok_and(|mut fonts| {
+        fonts
+            .raw()
+            .db()
+            .faces()
+            .any(|face| face.families.iter().any(|(name, _)| name == family))
+    })
 }
 
 /// Shadows go in the remote mode (DESIGN.md, "Bewegung und Remote-Modus").
@@ -132,7 +157,10 @@ impl App {
     /// Shows `loaded`: editor and chrome take its colours; new problems are
     /// reported in a dialog.
     pub(super) fn show_theme(&mut self, loaded: LoadedTheme) {
-        let font = editor_font(&self.settings, &loaded.theme);
+        let font = editor_font(&self.settings, &loaded.theme, self.themes.system_fonts);
+        if self.themes.system_fonts {
+            self.report_missing_font(&loaded.theme);
+        }
         let mut editor = EditorTheme::new(Arc::new(loaded.theme), font, self.theme.zoom);
         if let Some(size) = self.settings.font_size {
             let scale = f32::from(editor.zoom) / 100.0;
@@ -169,12 +197,46 @@ impl App {
         }
     }
 
+    /// The system fonts are read: a chosen editor font can be shown now.
+    pub(super) fn on_system_fonts(&mut self) {
+        self.themes.system_fonts = true;
+        if chosen_family(&self.settings, &self.theme.source).is_some() {
+            self.reload_theme();
+        }
+    }
+
+    /// A chosen editor font that is not installed, once per family.
+    fn report_missing_font(&mut self, theme: &Theme) {
+        let missing = chosen_family(&self.settings, theme)
+            .filter(|family| !is_installed(family))
+            .map(str::to_owned);
+        if missing == self.themes.missing_font {
+            return;
+        }
+        self.themes.missing_font.clone_from(&missing);
+        if let Some(family) = missing {
+            self.report(
+                "Font not found",
+                format!(
+                    "No font named \"{family}\" is installed. Strax shows {} instead.",
+                    fonts::EDITOR_FAMILY
+                ),
+            );
+        }
+    }
+
     /// The problems of a theme as a dialog in the window in front.
     fn report_theme_problems(&mut self, problems: &[ThemeProblem]) {
         if problems.is_empty() {
             return;
         }
         let lines: Vec<String> = problems.iter().map(problem_line).collect();
+        self.report("The theme has problems", lines.join("\n"));
+    }
+
+    /// A problem dialog in the window in front, unless it already asks
+    /// something.
+    fn report(&mut self, title: &str, text: String) {
         let target = self
             .focused
             .or_else(|| self.windows.first().map(|(id, _)| *id));
@@ -190,9 +252,9 @@ impl App {
         window.prompt = Some(Prompt {
             tab,
             question: Question::Problem {
-                title: "The theme has problems".into(),
+                title: title.to_owned(),
             },
-            text: lines.join("\n"),
+            text,
         });
     }
 
