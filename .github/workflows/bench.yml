@@ -1,6 +1,7 @@
 name: Bench
 
-# Start-up measurements on all three systems (docs/spike/GOAL-SPIKE.md, Z6). The runners have no
+# Start-up measurements on all three systems (docs/spike/GOAL-SPIKE.md, Z6), and the
+# measurement tests of the core (ignored in normal test runs). The runners have no
 # real GPU, so the software renderer is measured; the GPU step is an attempt
 # (Windows: DirectX 12 on WARP, macOS: Metal on the virtual GPU) and may fail.
 # Method: docs/spike/MESSMETHODE.md. Results: artifact "bench-<os>".
@@ -71,3 +72,31 @@ jobs:
         with:
           name: bench-${{ matrix.os }}
           path: docs/spike/results-*.md
+
+  core:
+    name: Core measurements (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Measurement tests (release, one thread for clean timings)
+        shell: bash
+        run: cargo test --release -p strax-core -- --ignored --nocapture --test-threads=1 2>&1 | tee core-measurements.txt
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          echo '### Core measurements' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E 'ms|µs|MB|files|median' core-measurements.txt | grep -v '^test ' >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-measurements-${{ matrix.os }}
+          path: core-measurements.txt
