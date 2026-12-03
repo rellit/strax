@@ -1,7 +1,7 @@
 //! Editing commands: typing, deleting, moving, undo/redo, several selections.
 //!
 //! These are the key sequences the window sends to the core, tested without a
-//! window (GOAL.md, Z4).
+//! window (docs/spike/GOAL-SPIKE.md, Z4).
 
 use suni_core::{Command, Document, LineEnding, Loaded, Motion, Selection};
 

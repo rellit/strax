@@ -1,5 +1,5 @@
 //! Key sequences as the window delivers them, turned into commands for the
-//! core, checked against the resulting document (GOAL.md, Z4). No window needed.
+//! core, checked against the resulting document (docs/spike/GOAL-SPIKE.md, Z4). No window needed.
 
 use suni_app::keymap::{Action, KeyPress, NamedKey, action};
 use suni_core::{Command, Document, Loaded};

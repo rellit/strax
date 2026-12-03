@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::{testdata_dir, workspace_root};
 
-/// The file measured unless `--file` says otherwise (GOAL.md: the 100 KB file).
+/// The file measured unless `--file` says otherwise (docs/spike/GOAL-SPIKE.md: the 100 KB file).
 const DEFAULT_FILE: &str = "utf8-100k.txt";
 /// How long one start may take before it counts as hung.
 const TIMEOUT: Duration = Duration::from_secs(60);

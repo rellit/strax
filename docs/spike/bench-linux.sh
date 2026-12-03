@@ -1,5 +1,5 @@
 #!/bin/sh
-# All Linux measurements behind docs/SPIKE-REPORT.md (GOAL.md, Z6). Opens and
+# All Linux measurements behind docs/SPIKE-REPORT.md (docs/spike/GOAL-SPIKE.md, Z6). Opens and
 # closes about 300 windows in 5-10 minutes; do not use the desktop meanwhile.
 # Results: docs/spike/results-linux-*.md
 set -eu

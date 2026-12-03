@@ -109,7 +109,7 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 
 ## Roadmap
 
-- **Phase 0 – Spike:** Fenster, Datei laden, anzeigen, tippen, speichern; beide Renderer; Startzeit auf allen Systemen und in VM messen. → `GOAL.md`
+- **Phase 0 – Spike:** Fenster, Datei laden, anzeigen, tippen, speichern; beide Renderer; Startzeit auf allen Systemen und in VM messen. → `docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md`
 - **Phase 1 – v0.1 (täglich nutzbar):** die Must-haves oben; Oberfläche nach `docs/DESIGN.md` (Menüband, Datei-Menü, Tabs oben/links/rechts); dazu mehrere Fenster, Single-Instance; tree-sitter für 20 Sprachen; Suchen/Ersetzen mit Regex; Undo/Redo, Absturz-Wiederherstellung; Ordner öffnen, Dateibaum, Schnellöffnen; Einstellungen als TOML; erste Fassung der README.
 - **Phase 2 – v0.2:** Extension-API; Git (Diff nutzt die Vergleichsansicht); Hex-Ansicht/-Bearbeitung; SSH/SFTP.
 - **Phase 3 – v1.0:** Dateien > 1 GB, lange Zeilen; IME; Barrierefreiheit; Installer (winget, Homebrew, Flatpak, AUR); Updates (abschaltbar).
@@ -122,13 +122,15 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 - Design (Themes, Icons, Logo): Claude Design
 - Design-Richtung (3. Dezember 2026): Entwurf D „Fokus + Menüband“ – ruhige Optik, Menüband statt Menüleiste, Tabs oben/links/rechts, keine Dateiliste neben den Tabs. Festgelegt in `docs/DESIGN.md`
 - Name: offen, „Suni“ ist Arbeitstitel
+- Umfang des nächsten Ziels (3. Dezember 2026): Phase 1 (v0.1) komplett, Plan in `GOAL.md`
+- Dateibaum (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte
+- Menüband-Kandidaten (3. Dezember 2026): alle freigegeben (Zeilen, Kommentare, Text-Werkzeuge, Umwandeln, In Dateien suchen, Makros)
+- Schrift (3. Dezember 2026): JetBrains Mono (OFL-1.1) wird mitgeliefert; vor dem ersten Bild werden keine Systemschriften durchsucht (Patch an iced_graphics), Begründung in `docs/SPIKE-REPORT.md`
 
 ## Offen
 
-- Dateibaum: Konzept sieht ihn für v0.1 vor, das Design zeigt keinen (Extension, eigene Spalte oder streichen?)
-- Menüband-Kandidaten (Zeilenbefehle, Text umwandeln, Makros, In Dateien suchen) freigeben oder streichen
 - Eigene Titelleiste (Kopfzeile mit Menüband-Reitern) oder native, Prüfung in Phase 1
-- Schrift mitliefern (OFL) oder nur Systemschriften
+- Zeilenumbruch und abschaltbare Zeilennummern (in `docs/DESIGN.md` als Kandidat zu bestätigen)
 
 Wird im Spike geklärt:
 

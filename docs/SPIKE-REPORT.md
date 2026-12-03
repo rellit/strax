@@ -1,10 +1,10 @@
 # Spike-Bericht
 
-Stand: 3. Dezember 2026. Ziel und Aufgaben: `GOAL.md`. Messmethode: `docs/spike/MESSMETHODE.md`. Jede Zahl unten stammt aus einer Ergebnisdatei unter `docs/spike/` (Dateiname jeweils in der Quelle-Spalte, ohne den Vorsatz `results-linux-`). Alle Zeiten sind Mediane in Millisekunden ab Prozessstart, p95 dahinter, wenn angegeben.
+Stand: 3. Dezember 2026. Ziel und Aufgaben: `docs/spike/GOAL-SPIKE.md`. Messmethode: `docs/spike/MESSMETHODE.md`. Jede Zahl unten stammt aus einer Ergebnisdatei unter `docs/spike/` (Dateiname jeweils in der Quelle-Spalte, ohne den Vorsatz `results-linux-`). Alle Zeiten sind Mediane in Millisekunden ab Prozessstart, p95 dahinter, wenn angegeben.
 
 ## Kurzfassung
 
-- **Gemessen wurde nur unter Linux.** In dieser Sitzung stand kein Windows-Rechner zur Verfügung, und die CI ist mangels GitHub-Repository nie gelaufen. Die Windows-Fragen (DirectX 12) sind deshalb offen (siehe „Blocker“ in `GOAL.md`).
+- **Gemessen wurde nur unter Linux.** In dieser Sitzung stand kein Windows-Rechner zur Verfügung, und die CI ist mangels GitHub-Repository nie gelaufen. Die Windows-Fragen (DirectX 12) sind deshalb offen (siehe „Blocker“ in `docs/spike/GOAL-SPIKE.md`).
 - **iced trägt**, wenn Phase 1 zwei Dinge ändert: Vor dem ersten Bild darf nur die Editorschrift geladen werden, und Ersatzschriften für fehlende Zeichen müssen anders gefunden werden. Ohne Schriftsuche ist eine reine ASCII-Datei nach 43,5 ms (warm) bzw. 65,5 ms (kalt) editierbar (Software-Renderer).
 - **Die Schriftsuche ist der größte Posten.** iced liest beim Start alle Systemschriften ein: warm 21 ms, kalt 381 ms. Dazu kommt beim ersten Zeichnen die Suche nach Ersatzschriften, wenn die Editorschrift Zeichen nicht hat: hier rund 30 ms je sichtbarer Zeile (Japanisch/Koreanisch ohne installierte CJK-Schrift).
 - **Software ist unter Linux schneller am Start und viel sparsamer** als Vulkan: erster Frame 43,5 statt 88,0 ms (warm, nur Editorschrift), Arbeitsspeicher 24 statt 82 MB. Mit Vulkan ist das RAM-Ziel von 60 MB verfehlt.

@@ -1,6 +1,6 @@
 name: Bench
 
-# Start-up measurements on all three systems (GOAL.md, Z6). The runners have no
+# Start-up measurements on all three systems (docs/spike/GOAL-SPIKE.md, Z6). The runners have no
 # real GPU, so the software renderer is measured; the GPU step is an attempt
 # (Windows: DirectX 12 on WARP, macOS: Metal on the virtual GPU) and may fail.
 # Method: docs/spike/MESSMETHODE.md. Results: artifact "bench-<os>".

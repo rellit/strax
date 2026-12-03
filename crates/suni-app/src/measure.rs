@@ -1,4 +1,4 @@
-//! Start-up measurement for `--bench-startup` (GOAL.md, Z5; method in
+//! Start-up measurement for `--bench-startup` (docs/spike/GOAL-SPIKE.md, Z5; method in
 //! docs/spike/MESSMETHODE.md).
 //!
 //! All times are milliseconds since t0, the start of the process. t0 comes

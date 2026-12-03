@@ -1,6 +1,6 @@
 # Suni – Design
 
-Stand: 3. Dezember 2026 · Tim Haller · gilt ab Version 0.1 (der Spike bleibt ohne Menüband und Toolbar, siehe `GOAL.md`)
+Stand: 3. Dezember 2026 · Tim Haller · gilt ab Version 0.1 (der Spike bleibt ohne Menüband und Toolbar, siehe `docs/spike/GOAL-SPIKE.md`)
 
 Dieses Dokument legt fest, wie Suni aussieht und sich bedienen lässt: Fensteraufbau, Menüband, Tabs, Editor-Fläche, Statusleiste, Farben, Schrift, Maße und Icons. Was Suni kann, steht in `docs/KONZEPT-LANG.md`. Bei Widersprüchen gelten die Nicht-Ziele und Leistungsziele aus `CLAUDE.md`.
 
@@ -301,10 +301,10 @@ Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Status
 
 ## Offene Punkte
 
-- **Dateibaum:** Das Konzept sieht für v0.1 „Ordner öffnen mit Dateibaum“ vor, das Design zeigt keinen. Zu klären: Entfällt der Dateibaum, wird er eine Extension (wie in der Vision genannt), oder bekommt er eine eigene, standardmäßig geschlossene Spalte, getrennt von der Tab-Spalte?
-- **Kandidaten** im Menüband (siehe Tabelle) freigeben oder streichen.
+- **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links.
+- **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Offen bleiben nur Zeilenumbruch und abschaltbare Zeilennummern im Reiter „Ansicht“.
 - **Eigene Titelleiste** oder native: hängt an winit/iced, Prüfung in Phase 1.
-- **Schriften:** siehe Abschnitt Schrift.
+- **Schriften:** entschieden (3. Dezember 2026): JetBrains Mono wird mitgeliefert; die Oberfläche nutzt die Systemschrift, gefunden über feste Pfade je Plattform ohne Suche.
 
 ## Prüfschritte für Tim
 

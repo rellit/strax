@@ -384,7 +384,7 @@ fn open(file: Option<&Path>) -> Content {
     }
 }
 
-/// Start-up milestones (GOAL.md, Z5). Collected only with `--bench-startup`
+/// Start-up milestones (docs/spike/GOAL-SPIKE.md, Z5). Collected only with `--bench-startup`
 /// or `--verbose`.
 struct Startup {
     clock: Clock,
