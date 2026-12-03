@@ -4,4 +4,7 @@
 pub mod display;
 pub mod keymap;
 pub mod paths;
+pub mod persist;
+pub mod random;
+pub mod recovery;
 pub mod tabs;
