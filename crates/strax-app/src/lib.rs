@@ -12,5 +12,6 @@ pub mod persist;
 pub mod random;
 pub mod recovery;
 pub mod restore;
+pub mod ribbon;
 pub mod settings_file;
 pub mod tabs;
