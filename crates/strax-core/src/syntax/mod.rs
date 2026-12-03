@@ -1,0 +1,424 @@
+//! Syntax highlighting and syntactic context with tree-sitter.
+//!
+//! A [`Syntax`] belongs to one document and is meant to live on a background
+//! thread: it parses the whole text once, then re-parses incrementally after
+//! each [`TextChange`]. Highlighting asks only for the visible lines. A
+//! [`SyntaxTree`] is a cheap snapshot of the parse result that another
+//! thread can highlight from.
+
+mod context;
+mod grammar;
+mod highlight;
+mod injection;
+mod input;
+mod layer;
+
+use std::fmt;
+use std::ops::Range;
+
+use ropey::Rope;
+use tree_sitter::{InputEdit, Parser, Point, Tree};
+
+use crate::language::{Context, Language, Scope};
+use grammar::{Grammar, GrammarConfig, config};
+use highlight::Canvas;
+pub use highlight::{Highlight, HighlightSpan};
+use injection::injections_in;
+use layer::{CarriedLayers, Layer, PreviousLayers};
+
+/// Embedded languages nest at most this deep: Markdown › inline Markdown ›
+/// HTML › JavaScript is 3 below the file.
+const MAX_INJECTION_DEPTH: usize = 3;
+
+/// At most this many chars are highlighted per request, so one huge line
+/// (minified JavaScript) cannot stall a frame.
+const MAX_HIGHLIGHTED_CHARS: usize = 1 << 20;
+
+/// One edit of the text, in chars: `removed` chars at `at` are replaced by
+/// `inserted`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextChange {
+    pub at: usize,
+    pub removed: usize,
+    pub inserted: String,
+}
+
+impl TextChange {
+    /// Applies the change to `rope`. Positions past the end are clamped.
+    pub fn apply(&self, rope: &mut Rope) {
+        let at = self.at.min(rope.len_chars());
+        let end = (at + self.removed).min(rope.len_chars());
+        rope.remove(at..end);
+        rope.insert(at, &self.inserted);
+    }
+
+    /// The change in tree-sitter's terms (bytes, rows, byte columns), or
+    /// `None` if it does not fit `before`.
+    fn input_edit(&self, before: &Rope) -> Option<InputEdit> {
+        let old_end = self.at.checked_add(self.removed)?;
+        if old_end > before.len_chars() {
+            return None;
+        }
+        let start_byte = before.char_to_byte(self.at);
+        let old_end_byte = before.char_to_byte(old_end);
+        let start_position = point_at(before, start_byte);
+        Some(InputEdit {
+            start_byte,
+            old_end_byte,
+            new_end_byte: start_byte + self.inserted.len(),
+            start_position,
+            old_end_position: point_at(before, old_end_byte),
+            new_end_position: point_after(start_position, &self.inserted),
+        })
+    }
+}
+
+/// The tree-sitter position of a byte. Columns count bytes since the last
+/// LF, as tree-sitter's lexer does; external scanners (YAML, Python) read
+/// them. Rows are ropey's lines, which also break at a lone CR; Strax uses
+/// only byte offsets, so that difference does not show.
+fn point_at(rope: &Rope, byte: usize) -> Point {
+    let row = rope.byte_to_line(byte);
+    let mut line_start = rope.line_to_byte(row);
+    while line_start > 0 && rope.byte(line_start - 1) != b'\n' {
+        line_start = rope.line_to_byte(rope.byte_to_line(line_start - 1));
+    }
+    Point {
+        row,
+        column: byte - line_start,
+    }
+}
+
+fn point_after(start: Point, inserted: &str) -> Point {
+    match inserted.rfind('\n') {
+        Some(last) => Point {
+            row: start.row + inserted.matches('\n').count(),
+            column: inserted.len() - last - 1,
+        },
+        None => Point {
+            row: start.row,
+            column: start.column + inserted.len(),
+        },
+    }
+}
+
+/// Why a document has no syntax tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyntaxError {
+    /// The document is larger than [`Syntax::MAX_BYTES`].
+    TooLarge { bytes: usize },
+    /// tree-sitter returned no tree.
+    ParseFailed,
+}
+
+impl fmt::Display for SyntaxError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SyntaxError::TooLarge { bytes } => write!(
+                f,
+                "no syntax highlighting: the file has {:.1} MB, the limit is {} MB",
+                *bytes as f64 / f64::from(1 << 20),
+                Syntax::MAX_BYTES >> 20
+            ),
+            SyntaxError::ParseFailed => write!(f, "the syntax parser gave up"),
+        }
+    }
+}
+
+impl std::error::Error for SyntaxError {}
+
+/// The parse result of one document version: the file's tree plus one tree
+/// per embedded language. Cloning is cheap (trees are reference-counted), so
+/// a snapshot can be handed to the thread that draws.
+#[derive(Clone, Default)]
+pub struct SyntaxTree {
+    language: Language,
+    /// The file first, then embedded languages in the order they were found;
+    /// a layer comes after the layer it is embedded in.
+    layers: Vec<Layer>,
+}
+
+impl SyntaxTree {
+    /// Whether there is a parse result (false before the first parse and for
+    /// documents above the size limit).
+    pub fn is_empty(&self) -> bool {
+        self.layers.is_empty()
+    }
+
+    /// Highlight spans for each line in `lines`, in char columns of the line.
+    /// Lines past the end of `rope` are left out. `rope` must be the text
+    /// this tree was parsed from; with other text the spans are wrong but
+    /// nothing panics.
+    pub fn highlight_lines(&self, rope: &Rope, lines: Range<usize>) -> Vec<Vec<HighlightSpan>> {
+        let end = lines.end.min(rope.len_lines());
+        let start = lines.start.min(end);
+        let first_char = rope.line_to_char(start);
+        let last_char = rope
+            .line_to_char(end)
+            .min(first_char + MAX_HIGHLIGHTED_CHARS);
+        let mut canvas = Canvas::new(rope, first_char..last_char);
+        for layer in &self.layers {
+            if !layer.overlaps(&canvas.bytes()) {
+                continue;
+            }
+            if let Some(config) = config(layer.grammar) {
+                canvas.paint_layer(rope, layer, config);
+            }
+        }
+        canvas.into_spans(rope, start..end)
+    }
+
+    /// The innermost language at the cursor position `char_idx` (JavaScript
+    /// inside `<script>`) and whether it lies in a string, comment or markup
+    /// tag. Without a parse result: the document language and code.
+    pub fn context_at(&self, rope: &Rope, char_idx: usize) -> Context {
+        let byte = rope.char_to_byte(char_idx.min(rope.len_chars()));
+        let innermost = self
+            .layers
+            .iter()
+            .filter(|layer| layer.contains(byte))
+            .max_by_key(|layer| layer.depth);
+        match innermost {
+            Some(layer) => context::context_in(layer, rope, byte),
+            None => Context {
+                language: self.language,
+                scope: Scope::Code,
+            },
+        }
+    }
+}
+
+/// Syntax state of one document. `Send`, so it can live on a background
+/// thread.
+pub struct Syntax {
+    root: &'static GrammarConfig,
+    parser: Parser,
+    /// The grammar the parser is set to; switching costs time, and Markdown
+    /// parses thousands of inline layers in a row.
+    parser_grammar: Grammar,
+    tree: SyntaxTree,
+}
+
+impl Syntax {
+    /// Above this size (1 MiB) a document gets no syntax tree: no
+    /// highlighting and context from the plain text rules. Beyond it a full
+    /// parse takes longer than a second for some languages and the trees
+    /// outgrow the memory budget; measured in
+    /// `docs/measurements/results-linux-syntax.md`.
+    pub const MAX_BYTES: usize = 1 << 20;
+
+    /// Syntax state for a document in `language`; `None` for plain text and
+    /// INI, which have no grammar. The first call per language compiles its
+    /// queries (milliseconds), so call it off the UI thread.
+    pub fn new(language: Language) -> Option<Self> {
+        let root = config(Grammar::for_language(language)?)?;
+        let mut parser = Parser::new();
+        parser.set_language(&root.language).ok()?;
+        Some(Syntax {
+            root,
+            parser,
+            parser_grammar: root.grammar,
+            tree: SyntaxTree {
+                language,
+                layers: Vec::new(),
+            },
+        })
+    }
+
+    /// The language of the document.
+    pub fn language(&self) -> Language {
+        self.tree.language
+    }
+
+    /// The current parse result.
+    pub fn tree(&self) -> &SyntaxTree {
+        &self.tree
+    }
+
+    /// Records a change, before it is applied to the text: `before` is the
+    /// text the change refers to. Call [`parse`](Self::parse) with the new
+    /// text afterwards; several changes can be recorded in between.
+    pub fn edit(&mut self, before: &Rope, change: &TextChange) {
+        let Some(edit) = change.input_edit(before) else {
+            return;
+        };
+        for layer in &mut self.tree.layers {
+            layer.edit(&edit);
+        }
+    }
+
+    /// Parses `rope`: in full the first time, afterwards incrementally from
+    /// the changes recorded with [`edit`](Self::edit). Embedded languages
+    /// are parsed too; those the changes did not reach are kept as they are.
+    pub fn parse(&mut self, rope: &Rope) -> Result<(), SyntaxError> {
+        let previous = std::mem::take(&mut self.tree.layers);
+        if rope.len_bytes() > Self::MAX_BYTES {
+            return Err(SyntaxError::TooLarge {
+                bytes: rope.len_bytes(),
+            });
+        }
+        let (old_root, mut previous) = PreviousLayers::split(previous);
+        let (root, origin) = self
+            .parse_layer(rope, self.root, Vec::new(), 0, old_root)
+            .ok_or(SyntaxError::ParseFailed)?;
+        let mut layers = vec![root];
+        let mut origins = vec![origin];
+        let mut index = 0;
+        while let (Some(layer), Some(origin)) = (layers.get(index), origins.get(index)) {
+            let first_child = layers.len();
+            for (child, origin) in self.embedded_layers(rope, layer, origin, &mut previous) {
+                layers.push(child);
+                origins.push(origin);
+            }
+            layers[index].children = first_child..layers.len();
+            index += 1;
+        }
+        self.tree.layers = layers;
+        Ok(())
+    }
+
+    /// Parses one layer, reusing `old`, the layer at the same place in the
+    /// previous parse: unchanged if no edit touched it, else as the old tree
+    /// of an incremental parse.
+    fn parse_layer(
+        &mut self,
+        rope: &Rope,
+        config: &GrammarConfig,
+        ranges: Vec<tree_sitter::Range>,
+        depth: usize,
+        old: Option<Layer>,
+    ) -> Option<(Layer, Origin)> {
+        match old {
+            Some(old) if !old.is_dirty() && same_bytes(&old.ranges, &ranges) => {
+                Some((old, Origin::Kept))
+            }
+            Some(old) => {
+                let tree = self.parse_ranges(rope, config, &ranges, Some(&old.tree))?;
+                let origin = Origin::Reparsed {
+                    changed: old.changes_to(&tree),
+                    old_children: old.children.clone(),
+                };
+                Some((Layer::new(config.grammar, tree, ranges, depth), origin))
+            }
+            None => {
+                let tree = self.parse_ranges(rope, config, &ranges, None)?;
+                Some((Layer::new(config.grammar, tree, ranges, depth), Origin::New))
+            }
+        }
+    }
+
+    /// The layers embedded in `layer`. Searching a large tree for embedded
+    /// languages takes milliseconds, so after an incremental parse only the
+    /// changed part is searched; embedded layers elsewhere are taken over.
+    fn embedded_layers(
+        &mut self,
+        rope: &Rope,
+        layer: &Layer,
+        origin: &Origin,
+        previous: &mut PreviousLayers,
+    ) -> Vec<(Layer, Origin)> {
+        let depth = layer.depth + 1;
+        let host = match config(layer.grammar) {
+            Some(host) if depth <= MAX_INJECTION_DEPTH => host,
+            _ => return Vec::new(),
+        };
+        let keep = |layers: Vec<Layer>| -> Vec<(Layer, Origin)> {
+            layers
+                .into_iter()
+                .map(|layer| (layer, Origin::Kept))
+                .collect()
+        };
+        let (mut carried, search) = match origin {
+            Origin::Kept => return keep(previous.take_all(layer.children.clone())),
+            Origin::Reparsed {
+                changed: None,
+                old_children,
+            } => return keep(previous.take_all(old_children.clone())),
+            Origin::Reparsed {
+                changed: Some(changed),
+                old_children,
+            } if !host.has_combined_injections() => (
+                // Layers strictly outside the change are carried over; the
+                // search reaches one byte further so that it finds every
+                // injection that touches the change.
+                CarriedLayers::new(previous.take_outside(old_children.clone(), changed)),
+                Some(changed.start.saturating_sub(1)..changed.end.saturating_add(1)),
+            ),
+            _ => (CarriedLayers::default(), None),
+        };
+        let mut children = Vec::new();
+        for injection in injections_in(rope, layer, host, search) {
+            let Some(config) = config(injection.grammar) else {
+                continue;
+            };
+            let Some(key) = injection.key(depth) else {
+                continue;
+            };
+            // A match reaching into the change can capture content outside
+            // it, so a carried layer may be found again; the new find wins.
+            let old = carried
+                .take_replaced(&injection.ranges, &key)
+                .or_else(|| previous.take(&key));
+            if let Some(child) = self.parse_layer(rope, config, injection.ranges, depth, old) {
+                children.push(child);
+            }
+        }
+        children.extend(keep(carried.into_layers()));
+        children.sort_by_key(|(child, _)| child.ranges.first().map(|range| range.start_byte));
+        children
+    }
+
+    /// Runs the parser over `ranges` of `rope` (all of it if empty).
+    fn parse_ranges(
+        &mut self,
+        rope: &Rope,
+        config: &GrammarConfig,
+        ranges: &[tree_sitter::Range],
+        old_tree: Option<&Tree>,
+    ) -> Option<Tree> {
+        if self.parser_grammar != config.grammar {
+            self.parser.set_language(&config.language).ok()?;
+            self.parser_grammar = config.grammar;
+        }
+        self.parser.set_included_ranges(ranges).ok()?;
+        self.parser
+            .parse_with_options(&mut |byte, _| input::chunk_from(rope, byte), old_tree, None)
+    }
+
+    /// See [`SyntaxTree::highlight_lines`].
+    pub fn highlight_lines(&self, rope: &Rope, lines: Range<usize>) -> Vec<Vec<HighlightSpan>> {
+        self.tree.highlight_lines(rope, lines)
+    }
+
+    /// See [`SyntaxTree::context_at`].
+    pub fn context_at(&self, rope: &Rope, char_idx: usize) -> Context {
+        self.tree.context_at(rope, char_idx)
+    }
+}
+
+/// How a layer of a parse came about; decides where to search it for
+/// embedded languages.
+enum Origin {
+    /// Taken over from the previous parse unchanged, and so are the layers
+    /// embedded in it.
+    Kept,
+    /// Parsed incrementally. Embedded layers outside `changed` (bytes, `None`
+    /// if nothing changed) are taken over from `old_children`, indices into
+    /// the previous parse.
+    Reparsed {
+        changed: Option<Range<usize>>,
+        old_children: Range<usize>,
+    },
+    /// Parsed from scratch.
+    New,
+}
+
+fn same_bytes(a: &[tree_sitter::Range], b: &[tree_sitter::Range]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(a, b)| a.start_byte == b.start_byte && a.end_byte == b.end_byte)
+}
+
+#[cfg(test)]
+mod tests;
