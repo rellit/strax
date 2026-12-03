@@ -3,3 +3,5 @@
 
 pub mod display;
 pub mod keymap;
+pub mod paths;
+pub mod tabs;
