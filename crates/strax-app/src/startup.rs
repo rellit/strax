@@ -19,7 +19,8 @@ use crate::measure::{self, Clock, FrameProbe, Json};
 pub struct Opened {
     /// The fonts loaded before the first frame.
     pub fonts: StartupFonts,
-    /// The active tab of each start-up window, in window order.
+    /// The active tab of each start-up window, in window order, then the
+    /// other sides of a comparison (`--diff`).
     pub loads: Vec<LoadResult>,
     /// When the documents were ready.
     pub finished: Instant,
@@ -37,10 +38,7 @@ pub fn load_in_background(
         .name("fonts".into())
         .spawn(fonts::load_startup_fonts);
     let _ = thread::Builder::new().name("open".into()).spawn(move || {
-        let loads = requests
-            .iter()
-            .map(|request| load(request, &settings))
-            .collect();
+        let loads = load_side_by_side(&requests, &settings);
         let finished = Instant::now();
         let fonts = match fonts {
             Ok(thread) => thread.join().unwrap_or_else(|_| StartupFonts::none()),
@@ -54,6 +52,39 @@ pub fn load_in_background(
         });
     });
     receiver
+}
+
+/// Loads every request at the same time, in the order given: the two
+/// sides of a comparison, or the active tabs of several windows, would
+/// otherwise wait for each other before the first frame. A request whose
+/// thread cannot be started loads on the calling thread.
+fn load_side_by_side(requests: &[LoadRequest], settings: &Settings) -> Vec<LoadResult> {
+    let Some((first, others)) = requests.split_first() else {
+        return Vec::new();
+    };
+    thread::scope(|scope| {
+        let others: Vec<_> = others
+            .iter()
+            .map(|request| {
+                let thread = thread::Builder::new()
+                    .name("open".into())
+                    .spawn_scoped(scope, move || load(request, settings));
+                (request, thread)
+            })
+            .collect();
+        let mut loads = vec![load(first, settings)];
+        for (request, thread) in others {
+            loads.push(match thread {
+                // A panic while loading ends this thread as it did before
+                // loading in parallel; the application then loads on its own.
+                Ok(thread) => thread
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                Err(_) => load(request, settings),
+            });
+        }
+        loads
+    })
 }
 
 /// Loads one tab on a thread of its own; on the calling thread if no
@@ -103,25 +134,23 @@ impl Startup {
     }
 
     /// One JSON line with the milestones of the first window.
+    /// With `comparison` (`--diff`), `document` is the left side and the
+    /// line has the comparison's milestones too.
     pub fn report(
         &self,
         probe: &FrameProbe,
         document: Option<&Document>,
         tabs: usize,
         interface_font: Option<&str>,
+        comparison: Option<&ComparisonReport>,
     ) -> String {
         let ms = |at: Option<Instant>| at.map(|at| self.clock.ms(at));
         let duration = |d: Option<Duration>| d.map(|d| d.as_secs_f64() * 1000.0);
         let renderer = probe.renderer.get().unwrap_or("none");
         let ((backend, adapter_name), adapter_source) = adapter(renderer);
-        let bytes = document
-            .and_then(Document::path)
-            .and_then(|path| std::fs::metadata(path).ok())
-            .map(|meta| meta.len() as f64);
-        let lines = document.map(|document| document.len_lines() as f64);
         let first_frame = probe.presented.get();
-        Json::default()
-            .text("renderer", renderer)
+        let mut json = Json::default();
+        json.text("renderer", renderer)
             .text("renderer_requested", self.renderer_requested)
             .text("backend", &backend)
             .text("adapter", &adapter_name)
@@ -141,8 +170,8 @@ impl Startup {
             .number("t_first_frame_ms", ms(first_frame))
             .number("t_editable_ms", ms(first_frame))
             .number("rss_mb", measure::rss_mb())
-            .number("file_bytes", bytes)
-            .number("lines", lines)
+            .number("file_bytes", file_bytes(document))
+            .number("lines", lines(document))
             .number("tabs", Some(tabs as f64))
             .text("font", fonts::EDITOR_FAMILY)
             .text(
@@ -150,9 +179,56 @@ impl Startup {
                 interface_font.unwrap_or(fonts::EDITOR_FAMILY),
             )
             .text("os", std::env::consts::OS)
-            .text("version", env!("CARGO_PKG_VERSION"))
-            .finish()
+            .text("version", env!("CARGO_PKG_VERSION"));
+        if let Some(comparison) = comparison {
+            let after_first_frame = first_frame
+                .zip(comparison.presented)
+                .map(|(first, shown)| shown.saturating_duration_since(first));
+            json.number("file_bytes_right", file_bytes(comparison.right))
+                .number("lines_right", lines(comparison.right))
+                .number("t_compare_requested_ms", ms(comparison.requested))
+                .number("t_compared_ms", ms(comparison.compared))
+                .number("compare_ms", duration(comparison.took))
+                .number("t_differences_frame_ms", ms(comparison.presented))
+                .number(
+                    "differences_after_first_frame_ms",
+                    duration(after_first_frame),
+                )
+                .number("differences", Some(comparison.differences as f64))
+                .flag("exact", comparison.exact);
+        }
+        json.finish()
     }
+}
+
+/// The comparison of `--diff`, for the start-up measurement.
+#[derive(Debug, Clone, Copy)]
+pub struct ComparisonReport<'a> {
+    /// The right side; the report's document is the left one.
+    pub right: Option<&'a Document>,
+    /// When the texts went to the diff thread.
+    pub requested: Option<Instant>,
+    /// When its result reached the user interface.
+    pub compared: Option<Instant>,
+    /// How long the thread took.
+    pub took: Option<Duration>,
+    /// The first frame with the differences.
+    pub presented: Option<Instant>,
+    pub differences: usize,
+    /// False if the time limit made the differences coarser.
+    pub exact: bool,
+}
+
+/// The size of a document's file.
+fn file_bytes(document: Option<&Document>) -> Option<f64> {
+    document
+        .and_then(Document::path)
+        .and_then(|path| std::fs::metadata(path).ok())
+        .map(|meta| meta.len() as f64)
+}
+
+fn lines(document: Option<&Document>) -> Option<f64> {
+    document.map(|document| document.len_lines() as f64)
 }
 
 /// The wgpu adapter and where its name came from.
@@ -187,4 +263,36 @@ fn probe_wgpu_adapter() -> Option<(String, String)> {
         .ok()?;
     let info = adapter.get_info();
     Some((format!("{:?}", info.backend).to_lowercase(), info.name))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn start_up_documents_arrive_in_the_order_they_were_requested() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let requests: Vec<LoadRequest> = ["first", "second", "third"]
+            .iter()
+            .map(|name| {
+                let path = folder.path().join(name);
+                fs::write(&path, name).expect("write");
+                LoadRequest {
+                    path: Some(path),
+                    ..LoadRequest::default()
+                }
+            })
+            .collect();
+        let opened =
+            iced::futures::executor::block_on(load_in_background(requests, Settings::default()))
+                .expect("loaded");
+        let texts: Vec<String> = opened
+            .loads
+            .into_iter()
+            .map(|load| load.document.expect("a text file").contents())
+            .collect();
+        assert_eq!(texts, ["first", "second", "third"]);
+    }
 }

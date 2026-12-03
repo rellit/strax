@@ -144,6 +144,8 @@ pub enum UiAction {
     // Tools
     CompareWithFile,
     CompareWithActiveTab,
+    CompareWithSaved,
+    CompareWithClipboard,
     RemoveDuplicateLines,
     TrimTrailingWhitespace,
     RemoveEmptyLines,
@@ -155,18 +157,6 @@ pub enum UiAction {
     // Header
     ToggleRibbon,
     ToggleDarkLight,
-}
-
-impl UiAction {
-    /// Whether the target of the action is built in another milestone and
-    /// not connected yet: comparison (M13). Its buttons are shown, but
-    /// disabled.
-    pub fn awaits_wiring(self) -> bool {
-        matches!(
-            self,
-            UiAction::CompareWithFile | UiAction::CompareWithActiveTab
-        )
-    }
 }
 
 /// How a button is drawn.
@@ -777,6 +767,22 @@ const TOOLS: &[Group] = &[
                 None,
                 "Compares this tab with another open tab.",
             ),
+            small(
+                UiAction::CompareWithSaved,
+                "Saved version",
+                Icon::Save,
+                "S",
+                None,
+                "Compares the unsaved changes with the file on disk.",
+            ),
+            small(
+                UiAction::CompareWithClipboard,
+                "Clipboard",
+                Icon::Paste,
+                "C",
+                None,
+                "Compares this tab with the text on the clipboard.",
+            ),
         ],
     },
     Group {
@@ -1102,20 +1108,6 @@ mod tests {
                 assert!(seen.insert(item.action), "{:?} twice", item.action);
             }
         }
-    }
-
-    #[test]
-    fn only_comparison_waits_for_its_milestone() {
-        let waiting: Vec<UiAction> = RibbonTab::ALL
-            .iter()
-            .flat_map(|tab| tab.items())
-            .map(|item| item.action)
-            .filter(|action| action.awaits_wiring())
-            .collect();
-        assert_eq!(
-            waiting,
-            [UiAction::CompareWithFile, UiAction::CompareWithActiveTab]
-        );
     }
 
     #[test]

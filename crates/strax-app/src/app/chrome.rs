@@ -86,6 +86,8 @@ pub enum Picker {
     Base64,
     Url,
     Zoom,
+    /// The other tab for "Compare with tab".
+    CompareTab,
 }
 
 /// What choosing a character set does.

@@ -1,7 +1,9 @@
 //! Key sequences as the window delivers them, turned into commands for the
 //! core, checked against the resulting document (docs/spike/GOAL-SPIKE.md, Z4). No window needed.
 
-use strax_app::keymap::{Action, KeyPress, NamedKey, action, chord_action, chord_prefix};
+use strax_app::keymap::{
+    Action, KeyPress, NamedKey, action, chord_action, chord_prefix, compare_action,
+};
 use strax_core::{Command, Document, Loaded};
 
 const PAGE: usize = 20;
@@ -406,5 +408,34 @@ fn alt_typing_is_still_text() {
     assert_eq!(
         action(&alt(text("@")), PAGE),
         Some(Action::Edit(Command::InsertText("@".into())))
+    );
+}
+
+#[test]
+fn f7_goes_to_the_next_difference_and_shift_f7_to_the_previous_one() {
+    assert_eq!(
+        action(&named(NamedKey::F7), PAGE),
+        Some(Action::NextDifference { backward: false })
+    );
+    assert_eq!(
+        action(&shift(named(NamedKey::F7)), PAGE),
+        Some(Action::NextDifference { backward: true })
+    );
+}
+
+#[test]
+fn alt_arrows_take_a_block_over_only_in_a_comparison() {
+    assert_eq!(
+        compare_action(&alt(named(NamedKey::ArrowRight))),
+        Some(Action::TakeBlock { to_right: true })
+    );
+    assert_eq!(
+        compare_action(&alt(named(NamedKey::ArrowLeft))),
+        Some(Action::TakeBlock { to_right: false })
+    );
+    assert_eq!(compare_action(&named(NamedKey::ArrowRight)), None);
+    assert_eq!(
+        compare_action(&shift(alt(named(NamedKey::ArrowLeft)))),
+        None
     );
 }

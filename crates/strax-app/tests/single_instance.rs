@@ -7,8 +7,8 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use strax_app::instance::{
-    Contact, Handoff, MAX_PATHS, ProtocolError, Server, Timeouts, encode_request, hand_off,
-    read_contact, read_request, remove_contact, write_contact,
+    Contact, Handoff, MAX_PATHS, ProtocolError, Server, Timeouts, diff_files, diff_request,
+    encode_request, hand_off, read_contact, read_request, remove_contact, write_contact,
 };
 
 const TOKEN: &str = "0123456789abcdef0123456789abcdef";
@@ -26,6 +26,20 @@ fn a_request_carries_its_paths_exactly() {
     let bytes = encode_request(TOKEN, &paths());
     let read = read_request(&mut bytes.as_slice(), TOKEN).expect("valid");
     assert_eq!(read, paths());
+}
+
+#[test]
+fn a_comparison_request_carries_both_files() {
+    let files = [PathBuf::from("/a.txt"), PathBuf::from("/b.txt")];
+    let bytes = encode_request(TOKEN, &diff_request(&files));
+    let read = read_request(&mut bytes.as_slice(), TOKEN).expect("valid");
+    assert_eq!(diff_files(&read), Some(files));
+}
+
+#[test]
+fn files_to_open_are_no_comparison() {
+    assert_eq!(diff_files(&paths()), None);
+    assert_eq!(diff_files(&paths()[..2]), None);
 }
 
 #[cfg(unix)]

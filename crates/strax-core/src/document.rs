@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use ropey::{Rope, RopeSlice};
 
@@ -21,6 +22,9 @@ use crate::transaction::Change;
 use crate::word;
 
 /// Result of loading bytes or a file.
+/// The identity the next document gets.
+static NEXT_IDENTITY: AtomicU64 = AtomicU64::new(1);
+
 // Returned once per opened file and unpacked right away, so the size difference
 // between the variants does not matter.
 #[allow(clippy::large_enum_variant)]
@@ -44,6 +48,9 @@ pub struct Line<'a> {
 /// An open text document.
 #[derive(Debug)]
 pub struct Document {
+    /// Tells this document apart from every other one, see
+    /// [`Document::identity`].
+    identity: u64,
     pub(crate) text: Rope,
     pub(crate) encoding: EncodingInfo,
     /// Bytes were invalid in the encoding and became U+FFFD.
@@ -120,6 +127,8 @@ impl Document {
     pub(crate) fn from_text(text: Rope, encoding: EncodingInfo, had_decode_errors: bool) -> Self {
         let line_ending_stats = LineEndingStats::scan(text.chunks());
         Self {
+            // Only uniqueness matters, no order with other memory accesses.
+            identity: NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed),
             text,
             encoding,
             had_decode_errors,
@@ -199,6 +208,13 @@ impl Document {
     /// Changes whenever the text changes.
     pub fn text_revision(&self) -> u64 {
         self.text_revision
+    }
+
+    /// Never changes, and no two documents of the process share it.
+    /// Revisions count per document (every document starts at 0), so
+    /// whatever is kept for a revision belongs to a document as well.
+    pub fn identity(&self) -> u64 {
+        self.identity
     }
 
     pub fn len_lines(&self) -> usize {

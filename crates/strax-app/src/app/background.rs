@@ -121,8 +121,10 @@ impl App {
             .focused
             .filter(|id| self.window(*id).is_some())
             .or_else(|| self.windows.last().map(|(id, _)| *id));
-        let (target, task) = match target {
-            Some(target) if !request.paths.is_empty() => {
+        let diff = instance::diff_files(&request.paths);
+        let (target, task) = match (target, diff) {
+            (Some(target), Some(files)) => (target, self.compare_files(target, files)),
+            (Some(target), None) if !request.paths.is_empty() => {
                 let task = self.open_files(target, request.paths.clone());
                 (target, task)
             }

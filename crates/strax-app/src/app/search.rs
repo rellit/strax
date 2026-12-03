@@ -12,6 +12,7 @@ use iced::window;
 
 use strax_core::{Command, Document, Matcher, TextSnapshot, parse_go_to};
 
+use super::compare::focused_tab;
 use super::workspace::Tab;
 use super::{App, Message, WindowEvent};
 use crate::search_bar::{
@@ -26,11 +27,7 @@ impl App {
     pub(super) fn open_search(&mut self, id: window::Id, mode: Mode) -> Task<Message> {
         // Both sit at the top right of the text.
         self.close_find_in_files(id);
-        let selected = self
-            .window(id)
-            .and_then(|window| window.active())
-            .and_then(Tab::document)
-            .and_then(selected_text);
+        let selected = self.focused_document(id).and_then(selected_text);
         let bar = self
             .searches
             .entry(id)
@@ -183,9 +180,10 @@ impl App {
             let Some(bar) = self.searches.get_mut(id) else {
                 continue;
             };
+            // In a comparison the focused side.
             let (Some(tab), Some(document)) = (
-                window.tabs.active_id(),
-                window.active().and_then(Tab::document),
+                window.focused_id(),
+                focused_tab(&self.windows, window).and_then(Tab::document),
             ) else {
                 continue;
             };

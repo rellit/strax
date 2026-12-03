@@ -196,6 +196,46 @@ Die Tastatur gehört genau einem von drei Orten: dem Text, dem Dateibaum oder de
 - Strg+F öffnet und markiert den Suchbegriff, Esc schließt und gibt den Fokus an den Text zurück. Die Suchleiste verdeckt nie die Cursorzeile; liegt sie darunter, scrollt der Text.
 - Suchleiste und „In Dateien suchen“ (siehe „Ordner“) stehen am selben Platz; es ist immer nur eine von beiden offen.
 
+## Vergleichsansicht
+
+Gestaltet mit M13 (3. Dezember 2026). Ein Vergleich ist ein Tab wie jeder andere, kein eigenes Fenster und kein Modus des Editors.
+
+```
+│ (a.txt) (b.txt) (a.txt ↔ b.txt ×)  +                                                                │  Tableiste
+├─────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ a.txt ●    3 differences   Line endings: …   │    │ b.txt     ⌃ ⌄   Aa Ignore case   ¶ Whitesp…  │  │  Kopf 44 px, darunter: Seite · Leiste 44 px · Seite · Übersicht 16 px
+├─────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│  1   alpha                                   │    │  1   alpha                                   │▕ │
+│  2 − beta                                    │→ ← │  2 + beta two                                │▕▆│
+│  3 − gone                                    │→ ← │ ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ │▕ │
+│  4   gamma                                   │    │  3   gamma                                   │▕ │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Öffnen:** Menüband „Werkzeuge“, Gruppe „Compare“: *With file …* (Dateidialog), *With tab …* (Auswahlliste der offenen Tabs), *Saved version*, *Clipboard*. Dazu im Kontextmenü eines Tabs „Compare with active tab“ und `strax --diff a b` auf der Befehlszeile (auch an eine laufende Instanz). Der Vergleichs-Tab heißt „a ↔ b“ und steht rechts neben dem aktiven Tab; denselben Vergleich gibt es nur einmal.
+
+**Seiten:** Links steht der aktive Tab, rechts das Gegenüber; nur beim Vergleich mit der gespeicherten Fassung steht die Datei auf der Festplatte links (alt links, neu rechts). Beim Vergleich mit einem Tab, mit einer Datei (sie öffnet als Tab, falls sie es noch nicht ist) und mit `--diff` *sind* die Seiten diese Tabs: Wer in der Vergleichsansicht tippt, ändert den Tab, Strg+S speichert ihn, und wird einer der beiden Tabs geschlossen, schließt der Vergleich mit. Gespeicherte Fassung und Zwischenablage bekommen eine eigene Seite im Vergleichs-Tab, die keinen weiteren Tab belegt. Beide Seiten sind der normale Editor mit allem, was er kann (Suche, Mehrfachcursor, Syntaxfarben); die Suchleiste gehört zur Seite mit dem Fokus und schwebt unter dem Kopf.
+
+**Kopf (44 px, `ui.chrome`, 1-px-Linie `ui.border` darunter):** Er ist in dieselben Spalten geteilt wie darunter die Seiten, damit jeder Name über seiner Seite steht.
+
+- Namen in Oberflächenschrift 14,5 px, `ui.text`; die Seite mit dem Fokus in 600, die andere in 400. Ungespeichert: `●` hinter dem Namen wie bei Tabs. Für die gespeicherte Fassung „name (saved)“, für die Zwischenablage „Clipboard“.
+- Links daneben der Stand in 13,5 px `ui.text_muted`: „Comparing …“, „No differences in the text“, „3 differences“, nach dem Zeitlimit „… (coarse)“.
+- Der Hinweis auf verschiedene Zeilenenden oder Zeichensätze („Line endings: left LF, right CRLF“) steht dahinter in der Warnfarbe (`syntax.number`, dieselbe wie „Gemischt“ in der Statusleiste). Unterscheiden sich zwei Dateien nur in den Zeilenenden, heißt es „No differences in the text“ plus Hinweis: Der Text ist gleich, die Dateien nicht.
+- Rechts die Bedienung: vorheriger und nächster Unterschied (Chevron-Icons, F7 und Umschalt+F7), dann zwei Schalter mit Icon und Text, wie flache Knöpfe der Statusleiste (8 px Radius, eingeschaltet mit `accent.soft`-Fläche und Text in `accent.strong`): *Ignore case* (Icon Groß-/Kleinschreibung) und ein Leerraum-Knopf, der reihum „Whitespace counts“ → „Ignore whitespace at line ends“ → „Ignore all whitespace“ schaltet (Icon ¶). Die Optionen gelten je Vergleich; im Menüband stehen sie bewusst nicht, weil sie nur hier Sinn haben.
+
+**Zeilen und Platzhalter:** Beide Seiten stehen in gemeinsamen Reihen; gleiche Zeilen stehen immer auf derselben Höhe. Wo eine Seite Zeilen hat, die der anderen fehlen, bekommt die andere eine Platzhalterreihe: Fläche `ui.chrome` mit je einer 1-px-Linie `ui.border` oben und unten, ohne Zeilennummer. Platzhalter sind damit neutral (keine Vergleichsfarbe) und sehen aus wie „hier ist nichts“, nicht wie eine leere Zeile. Klicks auf einen Platzhalter landen in der Zeile danach.
+
+- Geänderte, hinzugefügte und entfernte Zeilen tragen über die ganze Breite `diff.changed_line`, `diff.added_line` bzw. `diff.removed_line`.
+- Zwischen Zeilennummer und Text steht `−` (links) bzw. `+` (rechts) in `editor.line_number` vor jeder abweichenden Zeile, damit die Art nicht nur an der Farbe hängt (siehe „Barrierefreiheit“).
+- In geänderten Zeilen mit einem Gegenstück sind die geänderten Wörter und Zeichen mit `diff.changed_char` hinterlegt (Flächen wie Suchtreffer, Radius 3 px). Ganz hinzugefügte oder entfernte Zeilen bekommen keine Zeichenmarkierung, die Zeilenfarbe sagt dort alles.
+- Beide Seiten scrollen gemeinsam, senkrecht und waagrecht. Nur die Seite mit dem Fokus zeigt den Cursor.
+
+**Leiste (44 px zwischen den Seiten, `editor.background`):** Jeder sichtbare Unterschied ist dort ein Band in seiner Zeilenfarbe, so hoch wie seine Reihen. In der ersten Reihe stehen zwei Pfeile, als Vektorpfade gezeichnet (1,8 px wie die Icons): in der linken Hälfte `→` („links nach rechts übernehmen“), in der rechten `←`. Hover zeigt eine Fläche `ui.tab_hover` mit 6 px Radius. Solange das Ergebnis nicht zum Text passt (gleich nach dem Tippen), sind die Pfeile in der gedämpften Farbe für deaktivierte Knöpfe und tun nichts. Tastatur: Alt+→ und Alt+← übernehmen den Unterschied am Cursor. Gerade Bänder statt Verbindungskurven (wie in Meld): Die Reihen stehen ohnehin auf gleicher Höhe, und Bänder kosten im Software-Renderer fast nichts.
+
+**Übersicht (16 px am rechten Rand, `ui.chrome`, 1-px-Linie `ui.border` links):** Die ganze Länge des Vergleichs, jeder Unterschied als Strich in seiner Zeichenfarbe (`diff.added_char`, `diff.removed_char`, `diff.changed_char`; kräftiger als die Zeilenfarben, damit 3 px noch zu sehen sind), mindestens 3 px hoch. Der sichtbare Ausschnitt ist eine leichte Fläche in `ui.text_muted` (12 % Deckkraft) mit Umriss (60 %). Klicken oder Ziehen springt dorthin.
+
+**Startzeit:** Mit `--diff` laden beide Dateien gleichzeitig vor dem ersten Bild; der Vergleich läuft in einem eigenen Thread und zeigt seine Unterschiede, sobald er fertig ist. Gemessen: Unterschiede 0 ms (100 KB) bzw. 23,5 ms (10 MB) nach dem ersten Bild, das erste Bild 4–6 ms später als mit einer Datei (`docs/measurements/results-linux-m13.md`).
+
 ## Statusleiste
 
 - 40 px hoch, Fläche `ui.chrome`, 1-px-Linie oben, Schrift 13,5 px in `ui.text_muted`.
@@ -350,9 +390,16 @@ Im ersten Bild sind sichtbar: Kopfzeile, Menüband (nur der aktive Reiter), Tabl
 
 ## Was noch nicht gestaltet ist
 
-Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste, Vergleichsansicht, Dialoge (ungespeicherte Änderungen, Fehlermeldung bei kaputtem Theme), das Theme „hoher Kontrast“ als Mockup, Logo und Icons in Endfassung. Diese entstehen mit Claude Design auf derselben Leinwand.
+Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste, Dialoge (ungespeicherte Änderungen, Fehlermeldung bei kaputtem Theme), das Theme „hoher Kontrast“ als Mockup, Logo und Icons in Endfassung. Diese entstehen mit Claude Design auf derselben Leinwand.
 
 ## Offene Punkte
+
+- **Vergleichsansicht** (Stand M13):
+  - Die Pfeile der Leiste haben je 22 × 29 px Klickfläche, die Chevron-Knöpfe im Kopf 32 × 32 px; beides liegt unter der 40-px-Regel. Eine breitere Leiste nimmt beiden Seiten Text; erst nach Tims Prüfung entscheiden.
+  - Die Optionen im Kopf sind nur mit der Maus erreichbar. Damit „alles per Tastatur“ gilt, brauchen sie KeyTips oder Einträge im Menüband-Reiter „Werkzeuge“, solange ein Vergleich aktiv ist.
+  - Die Seite ohne Fokus hebt ihre aktuelle Zeile weiter hervor; ob das stört oder beim Lesen hilft, prüft Tim.
+  - Der Pfeil `↔` im Tab-Namen wird in der Oberflächenschrift (600) unruhig gezeichnet. Ersatz: ein eigenes Icon im Tab oder „a – b“.
+  - Vergleiche kommen nach einem Neustart nicht wieder (die Sitzung speichert nur Tabs mit Dateien).
 
 - **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links. Umgesetzt mit M14, siehe „Ordner“.
 - **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Zeilenumbruch und abschaltbare Zeilennummern sind nicht freigegeben und entfallen.
@@ -376,3 +423,4 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 7. Schnell öffnen (Strg+P) in einem großen Ordner: Kommt die Liste schnell genug, findet die Rangfolge die gemeinte Datei mit drei, vier Buchstaben?
 8. In Dateien suchen (Strg+Umschalt+F): Reichen acht Zeilen Ergebnisliste? Stört es, dass der Text nach unten rückt, wenn die Karte über der Cursorzeile aufgeht?
 9. Tastatur zwischen Text, Baum und Karte: Ist jederzeit klar, wohin getippt wird? Der Cursor im Text blinkt weiter, auch wenn der Baum die Tastatur hat.
+10. Vergleichsansicht mit zwei echten Fassungen einer Datei, in allen drei Themes: Sind Platzhalter, Zeilenfarben und Zeichenmarkierung auf einen Blick zu unterscheiden? Treffen sich die Pfeile der Leiste ohne Zielen? Fühlt sich das gemeinsame Scrollen beider Seiten ruhig an?

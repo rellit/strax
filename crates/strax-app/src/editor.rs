@@ -7,6 +7,7 @@
 //! besides the text comes from the application too: syntax colours
 //! ([`Highlights`]), the invisible-characters mode and the search matches.
 
+mod compare;
 mod draw;
 mod geometry;
 mod input;
@@ -30,10 +31,11 @@ use strax_core::{Document, Invisibles, Matcher};
 use crate::measure::FrameProbe;
 use crate::theme::EditorTheme;
 
+pub use self::compare::CompareMarks;
 use self::geometry::Geometry;
 pub use self::geometry::ViewState;
 use self::input::{Drag, Hover};
-use self::shaping::Cache;
+use self::shaping::{Cache, DocumentRevision};
 
 /// How long the caret is shown, then hidden, while it blinks.
 const BLINK_INTERVAL: Duration = Duration::from_millis(530);
@@ -85,6 +87,11 @@ pub struct Editor<'a> {
     shadow: Shadow,
     /// Room at the top that the cursor line keeps clear of (the search bar).
     top_inset: f32,
+    /// One side of a comparison: rows with placeholders and marks.
+    compare: Option<CompareMarks<'a>>,
+    /// Keys go to this editor; false for the other side of a comparison,
+    /// which takes clicks only.
+    focused: bool,
 }
 
 impl<'a> Editor<'a> {
@@ -110,6 +117,8 @@ impl<'a> Editor<'a> {
             remote: false,
             shadow: Shadow::default(),
             top_inset: 0.0,
+            compare: None,
+            focused: true,
         }
     }
 
@@ -172,6 +181,20 @@ impl<'a> Editor<'a> {
         self.top_inset = inset;
         self
     }
+
+    /// Shows the document as one side of a comparison.
+    pub fn compare(mut self, marks: CompareMarks<'a>) -> Self {
+        self.compare = Some(marks);
+        self
+    }
+
+    /// Whether keys reach this editor and its caret shows. An editor
+    /// without the focus still takes clicks; the application then moves the
+    /// focus to it.
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
 }
 
 /// Input state and shaped lines; lives in the widget tree between frames.
@@ -214,7 +237,8 @@ impl Default for State {
 #[derive(Default)]
 struct Blink {
     since: Cell<Option<Instant>>,
-    revision: Cell<Option<u64>>,
+    /// The document state the caret last moved in.
+    revision: Cell<Option<DocumentRevision>>,
 }
 
 impl State {
@@ -232,6 +256,13 @@ impl State {
 }
 
 impl Editor<'_> {
+    /// Where things are for this frame, with the rows of a comparison.
+    fn geometry(&self, state: &State, bounds: Rectangle, document: &Document) -> Geometry {
+        state
+            .geometry(bounds, self.theme, document, self.top_inset)
+            .with_gaps(self.compare.as_ref().map(CompareMarks::gaps))
+    }
+
     /// Before a frame: keeps the text in place across zoom steps and the
     /// search bar, follows the cursor after changes, runs the probe, keeps
     /// the caret blinking and places the input method.
@@ -270,7 +301,7 @@ impl Editor<'_> {
         {
             shell.request_redraw_at(hover.due());
         }
-        if state.window_focused && self.interactive {
+        if state.window_focused && self.interactive && self.focused {
             shell.request_input_method(&InputMethod::Enabled {
                 cursor: view.caret_rectangle(document, geometry),
                 purpose: input_method::Purpose::Normal,
@@ -296,7 +327,11 @@ impl Editor<'_> {
     /// Whether the caret blinks now: the theme wants it, no remote session,
     /// and the user is looking at this editor.
     fn blinking(&self, state: &State) -> bool {
-        self.theme.cursor_blink && !self.remote && state.window_focused && self.interactive
+        self.theme.cursor_blink
+            && !self.remote
+            && state.window_focused
+            && self.interactive
+            && self.focused
     }
 
     /// Restarts blinking when the caret moved and asks for the frame that
@@ -309,7 +344,7 @@ impl Editor<'_> {
         shell: &mut Shell<'_, EditorEvent>,
     ) {
         let blink = &state.blink;
-        let revision = Some(document.revision());
+        let revision = Some((document.identity(), document.revision()));
         if blink.revision.replace(revision) != revision || blink.since.get().is_none() {
             blink.since.set(Some(now));
         }
@@ -326,8 +361,12 @@ impl Editor<'_> {
         shell.request_redraw_at(next);
     }
 
-    /// Whether the caret is drawn in the frame at `now`.
+    /// Whether the caret is drawn in the frame at `now`; never in the side
+    /// of a comparison without the focus.
     fn caret_visible(&self, state: &State, now: Instant) -> bool {
+        if !self.focused {
+            return false;
+        }
         if !self.blinking(state) {
             return true;
         }
@@ -406,12 +445,13 @@ impl Widget<EditorEvent, Theme, iced::Renderer> for Editor<'_> {
             }
             return;
         };
-        let geometry = state.geometry(layout.bounds(), self.theme, document, self.top_inset);
+        let geometry = self.geometry(state, layout.bounds(), document);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             self.before_frame(state, document, &geometry, *now, shell);
             return;
         }
-        if !self.interactive {
+        let keys = matches!(event, Event::Keyboard(_) | Event::InputMethod(_));
+        if !self.interactive || (keys && !self.focused) {
             return;
         }
         let Some((dx, dy)) = self.input(state, event, cursor, document, &geometry, shell) else {

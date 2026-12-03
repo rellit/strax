@@ -2,6 +2,7 @@
 //! tested without a window.
 
 pub mod appearance;
+pub mod compare;
 pub mod display;
 pub mod file_tree;
 pub mod find_in_files;

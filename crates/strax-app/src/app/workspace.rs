@@ -12,6 +12,7 @@ use strax_app::tabs::{TabId, TabList};
 use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 
 use super::chrome::Chrome;
+use super::compare::Comparison;
 use super::folder_view::FolderView;
 use super::syntax::TabSyntax;
 use crate::editor::ViewState;
@@ -26,6 +27,9 @@ pub enum Content {
     Ready(Box<Document>),
     /// The file cannot be shown; the text says why.
     Unavailable(String),
+    /// Two documents side by side (see [`Comparison`]); never kept in the
+    /// session.
+    Compare(Box<Comparison>),
 }
 
 /// One tab.
@@ -137,6 +141,9 @@ impl Tab {
 
     /// The name on the tab and in the window title.
     pub fn label(&self) -> String {
+        if let Content::Compare(comparison) = &self.content {
+            return comparison.label();
+        }
         let path = self
             .document()
             .and_then(Document::path)

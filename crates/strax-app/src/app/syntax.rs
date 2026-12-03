@@ -14,9 +14,11 @@ use iced::window;
 use strax_app::highlights::Highlights;
 use strax_app::paths;
 use strax_app::syntax_thread::{DocumentKey, Report, Request, SyntaxThread};
+use strax_app::tabs::TabId;
 use strax_core::{Grammars, Language};
 
-use super::workspace::{Content, Tab};
+use super::compare::own_sides_mut;
+use super::workspace::{Content, Tab, Window};
 use super::{App, Message};
 
 /// The syntax state of one tab.
@@ -31,6 +33,13 @@ pub struct TabSyntax {
     visible: Range<usize>,
     /// The latest spans; the editor draws them, mapped to newer text.
     pub highlights: Option<Highlights>,
+}
+
+impl TabSyntax {
+    /// The lines the editor of the tab shows, as the thread knows them.
+    pub fn visible(&self) -> Range<usize> {
+        self.visible.clone()
+    }
 }
 
 /// The syntax thread and the documents open there.
@@ -76,6 +85,13 @@ impl App {
                 if let Some(key) = sync_tab(thread, &mut self.syntax.next_key, tab) {
                     seen.insert(key);
                 }
+                // The documents of a comparison's own (clipboard, saved
+                // version) get colours too.
+                for own in own_sides_mut(tab) {
+                    if let Some(key) = sync_tab(thread, &mut self.syntax.next_key, own) {
+                        seen.insert(key);
+                    }
+                }
             }
         }
         for gone in self.syntax.open.difference(&seen) {
@@ -103,6 +119,25 @@ impl App {
         Task::none()
     }
 
+    /// A side of a comparison shows `lines` of tab `id`, a tab of any
+    /// window or a comparison's own side. The tab's own view reports its
+    /// lines again when it is shown next.
+    pub(super) fn show_tab_lines(&mut self, id: TabId, lines: Range<usize>) {
+        let thread = self.syntax.thread.as_ref();
+        let Some(tab) = self
+            .windows
+            .iter_mut()
+            .find_map(|(_, window)| side_tab_mut(window, id))
+        else {
+            return;
+        };
+        tab.view.forget_visible();
+        tab.syntax.visible = lines.clone();
+        if let (Some(key), Some(thread)) = (tab.syntax.key, thread) {
+            thread.send(Request::Show { key, lines });
+        }
+    }
+
     /// A report of the syntax thread.
     pub(super) fn on_syntax_report(&mut self, report: Report) -> Task<Message> {
         match report {
@@ -128,9 +163,21 @@ impl App {
         self.windows
             .iter_mut()
             .flat_map(|(_, window)| window.tabs.iter_mut())
-            .map(|(_, tab)| tab)
-            .find(|tab| tab.syntax.key == Some(key))
+            .find_map(|(_, tab)| {
+                if tab.syntax.key == Some(key) {
+                    return Some(tab);
+                }
+                own_sides_mut(tab).find(|own| own.syntax.key == Some(key))
+            })
     }
+}
+
+/// Tab `id` of a window, or a comparison's own side with this id.
+fn side_tab_mut(window: &mut Window, id: TabId) -> Option<&mut Tab> {
+    if window.tabs.get(id).is_some() {
+        return window.tabs.get_mut(id);
+    }
+    App::own_side_mut(window, id)
 }
 
 /// Brings the syntax thread up to date with one tab; its key if the tab

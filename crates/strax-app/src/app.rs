@@ -9,6 +9,8 @@ mod background;
 mod chrome;
 mod closing;
 mod commands;
+mod compare;
+mod compare_view;
 mod dialog;
 mod file_tree;
 mod files;
@@ -57,6 +59,7 @@ use crate::{BIN_NAME, app_name};
 
 use self::background::Background;
 use self::chrome::UiEvent;
+use self::compare::CompareEvent;
 use self::folder_bench::FolderBench;
 use self::folder_view::FolderEvent;
 use self::frame_bench::FrameBench;
@@ -82,8 +85,19 @@ pub struct Boot {
     /// The session file could not be read as a whole.
     pub session_damaged: bool,
     pub plans: Vec<WindowPlan>,
+    /// `--diff`: the comparison to show.
+    pub diff: Option<DiffStart>,
     pub opened: oneshot::Receiver<Opened>,
     pub startup: Startup,
+}
+
+/// The comparison of `--diff` at start-up.
+pub struct DiffStart {
+    /// Left and right side as (window, tab) in `Boot::plans`.
+    pub sides: [(usize, usize); 2],
+    /// Sides that load before the first frame besides the active tabs,
+    /// after them and in this order.
+    pub loads: Vec<(usize, usize)>,
 }
 
 /// What happened.
@@ -179,6 +193,11 @@ impl Message {
                     _,
                     WindowEvent::Editor(EditorEvent::VisibleLines(_))
                         | WindowEvent::Search(SearchEvent::Counted(_))
+                        | WindowEvent::Compare(
+                            CompareEvent::Report(..)
+                                | CompareEvent::ScrollTo(_)
+                                | CompareEvent::Editor(_, EditorEvent::VisibleLines(_))
+                        )
                 )
         )
     }
@@ -196,6 +215,8 @@ pub enum WindowEvent {
     Search(SearchEvent),
     /// File tree, quick open and find in files.
     Folder(FolderEvent),
+    /// A comparison tab and its commands.
+    Compare(CompareEvent),
 }
 
 /// The application state.
@@ -317,6 +338,9 @@ impl App {
             app.startup_tabs.push((id, active));
             tasks.push(opened.map(|_| Message::WindowOpened));
         }
+        if let Some(diff) = boot.diff {
+            app.boot_comparison(&diff);
+        }
         // Problems of the theme show in the first window.
         app.show_theme(loaded);
         (app, Task::batch(tasks))
@@ -413,7 +437,7 @@ impl App {
             }
         };
         self.sync_syntax();
-        let task = Task::batch([task, self.refresh_searches()]);
+        let task = Task::batch([task, self.refresh_searches(), self.sync_comparisons()]);
         if persist {
             Task::batch([task, self.schedule_persist()])
         } else {
@@ -515,11 +539,14 @@ impl App {
             WindowEvent::Answer(answer) => self.answer(id, answer),
             WindowEvent::Ui(event) => self.on_ui(id, event),
             WindowEvent::Folder(event) => self.on_folder_event(id, event),
+            WindowEvent::Compare(event) => self.on_compare_event(id, event),
         }
     }
 
     fn on_action(&mut self, id: window::Id, action: Action) -> Task<Message> {
         let search_has_focus = self.search_has_focus(id);
+        // Saving in a comparison saves the focused side's tab.
+        let focused = self.focused_tab_id(id);
         let Some(window) = self.window_mut(id) else {
             return Task::none();
         };
@@ -544,10 +571,12 @@ impl App {
                 self.edit(id, command);
                 Task::none()
             }
-            Action::Save => active.map_or_else(Task::none, |tab| self.save(id, tab, None, false)),
-            Action::SaveAs => {
-                active.map_or_else(Task::none, |tab| self.save_as_dialog(id, tab, false))
-            }
+            Action::Save => focused.map_or_else(Task::none, |(window, tab)| {
+                self.save(window, tab, None, false)
+            }),
+            Action::SaveAs => focused.map_or_else(Task::none, |(window, tab)| {
+                self.save_as_dialog(window, tab, false)
+            }),
             Action::Open => self.open_dialog(id),
             Action::OpenFolder => self.folder_dialog(id),
             Action::NewTab => self.new_tab(id),
@@ -584,6 +613,8 @@ impl App {
             Action::QuickOpen => self.open_quick_open(id),
             Action::ToggleFileTree => self.toggle_tree(id),
             Action::FindInFiles => self.open_find_in_files(id),
+            Action::NextDifference { backward } => self.jump_to_difference(id, backward),
+            Action::TakeBlock { to_right } => self.take_block_at_cursor(id, to_right),
         }
     }
 
@@ -629,13 +660,11 @@ impl App {
         }
     }
 
-    /// Applies a command to the active document.
+    /// Applies a command to the active document, in a comparison to the
+    /// focused side.
     fn edit(&mut self, id: window::Id, command: Command) {
         self.macros.record(&command);
-        let Some(tab) = self
-            .window_mut(id)
-            .and_then(|window| window.tabs.active_mut())
-        else {
+        let Some(tab) = self.focused_tab_mut(id) else {
             return;
         };
         let Content::Ready(document) = &mut tab.content else {
@@ -668,14 +697,19 @@ impl App {
             self.software = true;
             self.look = self.chrome_look();
         }
+        if self.startup.bench && self.active_comparison(id).is_some() {
+            // `--bench-startup --diff` reports when the differences show.
+            return Task::none();
+        }
         if self.startup.measuring()
             && let Some(window) = self.window(id)
         {
             let report = self.startup.report(
                 &window.probe,
-                window.active().and_then(Tab::document),
+                self.focused_document(id),
                 window.tabs.len(),
                 self.interface_family,
+                None,
             );
             if self.startup.bench {
                 println!("{report}");
@@ -796,8 +830,14 @@ impl App {
             .map(|(_, window)| window)
     }
 
+    /// A tab of window `id`, or a comparison's own side there (so loading
+    /// reaches it).
     fn tab_mut(&mut self, id: window::Id, tab: TabId) -> Option<&mut Tab> {
-        self.window_mut(id)?.tabs.get_mut(tab)
+        let window = self.window_mut(id)?;
+        if window.tabs.get(tab).is_some() {
+            return window.tabs.get_mut(tab);
+        }
+        Self::own_side_mut(window, tab)
     }
 }
 

@@ -9,6 +9,7 @@ use iced::{Font, Point, Rectangle, Size};
 use strax_core::{Document, Invisibles, LineEnding, Loaded};
 
 use super::State;
+use super::draw::bracket_pair;
 use super::shaping::LineSource;
 use crate::theme::EditorTheme;
 
@@ -100,31 +101,64 @@ fn scrolling_the_100_mb_log_with_all_invisibles_prepares_frames_quickly() {
     );
 }
 
-/// The line ending the editor names after the first line of `text`.
-fn drawn_ending(text: &str, invisibles: Invisibles, line_endings: bool) -> Option<LineEnding> {
+fn text_document(text: &str) -> Document {
     let Loaded::Text(document) = Document::from_bytes(text.as_bytes()) else {
         panic!("binary");
     };
+    document
+}
+
+/// Shapes the visible lines of `document` in the editor with `state`, as
+/// a frame does.
+fn shape_frame(state: &State, document: &Document, invisibles: Invisibles, line_endings: bool) {
     let theme = EditorTheme::dark(Font::MONOSPACE);
     let bounds = Rectangle::new(Point::ORIGIN, Size::new(1200.0, 800.0));
-    let state = State::default();
-    let geometry = state.geometry(bounds, &theme, &document, 0.0);
+    let geometry = state.geometry(bounds, &theme, document, 0.0);
     let source = LineSource {
-        document: &document,
+        document,
         highlights: None,
         invisibles,
         line_endings,
         selections: &[],
         find: None,
     };
-    let mut cache = state.cache.borrow_mut();
-    cache.shape_visible(
+    state.cache.borrow_mut().shape_visible(
         source,
         &theme,
         geometry.visible_lines(0.0, document.len_lines()),
         geometry.cell_window(0.0),
     );
+}
+
+/// The line ending the editor names after the first line of `text`.
+fn drawn_ending(text: &str, invisibles: Invisibles, line_endings: bool) -> Option<LineEnding> {
+    let state = State::default();
+    shape_frame(&state, &text_document(text), invisibles, line_endings);
+    let cache = state.cache.borrow();
     cache.lines.get(&0).and_then(|line| line.display.ending)
+}
+
+#[test]
+fn a_tab_switch_shows_the_lines_of_the_other_document() {
+    // Both documents are unchanged since loading, so their text revisions
+    // are equal; the editor keeps its state when the tab changes.
+    let (first, second) = (text_document("alpha\n"), text_document("omega\n"));
+    assert_eq!(first.text_revision(), second.text_revision());
+    let state = State::default();
+    shape_frame(&state, &first, Invisibles::None, false);
+    shape_frame(&state, &second, Invisibles::None, false);
+    let cache = state.cache.borrow();
+    assert_eq!(cache.lines[&0].display.text, "omega");
+}
+
+#[test]
+fn a_tab_switch_forgets_the_bracket_pair_of_the_other_document() {
+    let (first, second) = (text_document("(a)"), text_document("abc"));
+    assert_eq!(first.revision(), second.revision());
+    let state = State::default();
+    let mut cache = state.cache.borrow_mut();
+    assert!(bracket_pair(&mut cache, &first).is_some());
+    assert_eq!(bracket_pair(&mut cache, &second), None);
 }
 
 #[test]
