@@ -49,7 +49,7 @@ impl App {
         // editor keeps its place in the widget tree and its shaped lines.
         let ribbon: Element<'_, WindowEvent> = if self.session.ribbon_collapsed {
             Space::new().into()
-        } else if shaped && self.ribbon_ready {
+        } else if shaped {
             container(self.ribbon(window, look))
                 .padding(iced::Padding {
                     top: 0.0,

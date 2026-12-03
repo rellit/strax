@@ -183,8 +183,6 @@ pub struct App {
     remote: bool,
     /// tiny-skia draws: no shadows either (see `themes::software_renderer`).
     software: bool,
-    /// The ribbon is drawn; false only while it waits for the first frame.
-    ribbon_ready: bool,
     macros: MacroRecorder,
     recorded_macro: Option<Macro>,
     /// What Strax put on the clipboard last, so Paste can give each cursor
@@ -235,7 +233,6 @@ impl App {
             themes: Themes::default(),
             remote,
             software,
-            ribbon_ready: true,
             macros: MacroRecorder::default(),
             recorded_macro: None,
             last_copy: None,
