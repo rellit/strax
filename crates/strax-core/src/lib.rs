@@ -26,6 +26,7 @@ mod selection;
 mod session;
 mod settings;
 mod transaction;
+mod transform;
 mod word;
 
 pub use command::{ClipboardText, Command, Motion, Paste};
@@ -50,6 +51,7 @@ pub use settings::{
     DefaultEol, EffectiveSettings, Invisibles, LanguageSettings, RemoteMode, RendererChoice,
     SETTINGS_TEMPLATE, Settings, TabPosition,
 };
+pub use transform::{Transform, TransformError, apply_transform};
 
 /// Re-exported so callers can name legacy encodings such as Windows-1252.
 pub use encoding_rs;
