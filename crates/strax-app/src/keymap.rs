@@ -22,6 +22,8 @@ pub enum NamedKey {
     End,
     PageUp,
     PageDown,
+    Escape,
+    F3,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -48,7 +50,8 @@ impl Modifiers {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct KeyPress<'a> {
     pub named: Option<NamedKey>,
-    /// The Latin letter of the key, also on other layouts (for shortcuts).
+    /// The Latin letter of the key without modifiers, also on other layouts
+    /// (for shortcuts).
     pub latin: Option<char>,
     pub modifiers: Modifiers,
     /// The text the key produces, if any.
@@ -82,6 +85,24 @@ pub enum Action {
     SwitchTabInBar { backward: bool },
     /// Ctrl+Comma: File › Settings opens settings.toml as a tab.
     OpenSettings,
+    /// Ctrl+Plus (also Ctrl+= and Ctrl+wheel up): larger editor text.
+    ZoomIn,
+    /// Ctrl+Minus (and Ctrl+wheel down): smaller editor text.
+    ZoomOut,
+    /// Ctrl+0: editor text at 100 %.
+    ZoomReset,
+    /// Ctrl+F: the search bar, with the search text selected.
+    Find,
+    /// Ctrl+H: the search bar with the replace field.
+    Replace,
+    /// Ctrl+G: the search bar asking for a line number.
+    GoToLine,
+    /// F3: the next match of the search text.
+    FindNext,
+    /// Shift+F3: the previous match.
+    FindPrevious,
+    /// Ctrl+Shift+8: spaces, tabs and line endings shown or as the settings say.
+    ToggleInvisibles,
 }
 
 /// The action for a key press. `page_lines` is how many lines Page Up and
@@ -95,9 +116,12 @@ pub fn action(press: &KeyPress<'_>, page_lines: usize) -> Option<Action> {
     if shortcut && let Some(action) = shortcut_action(press.latin, modifiers.shift) {
         return Some(action);
     }
+    if let Some(command) = cursor_keys(press) {
+        return Some(Action::Edit(command));
+    }
 
     if let Some(key) = press.named {
-        return named(key, modifiers, page_lines).map(Action::Edit);
+        return named(key, modifiers, page_lines);
     }
 
     // With Ctrl (Cmd) a key is a shortcut, never text. AltGr reports Ctrl+Alt
@@ -107,6 +131,28 @@ pub fn action(press: &KeyPress<'_>, page_lines: usize) -> Option<Action> {
     }
     let text: String = press.text?.chars().filter(|c| !c.is_control()).collect();
     (!text.is_empty()).then_some(Action::Edit(Command::InsertText(text)))
+}
+
+/// The first key of a two-key shortcut (Ctrl+K), as the letter to pass to
+/// [`chord_action`] with the next key.
+pub fn chord_prefix(press: &KeyPress<'_>) -> Option<char> {
+    let modifiers = press.modifiers;
+    let plain_command = modifiers.command() && !modifiers.alt && !modifiers.shift;
+    (plain_command && press.latin.map(|latin| latin.to_ascii_lowercase()) == Some('k'))
+        .then_some('k')
+}
+
+/// The action of the second key of a two-key shortcut; `None` ends the
+/// shortcut without an action.
+pub fn chord_action(prefix: char, press: &KeyPress<'_>) -> Option<Action> {
+    let modifiers = press.modifiers;
+    if !modifiers.command() || modifiers.alt || modifiers.shift {
+        return None;
+    }
+    match (prefix, press.latin?.to_ascii_lowercase()) {
+        ('k', 'd') => Some(Action::Edit(Command::SkipOccurrence)),
+        _ => None,
+    }
 }
 
 /// Ctrl+Tab and Ctrl+PageUp/PageDown, with Ctrl also on macOS (as in
@@ -126,7 +172,8 @@ fn tab_switch(press: &KeyPress<'_>) -> Option<Action> {
     }
 }
 
-/// Ctrl (Cmd) plus a key; `latin` is the key's Latin letter on any layout.
+/// Ctrl (Cmd) plus a key; `latin` is the key's Latin letter on any layout,
+/// without Shift (Ctrl+Shift+8 reports `8`).
 fn shortcut_action(latin: Option<char>, shift: bool) -> Option<Action> {
     let action = match (latin?.to_ascii_lowercase(), shift) {
         ('s', false) => Action::Save,
@@ -140,20 +187,58 @@ fn shortcut_action(latin: Option<char>, shift: bool) -> Option<Action> {
         (',', false) => Action::OpenSettings,
         ('z', true) | ('y', false) => Action::Edit(Command::Redo),
         ('z', false) => Action::Edit(Command::Undo),
+        // Plus is Shift+= on US layouts and a key of its own elsewhere.
+        ('+' | '=', _) => Action::ZoomIn,
+        ('-', false) => Action::ZoomOut,
+        ('0', false) => Action::ZoomReset,
+        ('f', false) => Action::Find,
+        ('h', false) => Action::Replace,
+        ('g', false) => Action::GoToLine,
+        ('8', true) => Action::ToggleInvisibles,
+        ('a', false) => Action::Edit(Command::SelectAll),
+        ('d', false) => Action::Edit(Command::AddNextOccurrence),
+        ('l', true) => Action::Edit(Command::SelectAllOccurrences),
+        ('u', false) => Action::Edit(Command::UndoCursor),
         _ => return None,
     };
     Some(action)
 }
 
-fn named(key: NamedKey, modifiers: Modifiers, page_lines: usize) -> Option<Command> {
+/// Keys that add cursors (docs/KONZEPT-LANG.md, "Mehrfachcursor"): Ctrl+Alt
+/// with an arrow (Cmd+Option on macOS; Shift+Alt on Linux, whose desktops
+/// often take Ctrl+Alt+arrow) and Shift+Alt+I.
+fn cursor_keys(press: &KeyPress<'_>) -> Option<Command> {
+    let modifiers = press.modifiers;
+    if !modifiers.alt {
+        return None;
+    }
+    let vertical = if cfg!(target_os = "linux") {
+        modifiers.shift && !modifiers.control
+    } else {
+        modifiers.command() && !modifiers.shift
+    };
+    match press.named {
+        Some(NamedKey::ArrowUp) if vertical => return Some(Command::AddCursorAbove),
+        Some(NamedKey::ArrowDown) if vertical => return Some(Command::AddCursorBelow),
+        _ => {}
+    }
+    let shift_alt = modifiers.shift && !modifiers.command();
+    (shift_alt && press.latin.map(|latin| latin.to_ascii_lowercase()) == Some('i'))
+        .then_some(Command::CursorsAtLineEnds)
+}
+
+fn named(key: NamedKey, modifiers: Modifiers, page_lines: usize) -> Option<Action> {
     let mac_command = cfg!(target_os = "macos") && modifiers.logo;
     let jump = modifiers.command();
     let motion = match key {
-        NamedKey::Enter => return Some(Command::Newline),
-        NamedKey::Tab if !modifiers.shift && !jump => return Some(Command::Tab),
+        NamedKey::Enter => return Some(Action::Edit(Command::Newline)),
+        NamedKey::Tab if !modifiers.shift && !jump => return Some(Action::Edit(Command::Tab)),
         NamedKey::Tab => return None,
-        NamedKey::Backspace => return Some(Command::Backspace),
-        NamedKey::Delete => return Some(Command::Delete),
+        NamedKey::Backspace => return Some(Action::Edit(Command::Backspace)),
+        NamedKey::Delete => return Some(Action::Edit(Command::Delete)),
+        NamedKey::Escape => return Some(Action::Edit(Command::SingleCursor)),
+        NamedKey::F3 if modifiers.shift => return Some(Action::FindPrevious),
+        NamedKey::F3 => return Some(Action::FindNext),
         NamedKey::ArrowLeft if mac_command => Motion::LineStart,
         NamedKey::ArrowRight if mac_command => Motion::LineEnd,
         NamedKey::ArrowUp if mac_command => Motion::DocumentStart,
@@ -169,8 +254,8 @@ fn named(key: NamedKey, modifiers: Modifiers, page_lines: usize) -> Option<Comma
         NamedKey::PageUp => Motion::PageUp(page_lines),
         NamedKey::PageDown => Motion::PageDown(page_lines),
     };
-    Some(Command::Move {
+    Some(Action::Edit(Command::Move {
         motion,
         extend: modifiers.shift,
-    })
+    }))
 }

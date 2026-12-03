@@ -1,7 +1,7 @@
 //! Key sequences as the window delivers them, turned into commands for the
 //! core, checked against the resulting document (docs/spike/GOAL-SPIKE.md, Z4). No window needed.
 
-use strax_app::keymap::{Action, KeyPress, NamedKey, action};
+use strax_app::keymap::{Action, KeyPress, NamedKey, action, chord_action, chord_prefix};
 use strax_core::{Command, Document, Loaded};
 
 const PAGE: usize = 20;
@@ -261,4 +261,95 @@ fn plain_tab_and_page_keys_still_edit() {
         action(&named(NamedKey::PageDown), PAGE),
         Some(Action::Edit(Command::Move { .. }))
     ));
+}
+
+fn alt(mut press: KeyPress<'_>) -> KeyPress<'_> {
+    press.modifiers.alt = true;
+    press
+}
+
+#[test]
+fn zoom_shortcuts_work_with_plus_equals_minus_and_zero() {
+    assert_eq!(action(&shortcut('+'), PAGE), Some(Action::ZoomIn));
+    // Ctrl+Plus on a US layout is Ctrl+Shift+=.
+    assert_eq!(action(&shift(shortcut('=')), PAGE), Some(Action::ZoomIn));
+    assert_eq!(action(&shortcut('-'), PAGE), Some(Action::ZoomOut));
+    assert_eq!(action(&shortcut('0'), PAGE), Some(Action::ZoomReset));
+}
+
+#[test]
+fn search_shortcuts_open_the_search_bar() {
+    assert_eq!(action(&shortcut('f'), PAGE), Some(Action::Find));
+    assert_eq!(action(&shortcut('h'), PAGE), Some(Action::Replace));
+    assert_eq!(action(&shortcut('g'), PAGE), Some(Action::GoToLine));
+    assert_eq!(action(&named(NamedKey::F3), PAGE), Some(Action::FindNext));
+    assert_eq!(
+        action(&shift(named(NamedKey::F3)), PAGE),
+        Some(Action::FindPrevious)
+    );
+}
+
+#[test]
+fn ctrl_shift_8_toggles_invisible_characters() {
+    assert_eq!(
+        action(&shift(shortcut('8')), PAGE),
+        Some(Action::ToggleInvisibles)
+    );
+}
+
+#[test]
+fn multi_cursor_shortcuts_send_their_commands() {
+    let cases = [
+        (shortcut('a'), Command::SelectAll),
+        (shortcut('d'), Command::AddNextOccurrence),
+        (shift(shortcut('l')), Command::SelectAllOccurrences),
+        (shortcut('u'), Command::UndoCursor),
+        (shift(alt(text("I"))), Command::CursorsAtLineEnds),
+        (named(NamedKey::Escape), Command::SingleCursor),
+    ];
+    for (press, command) in cases {
+        assert_eq!(
+            action(&press, PAGE),
+            Some(Action::Edit(command)),
+            "{press:?}"
+        );
+    }
+}
+
+#[test]
+fn cursors_are_added_above_and_below_with_the_platform_keys() {
+    let up = named(NamedKey::ArrowUp);
+    let down = named(NamedKey::ArrowDown);
+    let (up, down) = if cfg!(target_os = "linux") {
+        (shift(alt(up)), shift(alt(down)))
+    } else {
+        (command(alt(up)), command(alt(down)))
+    };
+    assert_eq!(
+        action(&up, PAGE),
+        Some(Action::Edit(Command::AddCursorAbove))
+    );
+    assert_eq!(
+        action(&down, PAGE),
+        Some(Action::Edit(Command::AddCursorBelow))
+    );
+}
+
+#[test]
+fn ctrl_k_then_ctrl_d_skips_an_occurrence() {
+    let prefix = chord_prefix(&shortcut('k')).expect("Ctrl+K starts a chord");
+    assert_eq!(
+        chord_action(prefix, &shortcut('d')),
+        Some(Action::Edit(Command::SkipOccurrence))
+    );
+    assert_eq!(chord_action(prefix, &shortcut('x')), None);
+    assert_eq!(chord_prefix(&shortcut('d')), None);
+}
+
+#[test]
+fn alt_typing_is_still_text() {
+    assert_eq!(
+        action(&alt(text("@")), PAGE),
+        Some(Action::Edit(Command::InsertText("@".into())))
+    );
 }

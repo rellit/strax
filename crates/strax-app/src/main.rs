@@ -4,6 +4,7 @@ mod app;
 mod editor;
 mod fonts;
 mod measure;
+mod search_bar;
 mod startup;
 mod theme;
 
