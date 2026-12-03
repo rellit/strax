@@ -21,9 +21,9 @@ use strax_app::loader::LoadRequest;
 use strax_app::restore::{self, WindowPlan};
 use strax_app::settings_file::{self, SettingsRead};
 use strax_app::{paths, recovery};
-use strax_core::{RendererChoice, Session, Settings, Severity};
+use strax_core::{RendererChoice, Session, Settings, Severity, TabState};
 
-use crate::app::{App, Boot};
+use crate::app::{App, Boot, DiffStart};
 use crate::measure::Clock;
 use crate::startup::{SELECTED_ADAPTER, Startup};
 
@@ -32,11 +32,14 @@ pub const BIN_NAME: &str = env!("CARGO_BIN_NAME");
 
 const USAGE: &str = "\
 Usage: {bin} [OPTIONS] [FILE...]
+       {bin} [OPTIONS] --diff <LEFT> <RIGHT>
 
-Opens each FILE in a tab, or an empty document without one. When {bin} is
-already running, the files open there.
+Opens each FILE in a tab, or an empty document without one. With --diff,
+LEFT and RIGHT open side by side in a comparison. When {bin} is already
+running, the files open there.
 
 Options:
+      --diff <LEFT> <RIGHT>  Compare two files side by side
       --renderer <auto|gpu|software>
                              gpu: wgpu only; software: tiny-skia only;
                              auto: software on Linux, elsewhere wgpu
@@ -45,7 +48,9 @@ Options:
       --verbose              Print renderer, graphics backend, adapter and
                              start-up times to stderr
       --bench-startup <FILE> Open FILE in a new instance, print one JSON
-                             line with start-up times to stdout and quit
+                             line with start-up times to stdout and quit;
+                             with --diff instead of FILE, quit once the
+                             differences are shown
   -h, --help                 Show this help
   -V, --version              Show the version";
 
@@ -73,15 +78,25 @@ fn main() -> iced::Result {
     let args = arguments();
     let folders = Folders::locate(&app_name());
     let read = read_settings(folders.as_ref());
-    let files: Vec<PathBuf> = args
-        .files
-        .iter()
-        .map(|file| paths::identity(file))
-        .collect();
+    let diff = args
+        .diff
+        .as_ref()
+        .map(|files| files.each_ref().map(|file| paths::identity(file)));
+    let files: Vec<PathBuf> = match &diff {
+        Some(sides) => sides.to_vec(),
+        None => args
+            .files
+            .iter()
+            .map(|file| paths::identity(file))
+            .collect(),
+    };
+    let request = diff
+        .as_ref()
+        .map_or_else(|| files.clone(), instance::diff_request);
     if read.settings.single_instance
         && !args.bench
         && let Some(folders) = &folders
-        && hand_over(folders, &files, args.verbose)
+        && hand_over(folders, &request, args.verbose)
     {
         return Ok(());
     }
@@ -109,7 +124,7 @@ fn main() -> iced::Result {
         bench: args.bench,
         verbose: args.verbose,
     };
-    run(prepare(folders, read, files, startup))
+    run(prepare(folders, read, files, diff, startup))
 }
 
 /// The command line, or the end of the process for help, version and
@@ -142,11 +157,12 @@ fn read_settings(folders: Option<&Folders>) -> SettingsRead {
 }
 
 /// Reads the last session, plans the windows and starts loading their
-/// active tabs and the fonts in the background.
+/// active tabs, both sides of `--diff` and the fonts in the background.
 fn prepare(
     folders: Option<Folders>,
     read: SettingsRead,
     files: Vec<PathBuf>,
+    diff: Option<[PathBuf; 2]>,
     mut startup: Startup,
 ) -> Boot {
     let last = read_session(folders.as_ref());
@@ -156,7 +172,22 @@ fn prepare(
         .as_ref()
         .filter(|_| read.settings.restore_session);
     let plans = restore::plan(restored, &files);
-    let requests = startup_requests(&plans, folders.as_ref());
+    let mut requests = startup_requests(&plans, folders.as_ref());
+    let diff = diff
+        .and_then(|files| restore::diff_sides(&plans, &files))
+        .map(|sides| DiffStart {
+            sides,
+            loads: restore::diff_loads(&plans, sides),
+        });
+    if let Some(diff) = &diff {
+        // In the order `App::boot` expects them; `diff_loads` names planned
+        // tabs only, so the indices hold.
+        requests.extend(
+            diff.loads
+                .iter()
+                .map(|&(window, tab)| load_request(&plans[window].tabs[tab], folders.as_ref())),
+        );
+    }
     // Not `Session::default()`: a new session has 100 % zoom.
     let mut session = match last.session {
         Some(session) => session,
@@ -179,6 +210,7 @@ fn prepare(
         session,
         session_damaged: last.damaged,
         plans,
+        diff,
         opened,
         startup,
     }
@@ -270,18 +302,19 @@ fn read_session(folders: Option<&Folders>) -> SessionRead {
 fn startup_requests(plans: &[WindowPlan], folders: Option<&Folders>) -> Vec<LoadRequest> {
     plans
         .iter()
-        .map(|plan| {
-            let tab = &plan.tabs[plan.active];
-            LoadRequest {
-                path: tab.path.clone(),
-                encoding: tab.encoding.clone(),
-                backup: tab.backup.as_ref().and_then(|name| {
-                    folders.and_then(|folders| recovery::path_of(&folders.recovery_dir(), name))
-                }),
-                cursor: tab.cursor,
-            }
-        })
+        .map(|plan| load_request(&plan.tabs[plan.active], folders))
         .collect()
+}
+
+fn load_request(tab: &TabState, folders: Option<&Folders>) -> LoadRequest {
+    LoadRequest {
+        path: tab.path.clone(),
+        encoding: tab.encoding.clone(),
+        backup: tab.backup.as_ref().and_then(|name| {
+            folders.and_then(|folders| recovery::path_of(&folders.recovery_dir(), name))
+        }),
+        cursor: tab.cursor,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,6 +338,8 @@ impl Renderer {
 #[derive(Debug, Default)]
 struct Args {
     files: Vec<PathBuf>,
+    /// `--diff LEFT RIGHT`.
+    diff: Option<[PathBuf; 2]>,
     renderer: Option<Renderer>,
     verbose: bool,
     bench: bool,
@@ -356,17 +391,32 @@ impl Args {
                     });
                 }
                 Some("--bench-startup") => {
+                    parsed.bench = true;
+                    // `--bench-startup --diff LEFT RIGHT` measures a comparison.
+                    if args.peek().and_then(|next| next.to_str()) == Some("--diff") {
+                        continue;
+                    }
                     let Some(file) = args.next() else {
                         return Err(usage_error("--bench-startup needs a file".into()));
                     };
-                    parsed.bench = true;
                     parsed.files.push(PathBuf::from(file));
+                }
+                Some("--diff") => {
+                    let (Some(left), Some(right)) = (args.next(), args.next()) else {
+                        return Err(usage_error("--diff needs two files".into()));
+                    };
+                    parsed.diff = Some([PathBuf::from(left), PathBuf::from(right)]);
                 }
                 Some(option) if option.starts_with('-') => {
                     return Err(usage_error(format!("unknown option '{option}'")));
                 }
                 _ => parsed.files.push(PathBuf::from(arg)),
             }
+        }
+        if parsed.diff.is_some() && !parsed.files.is_empty() {
+            return Err(usage_error(
+                "--diff compares two files and opens no others".into(),
+            ));
         }
         if parsed.bench && parsed.files.len() > 1 {
             return Err(usage_error("--bench-startup opens exactly one file".into()));

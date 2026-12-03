@@ -27,7 +27,7 @@ use strax_app::tabs::TabId;
 use strax_core::{Command, Direction, Document, Loaded, TabState, Whitespace, take_block};
 
 use super::workspace::{Content, Tab, Window};
-use super::{App, Message, WindowEvent};
+use super::{App, DiffStart, Message, WindowEvent};
 use crate::editor::{EditorEvent, ViewState};
 use crate::measure::FrameProbe;
 use crate::startup::{self, ComparisonReport};
@@ -772,6 +772,40 @@ impl App {
             window.tabs.insert(index, tab)
         });
         window.tabs.activate(tab);
+    }
+
+    /// `--diff`: marks the sides to load with the active tabs and shows the
+    /// comparison in the window of the right side.
+    pub(super) fn boot_comparison(&mut self, diff: &DiffStart) {
+        let tab_at = |app: &Self, (window, tab): (usize, usize)| {
+            let (id, window) = app.windows.get(window)?;
+            let (tab, _) = window.tabs.iter().nth(tab)?;
+            Some((*id, tab))
+        };
+        for &side in &diff.loads {
+            if let Some((id, tab)) = tab_at(self, side) {
+                if let Some(tab) = self.tab_mut(id, tab) {
+                    tab.content = Content::Loading;
+                }
+                self.startup_tabs.push((id, tab));
+            }
+        }
+        let [Some((_, left)), Some((id, right))] = diff.sides.map(|side| tab_at(self, side)) else {
+            return;
+        };
+        self.open_comparison(id, [SideSource::Tab(left), SideSource::Tab(right)]);
+    }
+
+    /// Opens two files and shows them side by side in window `id`: `--diff`
+    /// handed over by a second start.
+    pub(super) fn compare_files(&mut self, id: window::Id, files: [PathBuf; 2]) -> Task<Message> {
+        let open = self.open_files(id, files.to_vec());
+        let sides = files.map(|file| self.find_open(&paths::identity(&file)));
+        let [Some((_, left)), Some((_, right))] = sides else {
+            return open;
+        };
+        self.open_comparison(id, [SideSource::Tab(left), SideSource::Tab(right)]);
+        open
     }
 
     /// "Compare with file": asks for the file.

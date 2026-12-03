@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use strax_app::loader::{LoadRequest, load, new_document};
 use strax_app::recovery;
-use strax_app::restore::{plan, worth_keeping};
+use strax_app::restore::{diff_loads, diff_sides, plan, worth_keeping};
 use strax_core::{DefaultEol, Indentation, LineEnding, Session, Settings, TabState, WindowState};
 
 fn tab(path: &str) -> TabState {
@@ -262,4 +262,34 @@ fn detected_indentation_wins_over_the_settings() {
     let (fixed, _) = Settings::parse("detect_indentation = false\ntab_width = 8\n");
     let configured = load(&request, &fixed).document.expect("loaded");
     assert_eq!(configured.indentation(), Indentation::Spaces(8));
+}
+
+#[test]
+fn both_files_of_a_comparison_load_before_the_first_frame() {
+    let restored = session(vec![(vec![tab("/a")], 0)]);
+    let files = [PathBuf::from("/left"), PathBuf::from("/right")];
+    let windows = plan(Some(&restored), &files);
+    let sides = diff_sides(&windows, &files).expect("both files are planned");
+    assert_eq!(sides, [(0, 1), (0, 2)]);
+    assert_eq!(windows[0].active, 2, "the right side is the active tab");
+    assert_eq!(diff_loads(&windows, sides), [(0, 1)]);
+}
+
+#[test]
+fn a_side_that_is_active_in_another_window_loads_once() {
+    let restored = session(vec![(vec![tab("/a")], 0), (vec![tab("/left")], 0)]);
+    let files = [PathBuf::from("/left"), PathBuf::from("/right")];
+    let windows = plan(Some(&restored), &files);
+    let sides = diff_sides(&windows, &files).expect("both files are planned");
+    assert_eq!(sides, [(1, 0), (0, 1)]);
+    assert_eq!(diff_loads(&windows, sides), []);
+}
+
+#[test]
+fn a_file_compared_with_itself_loads_once() {
+    let files = [PathBuf::from("/same"), PathBuf::from("/same")];
+    let windows = plan(None, &files);
+    let sides = diff_sides(&windows, &files).expect("the file is planned");
+    assert_eq!(sides, [(0, 0), (0, 0)]);
+    assert_eq!(diff_loads(&windows, sides), []);
 }

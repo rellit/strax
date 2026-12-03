@@ -77,8 +77,19 @@ pub struct Boot {
     /// The session file could not be read as a whole.
     pub session_damaged: bool,
     pub plans: Vec<WindowPlan>,
+    /// `--diff`: the comparison to show.
+    pub diff: Option<DiffStart>,
     pub opened: oneshot::Receiver<Opened>,
     pub startup: Startup,
+}
+
+/// The comparison of `--diff` at start-up.
+pub struct DiffStart {
+    /// Left and right side as (window, tab) in `Boot::plans`.
+    pub sides: [(usize, usize); 2],
+    /// Sides that load before the first frame besides the active tabs,
+    /// after them and in this order.
+    pub loads: Vec<(usize, usize)>,
 }
 
 /// What happened.
@@ -310,6 +321,9 @@ impl App {
             }
             app.startup_tabs.push((id, active));
             tasks.push(opened.map(|_| Message::WindowOpened));
+        }
+        if let Some(diff) = boot.diff {
+            app.boot_comparison(&diff);
         }
         // Problems of the theme show in the first window.
         app.show_theme(loaded);

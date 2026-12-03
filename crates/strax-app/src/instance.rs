@@ -140,6 +140,27 @@ pub fn encode_request(token: &str, paths: &[PathBuf]) -> Vec<u8> {
     bytes
 }
 
+/// Stands first in the paths of a request for `--diff`. No file system
+/// allows a NUL in a path, so no file is mistaken for it.
+const DIFF_MARKER: &str = "\0diff";
+
+/// The paths of a request that compares two files (`--diff a b`).
+pub fn diff_request(files: &[PathBuf; 2]) -> Vec<PathBuf> {
+    let [left, right] = files.clone();
+    vec![PathBuf::from(DIFF_MARKER), left, right]
+}
+
+/// The two files of a request made by [`diff_request`]; `None` for files
+/// to open.
+pub fn diff_files(paths: &[PathBuf]) -> Option<[PathBuf; 2]> {
+    match paths {
+        [marker, left, right] if marker.as_os_str() == DIFF_MARKER => {
+            Some([left.clone(), right.clone()])
+        }
+        _ => None,
+    }
+}
+
 /// Reads one request and checks its token.
 pub fn read_request(reader: &mut impl Read, token: &str) -> Result<Vec<PathBuf>, ProtocolError> {
     let mut magic = [0; MAGIC.len()];

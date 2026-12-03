@@ -53,6 +53,31 @@ pub fn plan(session: Option<&Session>, files: &[PathBuf]) -> Vec<WindowPlan> {
     windows
 }
 
+/// Where the two files of `--diff` are in the plans, as (window, tab); both
+/// are there after [`plan`] was given them.
+pub fn diff_sides(plans: &[WindowPlan], files: &[PathBuf; 2]) -> Option<[(usize, usize); 2]> {
+    let locate = |file: &PathBuf| {
+        plans
+            .iter()
+            .enumerate()
+            .find_map(|(window, plan)| find_tab(&plan.tabs, file).map(|tab| (window, tab)))
+    };
+    Some([locate(&files[0])?, locate(&files[1])?])
+}
+
+/// The sides of a comparison to load before the first frame besides the
+/// active tabs, which load anyway; each tab once.
+pub fn diff_loads(plans: &[WindowPlan], sides: [(usize, usize); 2]) -> Vec<(usize, usize)> {
+    let mut loads: Vec<(usize, usize)> = Vec::new();
+    for (window, tab) in sides {
+        let active = plans.get(window).is_some_and(|plan| plan.active == tab);
+        if !active && !loads.contains(&(window, tab)) {
+            loads.push((window, tab));
+        }
+    }
+    loads
+}
+
 /// Whether a tab belongs into the session: tabs with a file, and new tabs
 /// with unsaved text (they have a recovery copy). An empty new tab does not.
 pub fn worth_keeping(tab: &TabState) -> bool {
