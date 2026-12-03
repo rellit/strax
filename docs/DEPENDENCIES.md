@@ -103,3 +103,17 @@ Gemessen am 3. Dezember 2026 unter Linux (x86_64) mit dem Platzhalter-Fenster au
 | getrimmt (wie oben) | 9 793 896 (−54 %) |
 
 Die Wirkung auf die Startzeit misst Z6 mit dem echten Editor.
+
+## Debug- und Test-Profil
+
+Abhängigkeiten werden auch im Debug-Build mit `opt-level = 2` übersetzt, damit der Editor beim Entwickeln flüssig bleibt, und nur mit Zeilentabellen als Debug-Information (`debug = "line-tables-only"` für `[profile.dev.package."*"]`; das Test-Profil erbt das). Backtraces nennen auch in Abhängigkeiten weiter Datei und Zeile; Variablen von Abhängigkeiten zeigt ein Debugger nicht mehr. Die eigenen Crates behalten die volle Debug-Information.
+
+Gemessen am 3. Dezember 2026 unter Linux (x86_64), Rust 1.100.1, am Test-Binary der Unit-Tests von strax-core (`cargo test -p strax-core --lib --no-run`, Branch `wasm-grammars`; es enthält wasmtime samt Cranelift und als Dev-Abhängigkeiten die 20 Grammatik-Crates):
+
+| Debug-Information der Abhängigkeiten | Größe (Bytes) |
+| --- | ---: |
+| voll (Cargo-Standard) | 329 866 088 |
+| nur Zeilentabellen (eingestellt) | 138 142 824 (−58 %) |
+| keine (`debug = false`, zum Vergleich) | 74 816 152 (−77 %) |
+
+Von den 138 MB sind 77 MB Debug-Information (vor allem aus strax-core selbst und dem Code, den es aus Abhängigkeiten erzeugt), 36 MB Konstanten (vor allem die Parse-Tabellen der gelinkten Grammatik-Crates) und 13 MB Code. Die 16 Integrationstests von strax-core sind mit der Einstellung je 83–104 MB groß; zusammen mit allen Abhängigkeiten belegt `cargo test -p strax-core --no-run` 3,4 GB in `target/debug`.

@@ -85,3 +85,6 @@ strip = true
 [profile.dev.package."*"]
 # Dependencies optimised even in debug builds, so the editor stays usable while developing.
 opt-level = 2
+# Line tables only: backtraces still name file and line, but test binaries are
+# a fifth of the size; measured in docs/DEPENDENCIES.md.
+debug = "line-tables-only"
