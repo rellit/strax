@@ -2,9 +2,9 @@
 //! Ctrl+Tab, Ctrl+PageUp/PageDown and the stack of closed tabs
 //! (docs/KONZEPT-LANG.md, section "Tabs").
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use strax_app::tabs::{CLOSED_LIMIT, ClosedTab, TabId, TabList};
+use strax_app::tabs::{CLOSED_LIMIT, ClosedTab, TabId, TabList, folder_hints};
 use strax_core::TabState;
 
 /// Three tabs "a", "b", "c", used in this order, so "c" is active.
@@ -199,4 +199,63 @@ fn tab_ids_are_unique_across_windows() {
     let mut first = TabList::new();
     let mut second = TabList::new();
     assert_ne!(first.push(1), second.push(1));
+}
+
+#[test]
+fn dragging_a_tab_moves_it_in_the_bar_and_keeps_it_active() {
+    let (mut tabs, [a, _, c]) = three();
+    assert!(tabs.move_tab(c, 0));
+    assert_eq!(bar(&tabs), ["c", "a", "b"]);
+    assert_eq!(active(&tabs), "c");
+    assert!(tabs.move_tab(c, 7));
+    assert_eq!(bar(&tabs), ["a", "b", "c"]);
+    assert!(tabs.move_tab(a, 1));
+    assert_eq!(bar(&tabs), ["b", "a", "c"]);
+}
+
+#[test]
+fn moving_an_unknown_tab_changes_nothing() {
+    let (mut tabs, [a, ..]) = three();
+    tabs.remove(a);
+    assert!(!tabs.move_tab(a, 0));
+    assert_eq!(bar(&tabs), ["b", "c"]);
+}
+
+fn hints(paths: &[Option<&str>]) -> Vec<Option<String>> {
+    let paths: Vec<Option<PathBuf>> = paths.iter().map(|path| path.map(PathBuf::from)).collect();
+    let refs: Vec<Option<&Path>> = paths.iter().map(|path| path.as_deref()).collect();
+    folder_hints(&refs)
+}
+
+#[test]
+fn equal_file_names_show_the_folder_that_tells_them_apart() {
+    assert_eq!(
+        hints(&[
+            Some("/web/src/index.html"),
+            Some("/web/test/index.html"),
+            Some("/web/src/app.js"),
+            None,
+        ]),
+        [Some("src".into()), Some("test".into()), None, None]
+    );
+}
+
+#[test]
+fn deeper_folders_are_shortened_to_where_the_paths_differ() {
+    assert_eq!(
+        hints(&[Some("/one/src/lib/mod.rs"), Some("/two/src/lib/mod.rs")]),
+        [Some("one/…/lib".into()), Some("two/…/lib".into())]
+    );
+    assert_eq!(
+        hints(&[Some("/one/lib/mod.rs"), Some("/two/lib/mod.rs")]),
+        [Some("one/lib".into()), Some("two/lib".into())]
+    );
+}
+
+#[test]
+fn a_file_name_that_is_open_once_needs_no_folder() {
+    assert_eq!(
+        hints(&[Some("/a/notes.md"), Some("/b/todo.txt")]),
+        [None, None]
+    );
 }

@@ -75,6 +75,7 @@ impl App {
         self.quitting = true;
         self.persist_before_exit();
         self.stop_background();
+        self.stop_theme_watch();
         iced::exit()
     }
 

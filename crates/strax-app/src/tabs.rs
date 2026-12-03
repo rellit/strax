@@ -3,6 +3,8 @@
 //! Ctrl+Shift+T. What a tab holds is up to the caller, so the designed tab bar
 //! (top, left or right) can draw the same model in its own way.
 
+use std::ffi::OsStr;
+use std::path::{Component, Path};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use strax_core::TabState;
@@ -204,6 +206,17 @@ impl<T> TabList<T> {
         Some(id)
     }
 
+    /// Moves a tab to `index` in the bar (the end if the bar is shorter),
+    /// as dragging does. Returns false for an unknown tab.
+    pub fn move_tab(&mut self, id: TabId, index: usize) -> bool {
+        let Some(from) = self.index_of(id) else {
+            return false;
+        };
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(index.min(self.tabs.len()), tab);
+        true
+    }
+
     /// Removes a tab and returns where it was and what it held. When it was
     /// the active one, the most recently used other tab becomes active.
     pub fn remove(&mut self, id: TabId) -> Option<(usize, T)> {
@@ -235,4 +248,66 @@ impl<T> TabList<T> {
         self.recent.retain(|tab| *tab != id);
         self.recent.insert(0, id);
     }
+}
+
+/// For each file, the folder that tells it apart from open files with the
+/// same name ("index.html · src"), or `None` when its name is unique or it
+/// has no file. The folder is as short as possible: the nearest parent
+/// folders up to the first that differs, shortened to "one/…/lib" beyond
+/// two of them.
+pub fn folder_hints(paths: &[Option<&Path>]) -> Vec<Option<String>> {
+    let names: Vec<Option<&OsStr>> = paths
+        .iter()
+        .map(|path| path.and_then(Path::file_name))
+        .collect();
+    paths
+        .iter()
+        .zip(&names)
+        .map(|(path, name)| {
+            let (path, name) = (path.as_ref()?, name.as_ref()?);
+            let twins: Vec<&Path> = paths
+                .iter()
+                .zip(&names)
+                .filter(|(other, other_name)| {
+                    other_name.as_ref() == Some(name) && *other != &Some(*path)
+                })
+                .filter_map(|(other, _)| *other)
+                .collect();
+            if twins.is_empty() {
+                return None;
+            }
+            hint(path, &twins)
+        })
+        .collect()
+}
+
+/// The parent folders of `path`, nearest first, up to the first one where
+/// every twin differs at the same depth.
+fn hint(path: &Path, twins: &[&Path]) -> Option<String> {
+    let folders = |path: &Path| -> Vec<String> {
+        path.parent()
+            .into_iter()
+            .flat_map(Path::components)
+            .filter_map(|component| match component {
+                Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+                _ => None,
+            })
+            .rev()
+            .collect()
+    };
+    let own = folders(path);
+    let others: Vec<Vec<String>> = twins.iter().map(|twin| folders(twin)).collect();
+    let depth = (1..=own.len())
+        .find(|&depth| {
+            others
+                .iter()
+                .all(|other| other.get(..depth) != own.get(..depth))
+        })
+        .unwrap_or(own.len());
+    let mut shown: Vec<&str> = own[..depth].iter().map(String::as_str).rev().collect();
+    if shown.len() > 2 {
+        let (first, last) = (shown[0], shown[shown.len() - 1]);
+        shown = vec![first, "…", last];
+    }
+    (!shown.is_empty()).then(|| shown.join("/"))
 }

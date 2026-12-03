@@ -21,7 +21,7 @@ use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer;
 use iced::advanced::widget::{Tree, Widget, tree};
 use iced::advanced::{Clipboard, Shell};
-use iced::{Element, Event, Length, Rectangle, Size, Theme, keyboard, mouse, window};
+use iced::{Element, Event, Length, Rectangle, Shadow, Size, Theme, keyboard, mouse, window};
 
 use strax_app::highlights::Highlights;
 use strax_app::keymap::Action;
@@ -76,9 +76,13 @@ pub struct Editor<'a> {
     probe: Option<&'a FrameProbe>,
     highlights: Option<&'a Highlights>,
     invisibles: Invisibles,
+    /// `show_line_endings`: LF, CRLF or CR after every line.
+    line_endings: bool,
     find: Option<FindMarks<'a>>,
     /// Remote mode: the caret does not blink and nothing animates.
     remote: bool,
+    /// Under the character tooltip; empty when the chrome draws none.
+    shadow: Shadow,
     /// Room at the top that the cursor line keeps clear of (the search bar).
     top_inset: f32,
 }
@@ -101,8 +105,10 @@ impl<'a> Editor<'a> {
             probe: None,
             highlights: None,
             invisibles: Invisibles::None,
+            line_endings: false,
             find: None,
             remote: false,
+            shadow: Shadow::default(),
             top_inset: 0.0,
         }
     }
@@ -133,6 +139,13 @@ impl<'a> Editor<'a> {
         self
     }
 
+    /// Draws LF, CRLF or CR at the end of every line, whatever
+    /// [`Editor::invisibles`] shows (`show_line_endings`).
+    pub fn line_endings(mut self, line_endings: bool) -> Self {
+        self.line_endings = line_endings;
+        self
+    }
+
     /// Search matches to highlight; the one the primary selection covers is
     /// the current match.
     pub fn find(mut self, find: Option<FindMarks<'a>>) -> Self {
@@ -143,6 +156,13 @@ impl<'a> Editor<'a> {
     /// Remote mode: no blinking caret.
     pub fn remote(mut self, remote: bool) -> Self {
         self.remote = remote;
+        self
+    }
+
+    /// The shadow under the character tooltip, as the chrome's popups have
+    /// it (none in the remote mode or with the software renderer).
+    pub fn shadow(mut self, shadow: Shadow) -> Self {
+        self.shadow = shadow;
         self
     }
 

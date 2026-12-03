@@ -1,0 +1,523 @@
+//! Menus and pickers: the File menu with its recent files, the small
+//! choices of the ribbon and the status bar (character set, language, line
+//! ending, indentation …), the context menu of a tab and the list of all
+//! tabs. They are built only while open.
+
+use iced::font::Weight;
+use iced::widget::{Column, Space, button, column, container, row, scrollable, text};
+use iced::{Alignment, Element, Length};
+
+use strax_app::icons::Icon;
+use strax_app::paths;
+use strax_app::ribbon::{FILE_MENU, Item, UiAction};
+use strax_app::tabs::{TabId, folder_hints};
+use strax_core::{Case, Indentation, Language, LineEnding, TextEncoding, Transform};
+
+use super::chrome::{EncodingUse, Origin, Picker, Popup, TabCommand, TipLevel, UiEvent};
+use super::look::{self, Look};
+use super::ribbon_view::{key_tip, muted, ui};
+use super::workspace::{Tab, Window};
+use super::{App, WindowEvent};
+use crate::icon::icon;
+
+const MENU_WIDTH: f32 = 330.0;
+const PICKER_WIDTH: f32 = 250.0;
+const LIST_HEIGHT: f32 = 380.0;
+/// The height of one entry with the space after it.
+const ENTRY_HEIGHT: f32 = 34.0;
+
+/// One entry of a menu.
+struct Entry<'a> {
+    icon: Option<Icon>,
+    label: String,
+    /// Shortcut or a hint, right-aligned and muted.
+    hint: Option<String>,
+    /// `None` draws the entry disabled.
+    event: Option<WindowEvent>,
+    checked: bool,
+    key_tip: Option<&'a str>,
+}
+
+impl<'a> Entry<'a> {
+    fn new(label: impl Into<String>, event: WindowEvent) -> Self {
+        Self {
+            icon: None,
+            label: label.into(),
+            hint: None,
+            event: Some(event),
+            checked: false,
+            key_tip: None,
+        }
+    }
+
+    fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    fn view(self, look: Look) -> Element<'a, WindowEvent> {
+        let enabled = self.event.is_some();
+        let color = if enabled { look.text } else { look.disabled() };
+        let checked = self.checked;
+        let mark: Element<'a, WindowEvent> = match self.icon {
+            Some(glyph) => icon(glyph, 19.0, color),
+            None if checked => text("✓")
+                .font(look.font)
+                .size(look::TEXT_UI)
+                .color(look.accent)
+                .width(19)
+                .into(),
+            None => Space::new().width(19).into(),
+        };
+        let mut line = row![
+            mark,
+            text(self.label)
+                .font(look.weight(if checked {
+                    Weight::Semibold
+                } else {
+                    Weight::Normal
+                }))
+                .size(look::TEXT_SMALL_BUTTON)
+                .color(color)
+                .wrapping(text::Wrapping::None),
+            Space::new().width(Length::Fill),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center);
+        if let Some(hint) = self.hint {
+            line = line.push(muted(hint, look));
+        }
+        let mut entry = button(line)
+            .width(Length::Fill)
+            .padding([7, 10])
+            .style(move |_, status| look.flat_button(status, 7.0, false, false));
+        if let Some(event) = self.event {
+            entry = entry.on_press(event);
+        }
+        key_tip(entry.into(), self.key_tip, look)
+    }
+}
+
+fn separator<'a>(look: Look) -> Element<'a, WindowEvent> {
+    container(
+        container(Space::new())
+            .width(Length::Fill)
+            .height(1)
+            .style(move |_| look.fill(look.border)),
+    )
+    .padding([4, 8])
+    .into()
+}
+
+fn heading<'a>(content: impl text::IntoFragment<'a>, look: Look) -> Element<'a, WindowEvent> {
+    container(muted(content, look)).padding([6, 10]).into()
+}
+
+/// A menu card of `width` with `entries`; long lists scroll.
+fn card<'a>(
+    entries: Vec<Element<'a, WindowEvent>>,
+    width: f32,
+    look: Look,
+) -> Element<'a, WindowEvent> {
+    card_up_to(entries, width, LIST_HEIGHT, look)
+}
+
+/// A menu card that grows up to `max_height` before it scrolls.
+fn card_up_to<'a>(
+    entries: Vec<Element<'a, WindowEvent>>,
+    width: f32,
+    max_height: f32,
+    look: Look,
+) -> Element<'a, WindowEvent> {
+    let list = Column::with_children(entries).spacing(1).padding(6);
+    container(
+        scrollable(list)
+            .direction(scrollable::Direction::Vertical(
+                scrollable::Scrollbar::new().width(4).scroller_width(4),
+            ))
+            .height(Length::Shrink),
+    )
+    .width(width)
+    .max_height(max_height)
+    .style(move |_| look.menu())
+    .into()
+}
+
+impl App {
+    /// The File menu (DESIGN.md, "Das Datei-Menü").
+    pub(super) fn file_menu<'a>(
+        &'a self,
+        window: &'a Window,
+        look: Look,
+    ) -> Element<'a, WindowEvent> {
+        let recent_open = matches!(window.chrome.popup, Some(Popup::FileMenu { recent: true }));
+        let tips = window
+            .chrome
+            .key_tips
+            .as_ref()
+            .filter(|tips| tips.level == TipLevel::FileMenu);
+        let entries = FILE_MENU
+            .iter()
+            .map(|entry| match entry {
+                None => separator(look),
+                Some(item) => {
+                    let tip = tips
+                        .filter(|tips| item.key_tip.starts_with(tips.typed.as_str()))
+                        .map(|_| item.key_tip);
+                    self.file_entry(window, item, tip, look)
+                }
+            })
+            .collect();
+        // The File menu is short enough to show whole; only the window
+        // limits it.
+        let menu = card_up_to(entries, MENU_WIDTH, f32::INFINITY, look);
+        if !recent_open {
+            return menu;
+        }
+        // The recent files sit beside the menu in the same popup, level with
+        // their entry. As a popup of their own they would be an overlay in
+        // an overlay, and iced then takes the cursor position only from the
+        // inner one: the menu would let clicks and hovering through.
+        let recent_entry = FILE_MENU
+            .iter()
+            .position(|entry| entry.is_some_and(|item| item.action == UiAction::OpenRecent))
+            .unwrap_or(0);
+        let offset = recent_entry as f32 * ENTRY_HEIGHT;
+        row![
+            menu,
+            column![Space::new().height(offset), self.recent_files(look)],
+        ]
+        .spacing(6)
+        .into()
+    }
+
+    fn file_entry<'a>(
+        &'a self,
+        window: &'a Window,
+        item: &'a Item,
+        tip: Option<&'a str>,
+        look: Look,
+    ) -> Element<'a, WindowEvent> {
+        let state = self.item_state(window, item.action);
+        let event = match item.action {
+            UiAction::OpenRecent => Some(ui(UiEvent::Toggle(Popup::FileMenu { recent: true }))),
+            _ => state.enabled.then(|| ui(UiEvent::Action(item.action))),
+        };
+        let hint = match item.action {
+            UiAction::OpenRecent => Some("▸".to_string()),
+            _ => item.shortcut.map(|shortcut| shortcut.label()),
+        };
+        Entry {
+            icon: Some(item.icon),
+            label: item.label.to_string(),
+            hint,
+            event,
+            checked: false,
+            key_tip: tip,
+        }
+        .view(look)
+    }
+
+    fn recent_files<'a>(&'a self, look: Look) -> Element<'a, WindowEvent> {
+        let files = &self.session.recent_files;
+        if files.is_empty() {
+            return card(vec![heading("No recent files", look)], MENU_WIDTH, look);
+        }
+        let entries = files
+            .iter()
+            .map(|path| {
+                let folder = path
+                    .parent()
+                    .map(|folder| paths::label(folder).to_string())
+                    .unwrap_or_default();
+                Entry::new(paths::label(path), ui(UiEvent::OpenRecent(path.clone())))
+                    .hint(folder)
+                    .view(look)
+            })
+            .collect();
+        card(entries, 420.0, look)
+    }
+
+    /// A picker of the ribbon, the status bar or the File menu.
+    pub(super) fn picker<'a>(
+        &'a self,
+        window: &'a Window,
+        picker: Picker,
+        origin: Origin,
+        look: Look,
+    ) -> Element<'a, WindowEvent> {
+        let document = window.active().and_then(Tab::document);
+        let choose = |event: UiEvent| ui(event);
+        let entries: Vec<Element<'a, WindowEvent>> = match picker {
+            Picker::EncodingChoice => vec![
+                Entry::new(
+                    "Reopen with character set …",
+                    choose(UiEvent::Toggle(Popup::Picker(
+                        Picker::Encoding(EncodingUse::Reopen),
+                        origin,
+                    ))),
+                )
+                .view(look),
+                Entry::new(
+                    "Save with character set …",
+                    choose(UiEvent::Toggle(Popup::Picker(
+                        Picker::Encoding(EncodingUse::Save),
+                        origin,
+                    ))),
+                )
+                .view(look),
+            ],
+            Picker::Encoding(use_) => self.encoding_entries(document, use_, look),
+            Picker::Language => {
+                let current = document.map(strax_core::Document::language);
+                let mut entries = vec![
+                    Entry::new("Detect automatically", choose(UiEvent::Language(None))).view(look),
+                    separator(look),
+                ];
+                let mut languages: Vec<Language> = Language::ALL.to_vec();
+                languages.sort_by_key(|language| language.name());
+                entries.extend(languages.into_iter().map(|language| {
+                    Entry::new(language.name(), choose(UiEvent::Language(Some(language))))
+                        .checked(current == Some(language))
+                        .view(look)
+                }));
+                entries
+            }
+            Picker::LineEnding => {
+                let mut entries = Vec::new();
+                if let Some(document) = document {
+                    let stats = document.line_ending_stats();
+                    if stats.is_mixed() {
+                        let counts = [LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr]
+                            .into_iter()
+                            .filter(|ending| stats.count(*ending) > 0)
+                            .map(|ending| {
+                                format!("{} {}", stats.count(ending), ending_name(ending))
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        entries.push(heading(format!("Mixed: {counts}"), look));
+                        if let Some(line) = document.first_deviating_line() {
+                            entries
+                                .push(heading(format!("First different line: {}", line + 1), look));
+                        }
+                        entries.push(separator(look));
+                    }
+                }
+                let current = document
+                    .filter(|document| !document.line_ending_stats().is_mixed())
+                    .map(strax_core::Document::line_ending);
+                entries.extend(
+                    [
+                        (LineEnding::Lf, "Linux and macOS"),
+                        (LineEnding::CrLf, "Windows"),
+                        (LineEnding::Cr, "Classic Mac OS"),
+                    ]
+                    .into_iter()
+                    .map(|(ending, hint)| {
+                        Entry::new(
+                            format!("Convert to {}", ending_name(ending)),
+                            choose(UiEvent::LineEnding(ending)),
+                        )
+                        .hint(hint)
+                        .checked(current == Some(ending))
+                        .view(look)
+                    }),
+                );
+                entries
+            }
+            Picker::Indentation => {
+                let current = document.map(strax_core::Document::indentation);
+                let width = current.map_or(4, Indentation::width);
+                let mut entries = vec![
+                    Entry::new(
+                        format!("Indent with spaces ({width})"),
+                        choose(UiEvent::Indentation(Indentation::Spaces(width))),
+                    )
+                    .checked(matches!(current, Some(Indentation::Spaces(_))))
+                    .view(look),
+                    Entry::new(
+                        format!("Indent with tabs ({width})"),
+                        choose(UiEvent::Indentation(Indentation::Tabs(width))),
+                    )
+                    .checked(matches!(current, Some(Indentation::Tabs(_))))
+                    .view(look),
+                    separator(look),
+                ];
+                entries.extend(width_entries(current, look));
+                entries
+            }
+            Picker::IndentWidth => {
+                width_entries(document.map(strax_core::Document::indentation), look)
+            }
+            Picker::Case => vec![
+                Entry::new("UPPER CASE", choose(UiEvent::Case(Case::Upper))).view(look),
+                Entry::new("lower case", choose(UiEvent::Case(Case::Lower))).view(look),
+            ],
+            Picker::SortOrder => vec![
+                Entry::new("Sort A to Z", choose(UiEvent::Sort { descending: false })).view(look),
+                Entry::new("Sort Z to A", choose(UiEvent::Sort { descending: true })).view(look),
+            ],
+            Picker::Base64 => vec![
+                Entry::new(
+                    "Encode as Base64",
+                    choose(UiEvent::Transform(Transform::Base64Encode)),
+                )
+                .view(look),
+                Entry::new(
+                    "Decode Base64",
+                    choose(UiEvent::Transform(Transform::Base64Decode)),
+                )
+                .view(look),
+            ],
+            Picker::Url => vec![
+                Entry::new(
+                    "URL-encode",
+                    choose(UiEvent::Transform(Transform::UrlEncode)),
+                )
+                .view(look),
+                Entry::new(
+                    "URL-decode",
+                    choose(UiEvent::Transform(Transform::UrlDecode)),
+                )
+                .view(look),
+            ],
+            Picker::Zoom => {
+                vec![Entry::new("Reset to 100 %", choose(UiEvent::ZoomReset)).view(look)]
+            }
+        };
+        let width = match picker {
+            Picker::Encoding(_) | Picker::EncodingChoice | Picker::LineEnding => MENU_WIDTH,
+            _ => PICKER_WIDTH,
+        };
+        card(entries, width, look)
+    }
+
+    fn encoding_entries<'a>(
+        &'a self,
+        document: Option<&strax_core::Document>,
+        use_: EncodingUse,
+        look: Look,
+    ) -> Vec<Element<'a, WindowEvent>> {
+        let current = document.map(|document| document.encoding().encoding);
+        let entry = |encoding: TextEncoding| {
+            Entry::new(encoding.name(), ui(UiEvent::Encoding(use_, encoding)))
+                .checked(current == Some(encoding))
+                .view(look)
+        };
+        let mut entries = vec![heading(
+            match use_ {
+                EncodingUse::Reopen => "Read the file again as",
+                EncodingUse::Save => "Convert and save as",
+            },
+            look,
+        )];
+        let recent: Vec<TextEncoding> = self
+            .session
+            .recent_encodings
+            .iter()
+            .filter_map(|name| TextEncoding::from_name(name))
+            .collect();
+        if !recent.is_empty() {
+            entries.extend(recent.iter().copied().map(entry));
+            entries.push(separator(look));
+        }
+        entries.extend(
+            TextEncoding::all()
+                .into_iter()
+                .filter(|encoding| !recent.contains(encoding))
+                .map(entry),
+        );
+        entries
+    }
+
+    /// The context menu of a tab.
+    pub(super) fn tab_menu<'a>(
+        &'a self,
+        window: &'a Window,
+        tab: TabId,
+        look: Look,
+    ) -> Element<'a, WindowEvent> {
+        let has_path = window.tabs.get(tab).is_some_and(|tab| tab.path.is_some());
+        let command = |command: TabCommand| ui(UiEvent::Tab(tab, command));
+        let mut copy = Entry::new("Copy path", command(TabCommand::CopyPath));
+        if !has_path {
+            copy.event = None;
+        }
+        let entries = vec![
+            Entry::new("Close", command(TabCommand::Close))
+                .hint("Ctrl+W")
+                .view(look),
+            Entry::new("Close others", command(TabCommand::CloseOthers)).view(look),
+            Entry::new(
+                "Close tabs to the right",
+                command(TabCommand::CloseToTheRight),
+            )
+            .view(look),
+            Entry::new("Close saved tabs", command(TabCommand::CloseSaved)).view(look),
+            separator(look),
+            copy.view(look),
+        ];
+        card(entries, PICKER_WIDTH + 30.0, look)
+    }
+
+    /// Every tab of the window, for many tabs.
+    pub(super) fn tab_list<'a>(
+        &'a self,
+        window: &'a Window,
+        look: Look,
+    ) -> Element<'a, WindowEvent> {
+        let active = window.tabs.active_id();
+        let paths: Vec<_> = window
+            .tabs
+            .iter()
+            .map(|(_, tab)| tab.path.as_deref())
+            .collect();
+        let hints = folder_hints(&paths);
+        let entries = window
+            .tabs
+            .iter()
+            .zip(hints)
+            .map(|((id, tab), hint)| {
+                let mut entry =
+                    Entry::new(tab.label(), WindowEvent::SelectTab(id)).checked(Some(id) == active);
+                let dirty = if tab.is_dirty() { "●  " } else { "" };
+                entry.hint = Some(format!("{dirty}{}", hint.unwrap_or_default()));
+                entry.view(look)
+            })
+            .collect();
+        card(entries, MENU_WIDTH, look)
+    }
+}
+
+fn width_entries<'a>(current: Option<Indentation>, look: Look) -> Vec<Element<'a, WindowEvent>> {
+    [2, 3, 4, 8]
+        .into_iter()
+        .map(|width| {
+            let indentation = match current {
+                Some(Indentation::Tabs(_)) => Indentation::Tabs(width),
+                _ => Indentation::Spaces(width),
+            };
+            Entry::new(
+                format!("Width {width}"),
+                ui(UiEvent::Indentation(indentation)),
+            )
+            .checked(current.map(Indentation::width) == Some(width))
+            .view(look)
+        })
+        .collect()
+}
+
+/// LF, CRLF or CR.
+pub(super) fn ending_name(ending: LineEnding) -> &'static str {
+    match ending {
+        LineEnding::Lf => "LF",
+        LineEnding::CrLf => "CRLF",
+        LineEnding::Cr => "CR",
+    }
+}

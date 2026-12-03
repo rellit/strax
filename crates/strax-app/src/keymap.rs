@@ -103,6 +103,12 @@ pub enum Action {
     FindPrevious,
     /// Ctrl+Shift+8: spaces, tabs and line endings shown or as the settings say.
     ToggleInvisibles,
+    /// Ctrl+C: the selections, or the lines without one, to the clipboard.
+    Copy,
+    /// Ctrl+X: as Copy, and removed from the text.
+    Cut,
+    /// Ctrl+V: the clipboard at every cursor.
+    Paste,
 }
 
 /// The action for a key press. `page_lines` is how many lines Page Up and
@@ -116,7 +122,7 @@ pub fn action(press: &KeyPress<'_>, page_lines: usize) -> Option<Action> {
     if shortcut && let Some(action) = shortcut_action(press.latin, modifiers.shift) {
         return Some(action);
     }
-    if let Some(command) = cursor_keys(press) {
+    if let Some(command) = alt_keys(press) {
         return Some(Action::Edit(command));
     }
 
@@ -199,32 +205,51 @@ fn shortcut_action(latin: Option<char>, shift: bool) -> Option<Action> {
         ('d', false) => Action::Edit(Command::AddNextOccurrence),
         ('l', true) => Action::Edit(Command::SelectAllOccurrences),
         ('u', false) => Action::Edit(Command::UndoCursor),
+        ('c', false) => Action::Copy,
+        ('x', false) => Action::Cut,
+        ('v', false) => Action::Paste,
+        ('k', true) => Action::Edit(Command::DeleteLines),
+        ('/', false) => Action::Edit(Command::ToggleLineComment),
+        // Shift+Alt+A elsewhere (see `alt_keys`), as in VS Code.
+        ('a', true) if cfg!(target_os = "linux") => Action::Edit(Command::ToggleBlockComment),
         _ => return None,
     };
     Some(action)
 }
 
-/// Keys that add cursors (docs/KONZEPT-LANG.md, "Mehrfachcursor"): Ctrl+Alt
-/// with an arrow (Cmd+Option on macOS; Shift+Alt on Linux, whose desktops
-/// often take Ctrl+Alt+arrow) and Shift+Alt+I.
-fn cursor_keys(press: &KeyPress<'_>) -> Option<Command> {
+/// Keys with Alt (Option on macOS), as VS Code has them on each system
+/// (docs/KONZEPT-LANG.md, "Mehrfachcursor"):
+/// - cursors above and below: Ctrl+Alt with an arrow, Cmd+Option on macOS,
+///   Shift+Alt on Linux, whose desktops often take Ctrl+Alt+arrow;
+/// - copying the lines down: Shift+Alt+Down, on Linux Ctrl+Shift+Alt+Down
+///   because Shift+Alt+Down adds a cursor there;
+/// - Shift+Alt+I: a cursor at every line end of the selection;
+/// - Shift+Alt+A: block comment (Ctrl+Shift+A on Linux, see
+///   `shortcut_action`).
+fn alt_keys(press: &KeyPress<'_>) -> Option<Command> {
     let modifiers = press.modifiers;
     if !modifiers.alt {
         return None;
     }
-    let vertical = if cfg!(target_os = "linux") {
+    let linux = cfg!(target_os = "linux");
+    let vertical = if linux {
         modifiers.shift && !modifiers.control
     } else {
         modifiers.command() && !modifiers.shift
     };
+    let copy_lines = modifiers.shift && !modifiers.logo && modifiers.control == linux;
     match press.named {
         Some(NamedKey::ArrowUp) if vertical => return Some(Command::AddCursorAbove),
         Some(NamedKey::ArrowDown) if vertical => return Some(Command::AddCursorBelow),
+        Some(NamedKey::ArrowDown) if copy_lines => return Some(Command::DuplicateLines),
         _ => {}
     }
     let shift_alt = modifiers.shift && !modifiers.command();
-    (shift_alt && press.latin.map(|latin| latin.to_ascii_lowercase()) == Some('i'))
-        .then_some(Command::CursorsAtLineEnds)
+    match press.latin.map(|latin| latin.to_ascii_lowercase()) {
+        Some('i') if shift_alt => Some(Command::CursorsAtLineEnds),
+        Some('a') if shift_alt && !linux => Some(Command::ToggleBlockComment),
+        _ => None,
+    }
 }
 
 fn named(key: NamedKey, modifiers: Modifiers, page_lines: usize) -> Option<Action> {
