@@ -1,6 +1,7 @@
 //! `cargo xtask bench-startup`: starts the release binary several times with
 //! `--bench-startup`, collects its JSON lines and writes median and p95 of
-//! every measure to `docs/spike/results-<os>-<renderer>[-<file>].md`.
+//! every measure to `docs/measurements/results-<os>-<renderer>[-<file>].md`
+//! (the spike's results stay in `docs/spike/`).
 //! Method: docs/spike/MESSMETHODE.md.
 
 use std::collections::BTreeMap;
@@ -25,14 +26,17 @@ const ENVIRONMENT: &[&str] = &["WGPU_BACKEND", "WGPU_POWER_PREF", "FONTCONFIG_FI
 const MEASURES: &[(&str, &str)] = &[
     ("t_main_ms", "Prozessstart → `main`"),
     ("t_document_ms", "Datei geladen (eigener Thread)"),
-    ("t_fonts_ms", "Schriftdatenbank fertig (eigener Thread)"),
+    ("t_fonts_ms", "Start-Schriften geladen (eigener Thread)"),
     ("t_first_redraw_ms", "erstes Neuzeichnen des Fensters"),
     ("t_window_ms", "Fenster offen (Ereignis `Opened`)"),
     ("t_loaded_ms", "Dokument in der Oberfläche"),
     ("t_first_draw_ms", "erster Frame mit Text gezeichnet"),
     ("t_first_frame_ms", "erster Frame mit Text präsentiert"),
     ("t_editable_ms", "editierbar"),
-    ("fonts_ms", "Dauer Schriftsuche (Systemschriften einlesen)"),
+    (
+        "fonts_ms",
+        "Dauer Start-Schriften (mitgeliefert + Oberfläche)",
+    ),
     ("open_ms", "Dauer Datei laden und dekodieren"),
     ("rss_mb", "Arbeitsspeicher (RSS) in MiB"),
 ];
@@ -123,6 +127,10 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
 
     let report = report(&options, &binary, &runs);
     let path = results_path(&options);
+    if let Some(directory) = path.parent() {
+        fs::create_dir_all(directory)
+            .map_err(|error| format!("{}: {error}", directory.display()))?;
+    }
     fs::write(&path, report).map_err(|error| format!("{}: {error}", path.display()))?;
     println!("{}", path.display());
     Ok(())
@@ -297,7 +305,7 @@ fn results_path(options: &Options) -> PathBuf {
         .as_ref()
         .map(|label| format!("-{label}"))
         .unwrap_or_default();
-    workspace_root().join("docs/spike").join(format!(
+    workspace_root().join("docs/measurements").join(format!(
         "results-{}-{}{suffix}{label}.md",
         std::env::consts::OS,
         options.renderer
@@ -371,6 +379,7 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
             format!("{} (Quelle: {})", text("adapter"), text("adapter_source")),
         ),
         ("Schrift", text("font")),
+        ("Oberflächenschrift", text("interface_font")),
         ("t0-Quelle", text("t0")),
         (
             "Datei",
