@@ -1,6 +1,6 @@
 # Patch an iced_graphics 0.14.0
 
-Grundlage: `iced_graphics` 0.14.0 von crates.io (MIT, Lizenz in `LICENSE`), eingebunden über `[patch.crates-io]` im Workspace-`Cargo.toml`. Geändert sind nur `src/text.rs`, `src/text/paragraph.rs` und `Cargo.toml`; alles andere ist unverändert. Prüfen:
+Grundlage: `iced_graphics` 0.14.0 von crates.io (MIT, Lizenz in `LICENSE`), eingebunden über `[patch.crates-io]` im Workspace-`Cargo.toml`. Geändert sind nur `src/text.rs`, `src/text/paragraph.rs`, `src/damage.rs` und `Cargo.toml`; alles andere ist unverändert. Prüfen:
 
 ```bash
 diff -r ~/.cargo/registry/src/*/iced_graphics-0.14.0/src patches/iced_graphics/src
@@ -17,7 +17,8 @@ diff -r ~/.cargo/registry/src/*/iced_graphics-0.14.0/src patches/iced_graphics/s
 3. `Cargo.toml`: Abhängigkeit `sys-locale = "0.3"`.
 4. `rustfmt.toml` mit iceds Zeilenbreite, damit `cargo fmt --all` den Code nicht umformatiert.
 5. `src/text/paragraph.rs`, `Paragraph::with_spans`: Ein ausdrücklich verlangtes `Shaping::Basic` bleibt erhalten; das Original formt Absätze mit mehreren Spans immer mit `Advanced`. Der Editor färbt Zeilen über Spans (Syntaxfarben, unsichtbare Zeichen) und verlangt `Basic` für Zeilen aus ASCII-Zeichen. Damit formen sich farbige Zeilen so schnell wie einfarbige, und es entstehen keine Ligaturen (JetBrains Mono setzt sie mit `calt`, das nur `Advanced` anwendet; Ligaturen sind im Theme standardmäßig aus). `Auto` und `Advanced` verhalten sich wie im Original.
+6. `src/damage.rs`, `group`: Ergeben sich mehr als drei Schadensbereiche, werden sie zu einem Rechteck um alle zusammengefasst. Der Software-Renderer (iced_tiny_skia) zeichnet jede Ebene einmal pro Bereich; jeder Durchgang leert eine fenstergroße Clip-Maske und füllt große Flächen (Hintergründe) mit Maske vollständig. Beim Scrollen und Zoomen ändert sich jede sichtbare Zeile, das Original bildet daraus Dutzende Bereiche. Gemessen im Release-Build auf Xvfb, 1200 × 800 Pixel, Software-Renderer: ein Zoomschritt 81 → 6,9 ms, Scrollen in der 100-MB-Datei mit allen unsichtbaren Zeichen 96 → 6,1 ms (Median, Methode: `docs/measurements/results-linux-m11.md`). Wo sich nur wenig ändert (Cursor blinkt, ein Zeichen), bleibt es bei höchstens drei kleinen Bereichen.
 
 ## Pflege
 
-Bei jedem iced-Update: neue Version nach `patches/iced_graphics` kopieren, die Änderungen in `src/text.rs`, `src/text/paragraph.rs` und `Cargo.toml` übertragen, diese Datei anpassen. Ziel ist, die Änderung upstream anzubieten (eine Einstellung „keine Systemschriften beim Start“), dann entfällt der Patch.
+Bei jedem iced-Update: neue Version nach `patches/iced_graphics` kopieren, die Änderungen in `src/text.rs`, `src/text/paragraph.rs`, `src/damage.rs` und `Cargo.toml` übertragen, diese Datei anpassen. Ziel ist, die Änderung upstream anzubieten (eine Einstellung „keine Systemschriften beim Start“), dann entfällt der Patch.
