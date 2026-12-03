@@ -45,7 +45,7 @@ Begründung in Tims Worten: A ist optisch am schönsten, das Menü aus B wird ge
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-Kopfzeile, Menüband und Tableiste (oben) teilen sich eine Fläche in der Farbe `ui.chrome`. Das Menüband liegt darin als abgerundete Karte. Der Editor hat die Farbe `editor.background` und ist die größte Fläche. Bei Tabs links oder rechts entfällt die Tableiste; an der gewählten Seite erscheint eine Tab-Spalte.
+Kopfzeile, Menüband und Tableiste (oben) teilen sich eine Fläche in der Farbe `ui.chrome`. Das Menüband liegt darin als abgerundete Karte. Der Editor hat die Farbe `editor.background` und ist die größte Fläche. Bei Tabs links oder rechts entfällt die Tableiste; an der gewählten Seite erscheint eine Tab-Spalte. Hat das Fenster einen Ordner, kann auf der anderen Seite der Dateibaum stehen (siehe „Ordner“).
 
 Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 100 %), mit eingeklapptem Menüband rund 650 px.
 
@@ -60,7 +60,7 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 
 Der Knopf **Datei** öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer):
 
-Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen (öffnet die TOML-Datei) · Beenden
+Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen (öffnet die TOML-Datei) · Beenden
 
 Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 
@@ -88,7 +88,7 @@ Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 | Start | Suchen | In Dateien suchen (braucht einen geöffneten Ordner) | freigegeben |
 | Start | Zeilen | Duplizieren, Löschen, Sortieren, Groß/klein | freigegeben |
 | Ansicht | Tabs | Oben, Links, Rechts (groß, als Auswahl) | beschlossen |
-| Ansicht | Anzeigen | Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
+| Ansicht | Anzeigen | Dateibaum, Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
 | Ansicht | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
 | Ansicht | Design | Hell, Dunkel, Hoher Kontrast, Wie System | beschlossen |
 | Kodierung | Zeichensatz | aktueller Zeichensatz (groß), Neu öffnen mit …, Speichern mit … | beschlossen |
@@ -127,9 +127,57 @@ Einstellung `tab_position = "top" | "left" | "right"`, Standard `"top"`. Umschal
 
 - **Oben:** Tableiste unter dem Menüband in `ui.chrome`. Viele Tabs: Die Leiste scrollt waagerecht, ein Knopf am Ende zeigt die Liste aller Tabs.
 - **Links / rechts:** Spalte in `ui.chrome`, 236 px breit, per Ziehen 180–400 px, mit 1-px-Linie zum Editor. Tabs 46 px hoch, untereinander, mit 4 px Abstand; der Ordner bei gleichen Namen steht als zweite Zeile darunter. Am Ende „Neuer Tab“ mit gestricheltem Rand. Viele Tabs: Die Spalte scrollt senkrecht.
-- Die Spalte zeigt **nur offene Tabs**: keine Dateiliste, kein Dateibaum, keine weiteren Bereiche.
+- Die Spalte zeigt **nur offene Tabs**: keine Dateiliste, kein Dateibaum, keine weiteren Bereiche. Der Dateibaum ist eine eigene Spalte (siehe „Ordner“).
 
 Alle Bedienregeln aus dem Konzept (Strg+Tab, Mittelklick, Ziehen ordnet um, Kontextmenü) gelten in allen drei Positionen. Beim Ziehen bewegt sich der Tab entlang der Leiste bzw. Spalte.
+
+## Ordner
+
+Mit Datei › Ordner öffnen … bekommt ein Fenster einen Ordner. Drei Dinge arbeiten mit ihm: Dateibaum, Schnell öffnen und In Dateien suchen. Alle drei erscheinen nur auf Abruf; ein Fenster ohne Ordner sieht aus wie vorher. Gebaut mit M14.
+
+Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
+
+- **Zeilen** 32 px hoch, 8 px Radius, die ganze Breite ist Klickfläche; Hover wie bei flachen Knöpfen.
+- **Auswahl** als Fläche `accent.soft`. Hat der Baum die Tastatur nicht, zeigt er seine Auswahl ruhiger als `ui.tab_hover`.
+- **Gefundene Buchstaben** und Treffer in `accent.strong`, Schrift 600. Ordnerangaben gedämpft (`ui.text_muted`, 13,5 px) hinter dem Namen.
+- **Position:** Ist die Liste länger als der Platz, zeigt ein 3 px schmaler Balken in `ui.border` rechts, wo man ist. Das Mausrad scrollt drei Zeilen je Raste. Gebaut werden nur die sichtbaren Zeilen, auch bei 100 000 Einträgen.
+- **Karten** (Schnell öffnen, In Dateien suchen) wie die Suchleiste: `ui.chrome`, 14 px Radius, 1-px-Rand, Schatten wo es Schatten gibt, 8 px Innenabstand, dasselbe Suchfeld mit Akzentrand und dieselben Knöpfe.
+- **Hinweise** statt leerer Flächen, als gedämpfter Satz an der Stelle der Liste, zum Beispiel „Reading …“, „The folder is empty.“, „No file matches.“.
+
+### Dateibaum
+
+- Eigene Spalte, 236 px breit wie die Tab-Spalte, Fläche `ui.chrome`, 1-px-Linie zum Editor, Innenabstand 10 px oben und unten, 8 px seitlich.
+- **Seite:** gegenüber der Tab-Spalte. Tabs oben oder rechts: Baum links. Tabs links: Baum rechts. Baum und Tabs teilen sich nie eine Spalte.
+- **Kopf:** Ordnername (Schrift 600) und ein ×-Knopf (28 px), der den Baum ausblendet.
+- **Zeilen:** 14 px Einzug je Ebene. Ordner mit Pfeil (zu ›, auf ⌄; 16 px) und Schrift 500; Dateien in Schrift 400 ohne Pfeil, dessen Platz frei bleibt, damit die Namen einer Ebene bündig stehen. Ordner, die nicht gelesen werden können, gedämpft. Reihenfolge: Ordner zuerst, dann Dateien, je nach Name ohne Groß-/Kleinschreibung.
+- **Was fehlt:** was `.gitignore` (in einem Repository) oder `.ignore` ausschließt, und die Ordner der Versionsverwaltung. Versteckte Dateien wie `.gitignore` oder `.github` stehen im Baum, wie in anderen Editoren.
+- **Ein- und ausblenden:** Ansicht › Anzeigen › Dateibaum (Schalter) oder Strg+B, je Fenster; der Zustand bleibt in der Sitzung. Nach Datei › Ordner öffnen ist der Baum offen. Ohne Ordner fragen Schalter und Strg+B nach einem Ordner. Standard: kein Ordner, also kein Baum.
+- **Lesen:** Ein Ordner wird erst gelesen, wenn er aufgeklappt wird (eine Ebene, im Hintergrund); bis dahin steht „Reading …“. Was auf der Platte dazukommt, verschwindet oder umbenannt wird, erscheint nach 150 ms Ruhe von selbst. Beobachtet werden nur die sichtbaren Ordner, jeder für sich und nicht rekursiv. Ausgeblendet beobachtet der Baum nichts; beim Einblenden liest er die sichtbaren Ordner neu.
+- **Maus:** Klick auf eine Datei öffnet sie in einem Tab oder zeigt ihren Tab; Klick auf einen Ordner klappt ihn auf oder zu.
+- **Tastatur:** Ein Klick in den Baum gibt ihm die Tastatur, Strg+B beim Einblenden ebenso. Pfeil auf/ab wandert, Bild auf/ab seitenweise, Pos1/Ende zum ersten und letzten Eintrag. Pfeil rechts klappt einen Ordner auf, bei offenem Ordner geht es zum ersten Eintrag darin; Pfeil links klappt zu, sonst geht es zum Elternordner. Enter öffnet die Datei (die Tastatur geht an den Text) oder klappt den Ordner. Esc oder ein Klick in den Text gibt die Tastatur an den Text zurück.
+
+### Schnell öffnen
+
+- Datei › Schnell öffnen … oder Strg+P. Eine Karte, 640 px breit, waagerecht mittig, 6 px unter der Kopfzeile, also über Menüband und Text. Ein Klick daneben oder Esc schließt sie; solange sie offen ist, gehen alle Tasten in ihr Feld.
+- **Liste:** bis zu 12 Zeilen (in einem niedrigen Fenster weniger, mindestens 3), höchstens 100 Vorschläge. Je Zeile der Dateiname (Schrift 500) und dahinter der Ordner relativ zum geöffneten Ordner, gedämpft; gefundene Buchstaben in beiden hervorgehoben. Pfeil auf/ab und Bild auf/ab wählen, Enter oder Klick öffnet, die Karte schließt sich.
+- **Rangfolge** (`rank_matches` im Kern): Die Buchstaben müssen in dieser Reihenfolge vorkommen, Lücken sind erlaubt; durch Leerzeichen getrennte Wörter in beliebiger Reihenfolge. Vorne liegt, was am Anfang eines Pfadteils oder Worts trifft, was zusammenhängend trifft und wessen Wort ganz im Dateinamen steht; bei Gleichstand der kürzere Pfad. Ohne Suchtext stehen die zuletzt geöffneten Dateien des Ordners oben, danach alle Dateien in der Reihenfolge des Ordners.
+- **Dateiliste:** Beim ersten Öffnen wird der Ordner im Hintergrund durchlaufen (Regeln wie im Baum); im Feld steht so lange „Listing …“. Bei jedem weiteren Öffnen erscheint sofort die vorige Liste, und der Ordner wird im Hintergrund erneut durchlaufen; hat sich etwas geändert, wird neu sortiert. Ein anderer Ordner bricht das Durchlaufen ab. Bei mehr als 100 000 Dateien wird in den ersten 100 000 gesucht, ein Hinweis sagt das.
+- **Ohne Ordner** bietet die Karte die zuletzt geöffneten Dateien an; gibt es keine, sagt ein Satz, dass hier mit einem Ordner dessen Dateien stünden.
+
+### In Dateien suchen
+
+- Start › Suchen › In Dateien suchen oder Strg+Umschalt+F, nur mit Ordner (ohne Ordner ist der Knopf ausgegraut). Eine Karte am Platz der Suchleiste: oben rechts im Editor, 12 px Abstand, 600 px breit. Kein Bereich unter dem Text und keine Seitenleiste (Grundsatz 6). Öffnen schließt die Suchleiste und umgekehrt.
+- **Kopf:** Suchfeld und die Knöpfe der Suchleiste: Groß-/Kleinschreibung (Aa), ganzes Wort (ab), regulärer Ausdruck (.*), Schließen. Eine Auswahl innerhalb einer Zeile wird beim Öffnen zum Suchtext.
+- **Zusammenfassung** darunter, eine gedämpfte Zeile: „Searching …“, „12 matches in 3 files so far …“ (zählt während der Suche mit), „12 matches in 3 files“, „No matches“, bei einem ungültigen Ausdruck dessen Fehler. Bei 10 000 Treffern hört die Suche auf und bittet, sie einzugrenzen.
+- **Ergebnisliste:** 8 Zeilen, gruppiert nach Datei. Dateizeile: Name (Schrift 600), Ordner gedämpft, Trefferzahl rechts. Darunter die Trefferzeilen: Zeilennummer rechtsbündig in einer 44-px-Spalte, gedämpft; dann die Zeile ab höchstens 24 Zeichen vor dem Treffer, der Treffer wie im Editor als Fläche `accent.soft` mit 4 px Radius und Schrift in `accent.strong`.
+- **Suchen:** Nach 120 ms Tipp-Pause beginnt die Suche im Hintergrund; jede neue Eingabe oder Option bricht die laufende ab. Der erste Treffer erscheint sofort, die weiteren in Schüben (alle 40 ms oder je 500), damit die Liste ruhig wächst.
+- **Öffnen:** Enter, Klick auf eine Trefferzeile oder Pfeil auf/ab und Enter öffnet die Datei (oder zeigt ihren Tab) und wählt den Treffer aus. Die Karte bleibt offen und behält die Tastatur; mit Pfeil ab und Enter geht es zum nächsten Treffer. Ein Klick auf eine Dateizeile öffnet deren ersten Treffer.
+- **Platz:** Solange die Karte offen ist, hält der Text oben ihren größtmöglichen Platz frei, wie bei der Suchleiste; ein gewählter Treffer liegt nie unter der Karte. Liegt die Cursorzeile beim Öffnen unter der Karte, rückt der Text nach unten.
+- Esc oder × schließt die Karte, der Suchtext bleibt für das nächste Öffnen. Versteckte Dateien durchsucht sie nicht (Regel des Kerns, `folder_search.rs`).
+
+### Tastatur und Fokus
+
+Die Tastatur gehört genau einem von drei Orten: dem Text, dem Dateibaum oder der Karte „In Dateien suchen“; Schnell öffnen nimmt sie, solange es offen ist. Ein Klick wählt den Ort, Esc kehrt zum Text zurück. Tastenkürzel wie Strg+S, Strg+B, Strg+P oder Strg+Tab wirken überall, Bearbeitungsbefehle nur im Text: Strg+V im Baum fügt nichts in den Text ein.
 
 ## Editor-Fläche
 
@@ -146,6 +194,7 @@ Alle Bedienregeln aus dem Konzept (Strg+Tab, Mittelklick, Ziehen ordnet um, Kont
 - Suchfeld 42 px hoch mit 1,5-px-Rand in Akzentfarbe, Trefferzähler im Feld („3 Treffer“, „2 von 5“).
 - Knöpfe: vorheriger, nächster Treffer, Groß-/Kleinschreibung, ganzes Wort, regulärer Ausdruck, Ersetzen (klappt ein zweites Feld darunter auf), Schließen.
 - Strg+F öffnet und markiert den Suchbegriff, Esc schließt und gibt den Fokus an den Text zurück. Die Suchleiste verdeckt nie die Cursorzeile; liegt sie darunter, scrollt der Text.
+- Suchleiste und „In Dateien suchen“ (siehe „Ordner“) stehen am selben Platz; es ist immer nur eine von beiden offen.
 
 ## Statusleiste
 
@@ -260,17 +309,17 @@ Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare n
 | Element | Wert |
 | --- | --- |
 | Raster | 2 px fein, 4 px für Abstände |
-| Eckenradius | 14 px Karten (Menüband, Suchleiste) · 11 px Tabs · 9–10 px Knöpfe · 4 px Suchtreffer |
+| Eckenradius | 14 px Karten (Menüband, Suchleiste, Schnell öffnen, In Dateien suchen) · 11 px Tabs · 9–10 px Knöpfe · 8 px Listenzeilen · 4 px Suchtreffer |
 | Klickflächen | mindestens 40 × 40 px; Kopfzeilen-Knöpfe 42–44 px |
 | Abstände | 6 px zwischen Tabs · 4 px zwischen Menüband-Knöpfen · 10 px Rand um das Menüband |
 | Linien | 1 px; Fokusring 2 px `accent` mit 2 px Abstand |
-| Schatten | nur Suchleiste, Aufklappmenüs, aktiver Tab (hell); im dunklen und kontrastreichen Theme keine |
+| Schatten | nur Suchleiste, Karten über dem Text (Schnell öffnen, In Dateien suchen), Aufklappmenüs, aktiver Tab (hell); im dunklen und kontrastreichen Theme keine |
 
 ## Icons
 
 - Eigene Linien-Icons im 24-px-Raster, Strichstärke 1,8 (klein) bzw. 1,7 (groß), runde Enden, Farbe = Textfarbe.
 - Im Programm als Vektorpfade (SVG-Pfaddaten, zur Build-Zeit eingebettet). Keine PNG-Dateien, kein Icon-Font, nichts wird beim Start dekodiert.
-- Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Spaltenauswahl, Tabs oben/links/rechts, Leerraum (¶), Größer, Kleiner, Sonne, Mond, Kontrast, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab.
+- Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Spaltenauswahl, Tabs oben/links/rechts, Leerraum (¶), Größer, Kleiner, Sonne, Mond, Kontrast, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab, Pfeil rechts/unten und Ordner (Dateibaum, M14).
 - Die Pfade aus den Entwürfen sind Platzhalter. Icons und Logo entstehen mit Claude Design (Entscheidung im Konzept).
 
 ## Bewegung und Remote-Modus
@@ -290,10 +339,11 @@ Im ersten Bild sind sichtbar: Kopfzeile, Menüband (nur der aktive Reiter), Tabl
 - Tooltips, Aufklappmenüs, Datei-Menü und KeyTips werden erst bei Bedarf gebaut.
 - Der Spike baut kein Menüband. Ob es das erste Bild verzögert, wird in Phase 1 gemessen (Kaltstart mit und ohne Menüband, gleiches Messverfahren wie im Spike). Kostet es mehr als 5 ms, wird es nach dem ersten Bild nachgezeichnet.
 - **Gemessen mit M10** (Linux, Software-Renderer, `docs/measurements/results-linux-m10.md`): Das offene Menüband kostet gegenüber dem eingeklappten 2,3 ms (warm) bzw. 2,1 ms (Kaltstart-Näherung) bis zum ersten präsentierten Bild, die Icons davon etwa 1 ms. Nach dem Zusammenführen mit M11 sind es 2,4 ms warm und kalt. Es bleibt im ersten Bild.
+- **Ordner (M14):** Vor dem ersten Bild wird kein Ordner gelesen und kein Beobachter gestartet. Stellt die Sitzung ein Fenster mit Ordner und offenem Dateibaum wieder her, zeigt das erste Bild die Spalte nur mit Kopf und „Reading …“, damit der Text danach nicht zur Seite springt; die Einträge kommen nach dem ersten Bild. Gemessen (Linux, Software-Renderer, `docs/measurements/results-linux-m14.md`): 0,2–0,4 ms mehr bis zum ersten präsentierten Bild (rund 1 %), gleich bei einem Ordner mit 50 000 Dateien.
 
 ## Barrierefreiheit
 
-- Alles ist per Tastatur erreichbar: Menüband über Alt und KeyTips, Tabs über Strg+Tab. Was die Statusleiste per Klick anbietet (Sprache, Zeichensatz, Zeilenende), ist auch über das Menüband erreichbar. Ein Befehlsfeld wie Strg+Umschalt+P gibt es bewusst nicht.
+- Alles ist per Tastatur erreichbar: Menüband über Alt und KeyTips, Tabs über Strg+Tab. Was die Statusleiste per Klick anbietet (Sprache, Zeichensatz, Zeilenende), ist auch über das Menüband erreichbar. Ein Befehlsfeld wie Strg+Umschalt+P gibt es bewusst nicht; Schnell öffnen (Strg+P) findet nur Dateien, keine Befehle.
 - Jeder Knopf hat einen zugänglichen Namen, auch reine Icon-Knöpfe (Grundlage für Screenreader in Phase 3).
 - Fokus ist immer sichtbar (2-px-Ring in Akzentfarbe).
 - Zustände nie nur über Farbe: ungespeichert = `●`, Vergleich = `+`/`−`, Schalter = Fläche und Zustand im Tooltip.
@@ -304,7 +354,7 @@ Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Status
 
 ## Offene Punkte
 
-- **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links.
+- **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links. Umgesetzt mit M14, siehe „Ordner“.
 - **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Zeilenumbruch und abschaltbare Zeilennummern sind nicht freigegeben und entfallen.
 - **Eigene Titelleiste** oder native: geprüft mit M10 (3. Dezember 2026) an iced 0.14 und winit 0.30.13. Vorerst bleibt auf allen Plattformen die native Titelleiste; die Kopfzeile ist eine normale Leiste darunter. iced bietet für ein Fenster ohne Rahmen `decorations: false`, `window::drag`, `window::drag_resize`, `window::toggle_maximize` und `window::show_system_menu`. Das reicht nicht für eine saubere eigene Titelleiste:
   - **Windows:** winit entfernt bei einem Fenster ohne Rahmen den Nicht-Client-Bereich (`WM_NCCALCSIZE`) und beantwortet `WM_NCHITTEST` nicht selbst; eine Rückmeldung für eigene Bereiche gibt es in winit nicht. Damit fehlen die Größenänderung am Rand (müsste über `drag_resize` aus unsichtbaren Randflächen nachgebaut werden) und das Einrastmenü von Windows 11, das nur erscheint, wenn der Maximieren-Knopf `HTMAXBUTTON` meldet. Beides ginge nur über eine eigene Fensterprozedur am iced vorbei (unsafe, Plattformcode im Fenster), genau das „Einrasten“, das der Vorbehalt oben nennt. Ziehen an den Bildschirmrand würde mit `window::drag` funktionieren.
@@ -322,3 +372,7 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 3. Tabs links und rechts mit 15 offenen Dateien: Findet man den gesuchten Tab schneller als oben?
 4. Menüband ein- und ausgeklappt: Wird es nach einer Woche noch benutzt oder nur noch die Kürzel?
 5. Über Remote Desktop: Wirkt Strax ohne Schatten und Animationen noch ruhig und fertig?
+6. Dateibaum (M14) mit einem echten Projekt, einmal mit Tabs oben, einmal mit Tabs links: Passt die Seite, ist die Spalte breit genug, sind Pfeile und Einzug ruhig genug?
+7. Schnell öffnen (Strg+P) in einem großen Ordner: Kommt die Liste schnell genug, findet die Rangfolge die gemeinte Datei mit drei, vier Buchstaben?
+8. In Dateien suchen (Strg+Umschalt+F): Reichen acht Zeilen Ergebnisliste? Stört es, dass der Text nach unten rückt, wenn die Karte über der Cursorzeile aufgeht?
+9. Tastatur zwischen Text, Baum und Karte: Ist jederzeit klar, wohin getippt wird? Der Cursor im Text blinkt weiter, auch wenn der Baum die Tastatur hat.
