@@ -3,6 +3,7 @@
 
 pub mod appearance;
 pub mod display;
+pub mod file_tree;
 pub mod folders;
 pub mod highlights;
 pub mod icons;
@@ -16,6 +17,7 @@ pub mod recovery;
 pub mod remote;
 pub mod restore;
 pub mod ribbon;
+pub mod row_window;
 pub mod settings_file;
 pub mod syntax_thread;
 pub mod tabs;
