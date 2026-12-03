@@ -184,6 +184,9 @@ impl App {
             UiAction::New => self.new_tab(id),
             UiAction::Open => self.open_dialog(id),
             UiAction::OpenFolder => self.folder_dialog(id),
+            UiAction::QuickOpen => self.open_quick_open(id),
+            UiAction::FileTree => self.toggle_tree(id),
+            UiAction::FindInFiles => self.open_find_in_files(id),
             UiAction::Save => active.map_or_else(Task::none, |tab| self.save(id, tab, None, false)),
             UiAction::SaveAs => {
                 active.map_or_else(Task::none, |tab| self.save_as_dialog(id, tab, false))
@@ -302,8 +305,8 @@ impl App {
                 Task::none()
             }
             // Pickers are opened above; the rest waits for its milestone
-            // (`UiAction::awaits_wiring`: comparison, search in files) and
-            // is drawn disabled.
+            // (`UiAction::awaits_wiring`: comparison) and is drawn
+            // disabled.
             _ => Task::none(),
         }
     }

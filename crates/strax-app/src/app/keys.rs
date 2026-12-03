@@ -16,6 +16,8 @@ use super::{App, Message};
 #[derive(Debug, Clone)]
 pub struct KeyInput {
     pub key: Key,
+    /// The Latin letter of the key on any layout, for shortcuts.
+    pub latin: Option<char>,
     pub modifiers: keyboard::Modifiers,
     pub pressed: bool,
     /// The editor already acted on it.
@@ -47,6 +49,11 @@ impl App {
             input.key == alt && alone && !input.captured && !cfg!(target_os = "macos");
         if input.captured || is_modifier(&input.key) {
             return Task::none();
+        }
+        if window.chrome.key_tips.is_none()
+            && let Some(task) = self.folder_key(id, &input)
+        {
+            return task;
         }
         match &input.key {
             Key::Named(Named::F1) if input.modifiers.control() || input.modifiers.logo() => {
@@ -205,7 +212,11 @@ impl App {
         if window.chrome.dismiss() {
             return Task::none();
         }
-        if window.prompt.is_none() && self.close_search(id) {
+        let asking = window.prompt.is_some();
+        if !asking && self.folder_escape(id) {
+            return Task::none();
+        }
+        if !asking && self.close_search(id) {
             return Task::none();
         }
         self.answer(id, super::workspace::Answer::Cancel)

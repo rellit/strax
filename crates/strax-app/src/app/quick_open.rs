@@ -1,0 +1,516 @@
+//! Quick open (Ctrl+P, File › Quick open): a card at the top of the window
+//! with a field and the files that match what is typed, best first. With a
+//! folder these are the files below it, listed on a thread each time quick
+//! open opens (the last list stays usable meanwhile); without a folder the
+//! recent files. Up, Down, Page Up and Page Down move the selection; Enter
+//! or a click opens the file; Esc or a click beside the card closes it.
+
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use iced::font::Weight;
+use iced::widget::operation;
+use iced::widget::{
+    Column, Space, column, container, mouse_area, opaque, responsive, row, stack, text_input,
+};
+use iced::{Alignment, Element, Length, Padding, Task, window};
+
+use strax_app::quick_open::{
+    CHOICE_LIMIT, Choice, FILE_LIMIT, QuickOpen, choices, indices_of, paths_below,
+};
+use strax_core::list_files;
+
+use super::folder_view::{self, Focus, FolderEvent, ListKey, on_thread};
+use super::list_card::{self, ROW_HEIGHT, RowLook};
+use super::look::{self, Look};
+use super::workspace::Window;
+use super::{App, Message, WindowEvent};
+use crate::search_bar;
+
+/// The field of quick open.
+pub const FIELD: &str = "strax-quick-open";
+const WIDTH: f32 = 640.0;
+/// The most rows shown; fewer when the window is low.
+const MOST_ROWS: usize = 12;
+/// Distance of the card from the top of the window: just below the header.
+const TOP: f32 = look::HEADER_HEIGHT + 6.0;
+/// Up to this many candidates are ranked right away, more on a thread.
+const RANK_HERE: usize = 2_000;
+
+/// The files of the window's folder for quick open.
+#[derive(Debug, Default)]
+pub struct FileListing {
+    /// The last complete list, and whether it stopped at the limit.
+    files: Option<(Arc<Vec<String>>, bool)>,
+    /// The listing that runs, to stop it.
+    running: Option<Arc<AtomicBool>>,
+}
+
+impl FileListing {
+    /// Stops a listing that runs.
+    pub fn cancel(&self) {
+        if let Some(cancel) = &self.running {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Where the files offered come from.
+#[derive(Debug)]
+enum Source {
+    /// Paths below this folder.
+    Folder(PathBuf),
+    /// The recent files; the candidates are these paths as text.
+    Recent(Vec<PathBuf>),
+}
+
+/// An open quick open.
+#[derive(Debug)]
+pub struct QuickOpenView {
+    pub state: QuickOpen,
+    source: Source,
+    candidates: Arc<Vec<String>>,
+    /// Offered first while nothing is typed: the recent files.
+    preferred: Arc<Vec<String>>,
+    /// The files of the folder are being listed.
+    listing: bool,
+    /// The folder has more files than are listed.
+    truncated: bool,
+    rows_shown: Cell<usize>,
+}
+
+impl QuickOpenView {
+    fn page(&self) -> usize {
+        self.rows_shown.get().max(1)
+    }
+
+    /// The files of the folder are there (or there is no folder).
+    pub fn has_list(&self) -> bool {
+        !self.listing || !self.candidates.is_empty()
+    }
+
+    /// The number of files offered from.
+    pub fn candidate_count(&self) -> usize {
+        self.candidates.len()
+    }
+}
+
+/// What quick open reports.
+#[derive(Debug, Clone)]
+pub enum QuickOpenEvent {
+    Query(String),
+    /// Enter in the field.
+    Submit,
+    /// A click on a row.
+    Choose(usize),
+    /// Rows to scroll; negative is up.
+    Scroll(isize),
+    Close,
+    /// The files of `root` were listed.
+    Listed {
+        root: PathBuf,
+        files: Arc<Vec<String>>,
+        truncated: bool,
+        cancelled: bool,
+    },
+    /// The files for query number `generation`.
+    Ranked {
+        generation: u64,
+        choices: Vec<Choice>,
+    },
+}
+
+impl QuickOpenEvent {
+    /// Whether the session may have to be written: a file was opened.
+    pub fn changes_state(&self) -> bool {
+        matches!(self, QuickOpenEvent::Submit | QuickOpenEvent::Choose(_))
+    }
+}
+
+fn quick_message(id: window::Id, event: QuickOpenEvent) -> Message {
+    folder_view::message(id, FolderEvent::QuickOpen(event))
+}
+
+fn quick_event(event: QuickOpenEvent) -> WindowEvent {
+    WindowEvent::Folder(FolderEvent::QuickOpen(event))
+}
+
+/// Lists the files below `root` on a thread.
+fn list_folder(id: window::Id, root: PathBuf, cancel: Arc<AtomicBool>) -> Task<Message> {
+    let folder = root.clone();
+    on_thread("quick-open-list", move || {
+        list_files(&folder, &cancel, FILE_LIMIT)
+    })
+    .map(move |list| {
+        quick_message(
+            id,
+            QuickOpenEvent::Listed {
+                root: root.clone(),
+                files: Arc::new(list.files),
+                truncated: list.truncated,
+                cancelled: list.cancelled,
+            },
+        )
+    })
+}
+
+impl App {
+    /// Ctrl+P: opens quick open, or puts the keyboard back into its field.
+    pub(super) fn open_quick_open(&mut self, id: window::Id) -> Task<Message> {
+        let recent = self.session.recent_files.clone();
+        self.search_lost_focus(id);
+        let focus_field = Task::batch([operation::focus(FIELD), operation::select_all(FIELD)]);
+        let Some(window) = self.window_mut(id) else {
+            return Task::none();
+        };
+        window.chrome.dismiss();
+        if window.folder_view.quick_open.is_some() {
+            return focus_field;
+        }
+        let folder = window.folder.clone();
+        let files = &mut window.folder_view.files;
+        let (source, candidates, preferred, truncated, list) = match folder {
+            Some(root) => {
+                let list = if files.running.is_none() {
+                    let cancel = Arc::new(AtomicBool::new(false));
+                    files.running = Some(cancel.clone());
+                    list_folder(id, root.clone(), cancel)
+                } else {
+                    Task::none()
+                };
+                let (known, truncated) = files.files.clone().unwrap_or_default();
+                let preferred = paths_below(&root, &recent);
+                (Source::Folder(root), known, preferred, truncated, list)
+            }
+            None => {
+                let candidates = recent
+                    .iter()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .collect();
+                (
+                    Source::Recent(recent),
+                    Arc::new(candidates),
+                    Vec::new(),
+                    false,
+                    Task::none(),
+                )
+            }
+        };
+        window.folder_view.quick_open = Some(QuickOpenView {
+            state: QuickOpen::default(),
+            listing: files.running.is_some(),
+            source,
+            candidates,
+            preferred: Arc::new(preferred),
+            truncated,
+            rows_shown: Cell::new(MOST_ROWS),
+        });
+        let rank = self.rank_quick_open(id);
+        Task::batch([focus_field, list, rank])
+    }
+
+    /// Ranks the candidates for the current query: right here when there
+    /// are few, else on a thread.
+    fn rank_quick_open(&mut self, id: window::Id) -> Task<Message> {
+        let Some(view) = self.quick_open_mut(id) else {
+            return Task::none();
+        };
+        let generation = view.state.generation();
+        let query = view.state.query().to_string();
+        let candidates = view.candidates.clone();
+        let preferred = view.preferred.clone();
+        let rank = move || {
+            let preferred = indices_of(&candidates, &preferred);
+            choices(&candidates, &query, &preferred, CHOICE_LIMIT)
+        };
+        if view.candidates.len() <= RANK_HERE {
+            view.state.accept(generation, rank());
+            return self.quick_open_ready(id);
+        }
+        on_thread("quick-open-rank", rank).map(move |choices| {
+            quick_message(
+                id,
+                QuickOpenEvent::Ranked {
+                    generation,
+                    choices,
+                },
+            )
+        })
+    }
+
+    fn quick_open_mut(&mut self, id: window::Id) -> Option<&mut QuickOpenView> {
+        self.window_mut(id)?.folder_view.quick_open.as_mut()
+    }
+
+    pub(super) fn on_quick_open_event(
+        &mut self,
+        id: window::Id,
+        event: QuickOpenEvent,
+    ) -> Task<Message> {
+        match event {
+            QuickOpenEvent::Listed {
+                root,
+                files,
+                truncated,
+                cancelled,
+            } => self.on_listed(id, root, files, truncated, cancelled),
+            QuickOpenEvent::Close => {
+                if let Some(window) = self.window_mut(id) {
+                    window.folder_view.quick_open = None;
+                }
+                Task::none()
+            }
+            QuickOpenEvent::Submit => self.open_choice(id),
+            QuickOpenEvent::Choose(row) => {
+                if let Some(view) = self.quick_open_mut(id) {
+                    view.state.select(row);
+                }
+                self.open_choice(id)
+            }
+            QuickOpenEvent::Query(query) => {
+                let Some(view) = self.quick_open_mut(id) else {
+                    return Task::none();
+                };
+                view.state.set_query(query);
+                self.rank_quick_open(id)
+            }
+            QuickOpenEvent::Scroll(rows) => {
+                if let Some(view) = self.quick_open_mut(id) {
+                    let total = view.state.choices().len();
+                    let page = view.page();
+                    view.state.scroll.scroll(rows, page, total);
+                }
+                Task::none()
+            }
+            QuickOpenEvent::Ranked {
+                generation,
+                choices,
+            } => {
+                let accepted = self
+                    .quick_open_mut(id)
+                    .is_some_and(|view| view.state.accept(generation, choices));
+                if accepted {
+                    self.quick_open_ready(id)
+                } else {
+                    Task::none()
+                }
+            }
+        }
+    }
+
+    /// The files of the folder arrived: kept for the next time, and ranked
+    /// again if quick open is open and they changed.
+    fn on_listed(
+        &mut self,
+        id: window::Id,
+        root: PathBuf,
+        files: Arc<Vec<String>>,
+        truncated: bool,
+        cancelled: bool,
+    ) -> Task<Message> {
+        let Some(window) = self.window_mut(id) else {
+            return Task::none();
+        };
+        if window.folder.as_deref() != Some(root.as_path()) {
+            return Task::none();
+        }
+        let view = &mut window.folder_view;
+        view.files.running = None;
+        let quick_open = view
+            .quick_open
+            .as_mut()
+            .filter(|open| matches!(open.source, Source::Folder(_)));
+        if cancelled {
+            if let Some(open) = quick_open {
+                open.listing = false;
+            }
+            return Task::none();
+        }
+        let changed = view
+            .files
+            .files
+            .as_ref()
+            .is_none_or(|(known, _)| **known != *files);
+        view.files.files = Some((files.clone(), truncated));
+        let Some(open) = quick_open else {
+            return Task::none();
+        };
+        open.listing = false;
+        open.truncated = truncated;
+        if !changed {
+            return self.quick_open_ready(id);
+        }
+        open.candidates = files;
+        // Results for the old list are stale now.
+        let query = open.state.query().to_string();
+        open.state.set_query(query);
+        self.rank_quick_open(id)
+    }
+
+    /// Opens the selected file and closes quick open.
+    fn open_choice(&mut self, id: window::Id) -> Task<Message> {
+        let Some(window) = self.window_mut(id) else {
+            return Task::none();
+        };
+        let Some(view) = window.folder_view.quick_open.take() else {
+            return Task::none();
+        };
+        window.folder_view.focus = Focus::Text;
+        let Some(choice) = view.state.selected_choice() else {
+            return Task::none();
+        };
+        let path = match &view.source {
+            Source::Folder(root) => root.join(&view.candidates[choice.index]),
+            Source::Recent(paths) => paths[choice.index].clone(),
+        };
+        self.open_files(id, vec![path])
+    }
+
+    /// Up, Down, Page Up, Page Down (the field keeps Home, End and Enter).
+    pub(super) fn quick_open_key(&mut self, id: window::Id, key: ListKey) -> Task<Message> {
+        let Some(view) = self.quick_open_mut(id) else {
+            return Task::none();
+        };
+        let page = view.page() as isize;
+        let step = match key {
+            ListKey::Up => -1,
+            ListKey::Down => 1,
+            ListKey::PageUp => -page,
+            ListKey::PageDown => page,
+            ListKey::Home => isize::MIN / 2,
+            ListKey::End => isize::MAX / 2,
+            ListKey::Left | ListKey::Right => return Task::none(),
+            ListKey::Enter => return self.open_choice(id),
+        };
+        view.state.step(step, view.page());
+        Task::none()
+    }
+
+    /// The layer over the window while quick open is open.
+    pub(super) fn quick_open_layer<'a>(
+        &'a self,
+        window: &'a Window,
+        look: Look,
+    ) -> Option<Element<'a, WindowEvent>> {
+        let view = window.folder_view.quick_open.as_ref()?;
+        let field_look = list_card::field_look(look, self.theme.source.ui);
+        let placeholder = match view.source {
+            Source::Folder(_) => "Go to a file of the folder",
+            Source::Recent(_) => "Go to a recent file",
+        };
+        let card = responsive(move |size| {
+            // Room for the field, the note and the margins below the card.
+            let room = (size.height - TOP - 140.0) / ROW_HEIGHT;
+            let fit = (room.floor().max(3.0) as usize).min(MOST_ROWS);
+            view.rows_shown.set(fit);
+            let input = text_input(placeholder, view.state.query())
+                .id(FIELD)
+                .on_input(|query| quick_event(QuickOpenEvent::Query(query)))
+                .on_submit(quick_event(QuickOpenEvent::Submit));
+            let counter = view.listing.then(|| "Listing …".to_string());
+            let field = search_bar::field(input, counter, field_look).width(Length::Fill);
+            let mut content = column![field].spacing(6);
+            if let Some(list) = choice_list(view, fit, look) {
+                content = content.push(list);
+            }
+            if let Some(note) = quick_open_note(view) {
+                content = content.push(list_card::note(note, look));
+            }
+            let card = container(content)
+                .padding(list_card::CARD_PADDING)
+                .max_width(WIDTH)
+                .style(move |_| list_card::card_style(look));
+            container(opaque(card))
+                .width(Length::Fill)
+                .align_x(Alignment::Center)
+                .padding(Padding {
+                    top: TOP,
+                    right: 16.0,
+                    bottom: 16.0,
+                    left: 16.0,
+                })
+                .into()
+        });
+        let dismiss = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+            .on_press(quick_event(QuickOpenEvent::Close));
+        Some(stack![opaque(dismiss), card].into())
+    }
+}
+
+/// The rows of the choices that fit, with the position marker.
+fn choice_list(view: &QuickOpenView, fit: usize, look: Look) -> Option<Element<'_, WindowEvent>> {
+    let choices = view.state.choices();
+    if choices.is_empty() {
+        return None;
+    }
+    let range = view.state.scroll.range(fit, choices.len());
+    let selected = view.state.selected();
+    let rows = Column::with_children(range.clone().map(|index| {
+        let choice = &choices[index];
+        let content = row![
+            list_card::marked(
+                &choice.name,
+                &choice.name_marks,
+                look.weight(Weight::Medium),
+                look::TEXT_UI,
+                look.text,
+                look,
+            ),
+            list_card::marked(
+                &choice.folder,
+                &choice.folder_marks,
+                look.font,
+                look::TEXT_STATUS,
+                look.text_muted,
+                look,
+            ),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center);
+        let row_look = if selected == Some(index) {
+            RowLook::Selected
+        } else {
+            RowLook::Plain
+        };
+        list_card::row(
+            content,
+            row_look,
+            quick_event(QuickOpenEvent::Choose(index)),
+            look,
+        )
+    }))
+    .width(Length::Fill);
+    let list = row![
+        rows,
+        list_card::position_marker(range.clone(), choices.len(), look)
+    ]
+    .spacing(2)
+    .height(range.len() as f32 * ROW_HEIGHT);
+    Some(list_card::wheel(list, |rows| {
+        quick_event(QuickOpenEvent::Scroll(rows))
+    }))
+}
+
+/// What to say below the choices, if anything.
+fn quick_open_note(view: &QuickOpenView) -> Option<String> {
+    let empty = view.state.choices().is_empty();
+    let typed = !view.state.query().trim().is_empty();
+    match (&view.source, empty) {
+        (Source::Folder(_), true) if view.listing => {
+            Some("Listing the files of the folder …".into())
+        }
+        (Source::Folder(_), true) if typed => Some("No file matches.".into()),
+        (Source::Folder(_), true) => Some("The folder has no files.".into()),
+        (Source::Recent(_), true) if typed => Some("No recent file matches.".into()),
+        (Source::Recent(_), true) => {
+            Some("No recent files yet. Open a folder to find its files here.".into())
+        }
+        (Source::Folder(_), false) if view.truncated => Some(format!(
+            "Only the first {} files of the folder are searched.",
+            FILE_LIMIT
+        )),
+        _ => None,
+    }
+}

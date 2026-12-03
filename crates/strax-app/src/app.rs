@@ -10,12 +10,18 @@ mod chrome;
 mod closing;
 mod commands;
 mod dialog;
+mod file_tree;
 mod files;
+mod find_in_files;
+mod folder_bench;
+mod folder_view;
 mod frame_bench;
 mod keys;
+mod list_card;
 mod look;
 mod menus;
 mod persistence;
+mod quick_open;
 mod ribbon_view;
 mod search;
 mod status_bar;
@@ -51,6 +57,8 @@ use crate::{BIN_NAME, app_name};
 
 use self::background::Background;
 use self::chrome::UiEvent;
+use self::folder_bench::FolderBench;
+use self::folder_view::FolderEvent;
 use self::frame_bench::FrameBench;
 use self::keys::KeyInput;
 use self::look::Look;
@@ -146,6 +154,9 @@ pub enum Message {
 impl Message {
     /// Whether the session or the recovery copies may have to be written.
     fn changes_state(&self) -> bool {
+        if let Self::Window(_, WindowEvent::Folder(event)) = self {
+            return event.changes_state();
+        }
         !matches!(
             self,
             Self::WindowOpened
@@ -183,6 +194,8 @@ pub enum WindowEvent {
     /// Header, ribbon, menus, tab bar and status bar.
     Ui(UiEvent),
     Search(SearchEvent),
+    /// File tree, quick open and find in files.
+    Folder(FolderEvent),
 }
 
 /// The application state.
@@ -236,6 +249,8 @@ pub struct App {
     invisibles_toggled: bool,
     /// `STRAX_BENCH_FRAMES`: frame times are measured.
     frame_bench: Option<FrameBench>,
+    /// `STRAX_BENCH_FOLDER`: quick open or find in files is measured.
+    folder_bench: Option<FolderBench>,
     /// The syntax thread, once started, and the documents open there.
     syntax: SyntaxState,
 }
@@ -285,6 +300,7 @@ impl App {
             remote_detected: remote::detect(),
             invisibles_toggled: false,
             frame_bench: FrameBench::from_env(),
+            folder_bench: FolderBench::from_env(),
             syntax: SyntaxState::default(),
         };
         let mut tasks = vec![
@@ -498,6 +514,7 @@ impl App {
             WindowEvent::CloseTab(tab) => self.request_close_tab(id, tab),
             WindowEvent::Answer(answer) => self.answer(id, answer),
             WindowEvent::Ui(event) => self.on_ui(id, event),
+            WindowEvent::Folder(event) => self.on_folder_event(id, event),
         }
     }
 
@@ -564,6 +581,9 @@ impl App {
             Action::Copy => self.copy_to_clipboard(id, false),
             Action::Cut => self.copy_to_clipboard(id, true),
             Action::Paste => self.paste_from_clipboard(id),
+            Action::QuickOpen => self.open_quick_open(id),
+            Action::ToggleFileTree => self.toggle_tree(id),
+            Action::FindInFiles => self.open_find_in_files(id),
         }
     }
 
@@ -637,7 +657,7 @@ impl App {
     fn on_presented(&mut self, id: window::Id) -> Task<Message> {
         self.ack(id);
         if self.started {
-            return self.bench_frame(id);
+            return Task::batch([self.bench_frame(id), self.folder_bench_frame(id)]);
         }
         self.started = true;
         // A GPU that fails hands over to tiny-skia without asking.
@@ -670,11 +690,14 @@ impl App {
             Message::SystemFontsLoaded(duration.unwrap_or_default())
         });
         let bench = self.bench_frame(id);
+        let folder_bench = self.folder_bench_frame(id);
         Task::batch([
             system_fonts,
             self.start_background(),
             self.start_theme_watch(),
+            self.start_folders(),
             bench,
+            folder_bench,
         ])
     }
 
@@ -753,9 +776,10 @@ impl App {
     }
 
     fn apply_load(&mut self, id: window::Id, tab: TabId, result: LoadResult) {
-        if let Some(tab) = self.tab_mut(id, tab) {
-            tab.accept(result);
+        if let Some(loaded) = self.tab_mut(id, tab) {
+            loaded.accept(result);
         }
+        self.select_pending_spot(id, tab);
     }
 
     fn window(&self, id: window::Id) -> Option<&Window> {
@@ -797,17 +821,22 @@ fn window_event(event: Event, status: event::Status, id: window::Id) -> Option<M
         // With Alt held every key counts, Shift and Ctrl too, so Alt+key,
         // Shift+Alt+drag and Shift+Alt+I do not show key tips. Otherwise
         // Shift, Ctrl and the logo key alone matter to nobody.
-        Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
-            if modifiers.alt()
-                || (status == event::Status::Ignored
-                    && !matches!(
-                        key,
-                        keyboard::Key::Named(Named::Shift | Named::Control | Named::Super)
-                    )) =>
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modifiers,
+            physical_key,
+            ..
+        }) if modifiers.alt()
+            || (status == event::Status::Ignored
+                && !matches!(
+                    key,
+                    keyboard::Key::Named(Named::Shift | Named::Control | Named::Super)
+                )) =>
         {
             Some(Message::Key(
                 id,
                 KeyInput {
+                    latin: key.to_latin(physical_key),
                     key,
                     modifiers,
                     pressed: true,
@@ -823,6 +852,7 @@ fn window_event(event: Event, status: event::Status, id: window::Id) -> Option<M
             id,
             KeyInput {
                 key,
+                latin: None,
                 modifiers,
                 pressed: false,
                 captured: false,

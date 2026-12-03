@@ -24,6 +24,8 @@ impl App {
     /// field and selects the text there. A selection within one line
     /// becomes the search text.
     pub(super) fn open_search(&mut self, id: window::Id, mode: Mode) -> Task<Message> {
+        // Both sit at the top right of the text.
+        self.close_find_in_files(id);
         let selected = self
             .window(id)
             .and_then(|window| window.active())
@@ -215,7 +217,7 @@ impl App {
 }
 
 /// The text of the primary selection if it lies within one line.
-fn selected_text(document: &Document) -> Option<String> {
+pub(super) fn selected_text(document: &Document) -> Option<String> {
     let primary = document.selections().primary();
     if primary.is_empty() {
         return None;

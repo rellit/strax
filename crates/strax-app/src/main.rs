@@ -2,6 +2,7 @@
 
 mod app;
 mod editor;
+mod focus_area;
 mod fonts;
 mod icon;
 mod measure;

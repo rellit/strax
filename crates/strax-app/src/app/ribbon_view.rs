@@ -60,6 +60,9 @@ impl App {
                 | UiAction::Open
                 | UiAction::OpenRecent
                 | UiAction::OpenFolder
+                | UiAction::QuickOpen
+                | UiAction::FileTree
+                | UiAction::FindInFiles
                 | UiAction::NewWindow
                 | UiAction::Settings
                 | UiAction::Exit
@@ -94,6 +97,8 @@ impl App {
                 state.on = settings.show_invisibles == strax_core::Invisibles::All;
             }
             UiAction::LineEndingMarks => state.on = settings.show_line_endings,
+            UiAction::FileTree => state.on = window.folder.is_some() && window.file_tree_open,
+            UiAction::FindInFiles => state.enabled &= window.folder.is_some(),
             UiAction::ThemeLight => state.on = theme_choice(settings) == Some("light"),
             UiAction::ThemeDark => state.on = theme_choice(settings) == Some("dark"),
             UiAction::ThemeHighContrast => {
@@ -535,7 +540,10 @@ fn item_tooltip<'a>(item: &'a Item, state: &ItemState, look: Look) -> Element<'a
 fn is_toggle(action: UiAction) -> bool {
     matches!(
         action,
-        UiAction::Whitespace | UiAction::LineEndingMarks | UiAction::RecordMacro
+        UiAction::FileTree
+            | UiAction::Whitespace
+            | UiAction::LineEndingMarks
+            | UiAction::RecordMacro
     )
 }
 

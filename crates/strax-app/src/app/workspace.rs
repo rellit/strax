@@ -12,6 +12,7 @@ use strax_app::tabs::{TabId, TabList};
 use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 
 use super::chrome::Chrome;
+use super::folder_view::FolderView;
 use super::syntax::TabSyntax;
 use crate::editor::ViewState;
 use crate::measure::FrameProbe;
@@ -225,6 +226,8 @@ pub struct Window {
     /// The folder opened with Open Folder.
     pub folder: Option<PathBuf>,
     pub file_tree_open: bool,
+    /// The file tree, quick open and find in files of the folder.
+    pub folder_view: FolderView,
     /// Tells when a frame with text has been presented.
     pub probe: FrameProbe,
     pub prompt: Option<Prompt>,
