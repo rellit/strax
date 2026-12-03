@@ -615,14 +615,11 @@ fn file_row<'a>(relative: &'a str, matches: usize, look: Look) -> Element<'a, Wi
 /// A match: its line number and its line with the match marked.
 fn match_row<'a>(found: &FileMatch, look: Look) -> Element<'a, WindowEvent> {
     let shown = excerpt(found, CONTEXT);
-    let marked = Font {
-        weight: Weight::Semibold,
-        ..look.font
-    };
+    // The match keeps the weight of the line (see list_card::marked).
     let spans: Vec<Span<'a, (), Font>> = vec![
         span(shown.before).font(look.font).color(look.text),
         span(shown.matched)
-            .font(marked)
+            .font(look.font)
             .color(look.accent_strong)
             .background(look.accent_soft)
             .border(Border::default().rounded(4)),

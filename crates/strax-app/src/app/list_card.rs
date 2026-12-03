@@ -1,11 +1,10 @@
 //! What the file tree, quick open and find in files have in common
-//! (docs/DESIGN.md, "Dateibaum, Schnellöffnen, In Dateien suchen"): rows of
-//! 32 pixels that are flat until hovered, the selected row in
-//! `accent.soft`, matched characters in `accent.strong` and semibold, a
-//! thin marker of where the shown rows are in the list, and the card of the
-//! search bar for quick open and find in files.
+//! (docs/DESIGN.md, "Ordner"): rows of 32 pixels that are flat until
+//! hovered, the selected row in `accent.soft`, matched characters in
+//! `accent.strong` and underlined, a thin marker of where the shown rows
+//! are in the list, and the card of the search bar for quick open and find
+//! in files.
 
-use iced::font::Weight;
 use iced::widget::text::Span;
 use iced::widget::{Column, Space, button, container, mouse_area, rich_text, span, text};
 use iced::{Border, Color, Element, Font, Length, mouse};
@@ -79,7 +78,7 @@ pub fn row<'a, Message: Clone + 'a>(
 }
 
 /// `text` with the characters at `marks` (character indices) in
-/// `accent.strong` and semibold.
+/// `accent.strong` and underlined.
 pub fn marked<'a, Message: 'a>(
     text: &'a str,
     marks: &[usize],
@@ -92,12 +91,14 @@ pub fn marked<'a, Message: 'a>(
         .into_iter()
         .map(|(part, marked)| {
             if marked {
+                // Colour and underline, not weight: cosmic-text 0.15 shapes
+                // an ASCII word in one run with the font of its first
+                // letter, so a bold letter inside a word would make the
+                // rest of the word bold, or none of it.
                 span(part)
-                    .font(Font {
-                        weight: Weight::Semibold,
-                        ..font
-                    })
+                    .font(font)
                     .color(look.accent_strong)
+                    .underline(true)
             } else {
                 span(part).font(font).color(color)
             }

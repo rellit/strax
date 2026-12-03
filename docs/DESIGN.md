@@ -139,7 +139,7 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 
 - **Zeilen** 32 px hoch, 8 px Radius, die ganze Breite ist Klickfläche; Hover wie bei flachen Knöpfen.
 - **Auswahl** als Fläche `accent.soft`. Hat der Baum die Tastatur nicht, zeigt er seine Auswahl ruhiger als `ui.tab_hover`.
-- **Gefundene Buchstaben** und Treffer in `accent.strong`, Schrift 600. Ordnerangaben gedämpft (`ui.text_muted`, 13,5 px) hinter dem Namen.
+- **Gefundene Buchstaben** in `accent.strong` und unterstrichen, Treffer in der Ergebnisliste wie im Editor als Fläche `accent.soft` mit Schrift in `accent.strong`. Nicht fett: cosmic-text 0.15 formt ein Wort aus ASCII-Zeichen in einem Stück mit der Schrift seines ersten Buchstabens, ein fetter Buchstabe mitten im Wort machte also den Rest des Worts fett oder gar nichts. Ordnerangaben gedämpft (`ui.text_muted`, 13,5 px) hinter dem Namen.
 - **Position:** Ist die Liste länger als der Platz, zeigt ein 3 px schmaler Balken in `ui.border` rechts, wo man ist. Das Mausrad scrollt drei Zeilen je Raste. Gebaut werden nur die sichtbaren Zeilen, auch bei 100 000 Einträgen.
 - **Karten** (Schnell öffnen, In Dateien suchen) wie die Suchleiste: `ui.chrome`, 14 px Radius, 1-px-Rand, Schatten wo es Schatten gibt, 8 px Innenabstand, dasselbe Suchfeld mit Akzentrand und dieselben Knöpfe.
 - **Hinweise** statt leerer Flächen, als gedämpfter Satz an der Stelle der Liste, zum Beispiel „Reading …“, „The folder is empty.“, „No file matches.“.
