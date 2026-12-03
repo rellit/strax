@@ -21,7 +21,7 @@ Nur für Tests: tempfile (MIT oder Apache-2.0), strax-testdata (eigene Crate).
 
 ### Syntaxhervorhebung (M7)
 
-Die Grammatiken stecken **nicht** im Programm. `cargo xtask build-grammars` übersetzt sie nach WebAssembly; Strax lädt sie zur Laufzeit aus Grammatik-Ordnern (`<Wurzel>/<id>/grammar.wasm`, `highlights.scm`, optional `injections.scm`, dazu `grammar.toml` und `LICENSE`), und zwar erst, wenn ein Dokument die Sprache braucht. Im Programm stecken die tree-sitter-Laufzeit und wasmtime, das die Grammatiken übersetzt und ausführt. Messwerte: `docs/measurements/results-linux-syntax.md`, Abschnitt „WebAssembly-Grammatiken“.
+Die Grammatiken stecken **nicht** im Programm. `cargo xtask build-grammars` übersetzt sie nach WebAssembly; Strax lädt sie zur Laufzeit aus Grammatik-Ordnern (`<Wurzel>/<id>/grammar.wasm`, `highlights.scm`, optional `injections.scm`, dazu `grammar.toml` und `LICENSE`), und zwar erst, wenn ein Dokument die Sprache braucht. Im Programm stecken die tree-sitter-Laufzeit und wasmtime, das die Grammatiken übersetzt und ausführt. Grammatik-Ordner, auch selbst hinzugefügte im Benutzer-Ordner, gelten als so vertrauenswürdig wie installierte Programme, denn eine defekte `grammar.wasm` kann den ganzen Prozess abbrechen (tree-sitters Wasm-Lader fängt nicht jeden Fehler ab, und alle Grammatiken eines Parsers teilen sich einen Speicher). Messwerte: `docs/measurements/results-linux-syntax.md`, Abschnitt „WebAssembly-Grammatiken“.
 
 | Crate | Lizenz | Zweck | Größe / Startzeit |
 | --- | --- | --- | --- |
