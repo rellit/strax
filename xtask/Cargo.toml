@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+strax-core.workspace = true
 strax-testdata.workspace = true
 
 [lints]
