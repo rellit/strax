@@ -10,8 +10,8 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use strax_core::{
-    BlockEdit, DiffOptions, Direction, Hunk, InlineDiff, LineBoundary, LineDiff, LineEnding,
-    Whitespace, diff_inline, diff_lines, take_block,
+    BlockEdit, Command, DiffOptions, Direction, Document, Hunk, InlineDiff, LineBoundary, LineDiff,
+    LineEnding, Loaded, Whitespace, diff_inline, diff_lines, take_block,
 };
 
 // ---------------------------------------------------------------------------
@@ -716,6 +716,93 @@ fn taking_any_block_makes_the_target_equal_the_source_there() {
             }
         }
     }
+}
+
+/// A document with `text` as its content.
+fn document(text: &str) -> Document {
+    match Document::from_bytes(text.as_bytes()) {
+        Loaded::Text(document) => document,
+        Loaded::Binary { .. } => panic!("text loaded as binary"),
+    }
+}
+
+/// The line texts of a document, as `diff_lines` takes them.
+fn lines_of(document: &Document) -> Vec<String> {
+    document
+        .lines(0, document.len_lines())
+        .map(|line| line.text.into_owned())
+        .collect()
+}
+
+/// Takes `hunk` from `source` into `target` as the comparison view does.
+fn take_into(target: &mut Document, source: &Document, hunk: &Hunk) -> bool {
+    let (target_lines, source_lines) = (lines_of(target), lines_of(source));
+    let target_lines: Vec<&str> = target_lines.iter().map(String::as_str).collect();
+    let source_lines: Vec<&str> = source_lines.iter().map(String::as_str).collect();
+    let edit = take_block(
+        &target_lines,
+        &source_lines,
+        hunk,
+        Direction::BToA,
+        target.line_ending(),
+    )
+    .expect("the hunk fits the lines");
+    target.apply_block_edit(&edit)
+}
+
+#[test]
+fn a_block_taken_into_a_document_makes_it_equal_there() {
+    let mut target = document("a\nx\nc\n");
+    let source = document("a\ny\nz\nc\n");
+    assert!(take_into(&mut target, &source, &hunk(1..2, 1..3)));
+    assert_eq!(target.contents(), "a\ny\nz\nc\n");
+    assert!(target.is_dirty());
+}
+
+#[test]
+fn a_block_taken_into_a_document_is_one_undo_step() {
+    let mut target = document("a\nx\nc\n");
+    let source = document("a\ny\nz\nc\n");
+    take_into(&mut target, &source, &hunk(1..2, 1..3));
+    assert!(target.apply(Command::Undo));
+    assert_eq!(target.contents(), "a\nx\nc\n");
+    assert!(!target.is_dirty());
+}
+
+#[test]
+fn a_block_taken_into_a_crlf_document_keeps_its_line_endings() {
+    let mut target = document("a\r\nx\r\nc\r\n");
+    let source = document("a\ny\nz\nc\n");
+    take_into(&mut target, &source, &hunk(1..2, 1..3));
+    assert_eq!(target.contents(), "a\r\ny\r\nz\r\nc\r\n");
+}
+
+#[test]
+fn a_removed_block_takes_its_line_ending_along() {
+    let mut target = document("a\nb\nc");
+    let source = document("a\nc");
+    take_into(&mut target, &source, &hunk(1..2, 1..1));
+    assert_eq!(target.contents(), "a\nc");
+}
+
+#[test]
+fn the_cursor_waits_at_the_start_of_a_taken_block() {
+    let mut target = document("a\nx\nc\n");
+    let source = document("a\ny\nz\nc\n");
+    take_into(&mut target, &source, &hunk(1..2, 1..3));
+    assert_eq!(target.cursor_line_col(), (1, 0));
+}
+
+#[test]
+fn a_block_edit_outside_the_document_changes_nothing() {
+    let mut target = document("a\nb");
+    let edit = BlockEdit {
+        start: LineBoundary::Start(5),
+        end: LineBoundary::End(7),
+        text: "x".to_string(),
+    };
+    assert!(!target.apply_block_edit(&edit));
+    assert_eq!(target.contents(), "a\nb");
 }
 
 // ---------------------------------------------------------------------------

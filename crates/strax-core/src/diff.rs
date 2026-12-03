@@ -17,7 +17,11 @@ use std::time::Instant;
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::document::Document;
+use crate::history::EditKind;
 use crate::line_ending::LineEnding;
+use crate::selection::{Selection, Selections};
+use crate::transaction::Change;
 
 /// How whitespace counts when two lines are compared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -293,6 +297,42 @@ pub fn take_block(
         (false, true) => (LineBoundary::Start(0), LineBoundary::Start(0), text),
     };
     Some(BlockEdit { start, end, text })
+}
+
+impl Document {
+    /// Applies an edit of [`take_block`] to this document, the target side
+    /// ("Block übernehmen"), as one undo step. The cursor waits at the start
+    /// of the new text. Returns false if the edit lies outside the text or
+    /// changes nothing.
+    pub fn apply_block_edit(&mut self, edit: &BlockEdit) -> bool {
+        let (Some(start), Some(end)) = (self.boundary(edit.start), self.boundary(edit.end)) else {
+            return false;
+        };
+        if end < start {
+            return false;
+        }
+        let change = Change {
+            start,
+            end,
+            text: edit.text.clone(),
+        };
+        self.transact(EditKind::Other, false, vec![change], |applied, _| {
+            Selections::single(Selection::cursor(applied.start_of(0)))
+        })
+    }
+
+    /// The char index of a line boundary; `None` past the last line.
+    fn boundary(&self, boundary: LineBoundary) -> Option<usize> {
+        let (LineBoundary::Start(line) | LineBoundary::End(line)) = boundary;
+        if line >= self.len_lines() {
+            return None;
+        }
+        let start = self.text.line_to_char(line);
+        Some(match boundary {
+            LineBoundary::Start(_) => start,
+            LineBoundary::End(_) => start + self.line_content_len(line),
+        })
+    }
 }
 
 /// Where nothing is inserted before line `line` of a text with `len` lines.
