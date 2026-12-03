@@ -73,6 +73,7 @@ impl App {
                     .color(look.text_muted),
             ]
             .spacing(8)
+            .height(Length::Fill)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
