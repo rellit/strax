@@ -19,7 +19,8 @@ use crate::measure::{self, Clock, FrameProbe, Json};
 pub struct Opened {
     /// The fonts loaded before the first frame.
     pub fonts: StartupFonts,
-    /// The active tab of each start-up window, in window order.
+    /// The active tab of each start-up window, in window order, then the
+    /// other sides of a comparison (`--diff`).
     pub loads: Vec<LoadResult>,
     /// When the documents were ready.
     pub finished: Instant,
@@ -37,10 +38,7 @@ pub fn load_in_background(
         .name("fonts".into())
         .spawn(fonts::load_startup_fonts);
     let _ = thread::Builder::new().name("open".into()).spawn(move || {
-        let loads = requests
-            .iter()
-            .map(|request| load(request, &settings))
-            .collect();
+        let loads = load_side_by_side(&requests, &settings);
         let finished = Instant::now();
         let fonts = match fonts {
             Ok(thread) => thread.join().unwrap_or_else(|_| StartupFonts::none()),
@@ -54,6 +52,39 @@ pub fn load_in_background(
         });
     });
     receiver
+}
+
+/// Loads every request at the same time, in the order given: the two
+/// sides of a comparison, or the active tabs of several windows, would
+/// otherwise wait for each other before the first frame. A request whose
+/// thread cannot be started loads on the calling thread.
+fn load_side_by_side(requests: &[LoadRequest], settings: &Settings) -> Vec<LoadResult> {
+    let Some((first, others)) = requests.split_first() else {
+        return Vec::new();
+    };
+    thread::scope(|scope| {
+        let others: Vec<_> = others
+            .iter()
+            .map(|request| {
+                let thread = thread::Builder::new()
+                    .name("open".into())
+                    .spawn_scoped(scope, move || load(request, settings));
+                (request, thread)
+            })
+            .collect();
+        let mut loads = vec![load(first, settings)];
+        for (request, thread) in others {
+            loads.push(match thread {
+                // A panic while loading ends this thread as it did before
+                // loading in parallel; the application then loads on its own.
+                Ok(thread) => thread
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                Err(_) => load(request, settings),
+            });
+        }
+        loads
+    })
 }
 
 /// Loads one tab on a thread of its own; on the calling thread if no
@@ -232,4 +263,36 @@ fn probe_wgpu_adapter() -> Option<(String, String)> {
         .ok()?;
     let info = adapter.get_info();
     Some((format!("{:?}", info.backend).to_lowercase(), info.name))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn start_up_documents_arrive_in_the_order_they_were_requested() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let requests: Vec<LoadRequest> = ["first", "second", "third"]
+            .iter()
+            .map(|name| {
+                let path = folder.path().join(name);
+                fs::write(&path, name).expect("write");
+                LoadRequest {
+                    path: Some(path),
+                    ..LoadRequest::default()
+                }
+            })
+            .collect();
+        let opened =
+            iced::futures::executor::block_on(load_in_background(requests, Settings::default()))
+                .expect("loaded");
+        let texts: Vec<String> = opened
+            .loads
+            .into_iter()
+            .map(|load| load.document.expect("a text file").contents())
+            .collect();
+        assert_eq!(texts, ["first", "second", "third"]);
+    }
 }
