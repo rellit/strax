@@ -13,6 +13,7 @@ mod diff;
 mod document;
 mod encoding;
 mod enter;
+mod folder_search;
 mod grapheme;
 mod history;
 mod indent;
@@ -40,6 +41,7 @@ pub use encoding::{
     BINARY_SNIFF_LEN, Detection, EncodingInfo, EncodingOrigin, GUESS_SNIFF_LEN, TextEncoding,
     detect,
 };
+pub use folder_search::{FileMatch, FolderSearchSummary, search_folder};
 pub use indent::Indentation;
 pub use io::{SaveError, UnmappableChar, write_file_atomically};
 pub use language::{CommentTokens, Context, Language, Scope};

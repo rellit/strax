@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 chardetng.workspace = true
 encoding_rs.workspace = true
+ignore.workspace = true
 memmap2.workspace = true
 regex.workspace = true
 ropey.workspace = true
