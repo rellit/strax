@@ -34,15 +34,15 @@ Es geht **nicht** um Features. Alles außerhalb der Zwischenziele unten ist Scop
 
 ### Z2 – Editor-Kern (`suni-core`)
 
-- [ ] `Document` auf Basis von `ropey`: laden, speichern, einfügen, löschen, Zeilenzugriff für einen sichtbaren Ausschnitt (`lines(start, count)`).
-- [ ] ropey mit `default-features = false, features = ["cr_lines", "simd"]`: Nur LF, CR und CRLF trennen Zeilen, nicht U+2028, U+0085 oder Seitenvorschub (Test).
-- [ ] Auswahlen als Liste (Anker, Cursor), auch wenn der Spike nur einen Cursor nutzt. Bearbeitungen sind Transaktionen über alle Auswahlen.
-- [ ] Encoding-Erkennung: UTF-8 (mit/ohne BOM), UTF-16 LE/BE mit BOM; Fallback Windows-1252. Gespeichert wird im ursprünglichen Encoding inkl. BOM. Das `Document` speichert die Herkunft (BOM, gültiges UTF-8, Rückfall).
-- [ ] Zeilenenden: LF, CRLF, CR erkennen; gemischte Zeilenenden bleiben beim Speichern **unverändert**, wenn nicht editiert.
-- [ ] Binärdatei-Erkennung (z. B. NUL-Bytes in den ersten 8 KB) mit eigenem Ergebnis statt Fehler/Absturz. UTF-16 ohne BOM (Null-Bytes nur an jeder zweiten Stelle) gilt nicht als binär.
-- [ ] Atomares Speichern: in temporäre Datei schreiben, dann umbenennen.
-- [ ] Große Dateien: Laden über `memmap2`, 100 MB in < 1 s bis `Document` bereit (Test mit generierter Datei, siehe Z5; darf vorerst als `#[ignore]`-Test laufen).
-- [ ] Undo/Redo für Einfügen/Löschen (einfacher Stack genügt); ein Eintrag speichert Transaktion und Auswahlen.
+- [x] `Document` auf Basis von `ropey`: laden, speichern, einfügen, löschen, Zeilenzugriff für einen sichtbaren Ausschnitt (`lines(start, count)`).
+- [x] ropey mit `default-features = false, features = ["cr_lines", "simd"]`: Nur LF, CR und CRLF trennen Zeilen, nicht U+2028, U+0085 oder Seitenvorschub (Test).
+- [x] Auswahlen als Liste (Anker, Cursor), auch wenn der Spike nur einen Cursor nutzt. Bearbeitungen sind Transaktionen über alle Auswahlen.
+- [x] Encoding-Erkennung: UTF-8 (mit/ohne BOM), UTF-16 LE/BE mit BOM; Fallback Windows-1252. Gespeichert wird im ursprünglichen Encoding inkl. BOM. Das `Document` speichert die Herkunft (BOM, gültiges UTF-8, Rückfall).
+- [x] Zeilenenden: LF, CRLF, CR erkennen; gemischte Zeilenenden bleiben beim Speichern **unverändert**, wenn nicht editiert.
+- [x] Binärdatei-Erkennung (z. B. NUL-Bytes in den ersten 8 KB) mit eigenem Ergebnis statt Fehler/Absturz. UTF-16 ohne BOM (Null-Bytes nur an jeder zweiten Stelle) gilt nicht als binär.
+- [x] Atomares Speichern: in temporäre Datei schreiben, dann umbenennen.
+- [x] Große Dateien: Laden über `memmap2`, 100 MB in < 1 s bis `Document` bereit (Test mit generierter Datei, siehe Z5; darf vorerst als `#[ignore]`-Test laufen).
+- [x] Undo/Redo für Einfügen/Löschen (einfacher Stack genügt); ein Eintrag speichert Transaktion und Auswahlen.
 
 **Prüfen:** `cargo test -p suni-core` – Tests decken jeden Punkt oben ab, inklusive Round-Trip (laden → speichern → Bytes identisch) für jede Fixture.
 
@@ -108,6 +108,8 @@ Alle Checkboxen Z1–Z6 abgehakt (oder als Blocker dokumentiert), CI grün, `doc
 ## Fortschritt
 
 **Z1 (3. Dezember 2026):** Workspace mit `suni-core`, `suni-app` (Binary `suni`), `xtask` und zusätzlich `suni-testdata` (gemeinsame Fixtures für Kern-Tests und `gen-testdata`). `cargo xtask check-core-deps` prüft, dass der Kern weder iced noch winit, wgpu, tiny-skia, softbuffer oder cosmic-text kennt. CI-Workflow `.github/workflows/ci.yml` (fmt, clippy, Tests, Release-Build, Binärgröße) und Lizenzprüfung mit `cargo-deny` (`deny.toml`, lokal: „licenses ok, bans ok, sources ok“); `about.toml`/`about.hbs` erzeugen `THIRD-PARTY-LICENSES.html`. Release-Profil: 21,3 MB → 9,8 MB (Platzhalter-Fenster). Auffällig: Der Programmname steht in `crates/suni-app/Cargo.toml` (`[[bin]]`), weil Cargo `[[bin]]` im virtuellen Workspace-Manifest nicht erlaubt. Die CI ist geschrieben, aber noch nie auf GitHub gelaufen (noch kein Repository).
+
+**Z2 (3. Dezember 2026):** `suni-core` mit `Document` (ropey ohne `unicode_lines`), Zeichensatz-Erkennung mit Herkunft (BOM, gültiges UTF-8, UTF-16-Muster, Rückfall Windows-1252), Binärerkennung, Zeilenende-Statistik, Auswahlliste mit Transaktionen über alle Auswahlen, Undo/Redo (gruppiert Tippen wortweise und Löschen), atomares Speichern (Rechte und Symlinks bleiben erhalten, nicht darstellbare Zeichen werden abgelehnt statt ersetzt). 35 Tests, darunter Round-Trip aller Fixtures. 100-MB-Logdatei: 203 ms bis `Document` bereit (Release, Linux, `cargo test --release -p suni-core -- --ignored`). Auffällig: Cursorbewegung läuft über Graphem-Cluster (unicode-segmentation, steckt über cosmic-text ohnehin im Programm).
 
 ## Blocker
 
