@@ -1,7 +1,9 @@
 //! Themes: built-in values, theme files with `extends`, and the contrast
 //! rules from docs/DESIGN.md.
 
-use strax_core::{Color, CursorShape, Severity, Theme};
+use std::fs;
+
+use strax_core::{Color, CursorShape, Settings, Severity, Theme};
 
 fn builtin(name: &str) -> Theme {
     Theme::builtin(name).unwrap_or_else(|| panic!("no built-in theme {name}"))
@@ -188,4 +190,123 @@ fn built_in_themes_keep_the_contrast_rules() {
             text_goal,
         );
     }
+}
+
+fn themes_folder(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    for (name, text) in files {
+        fs::write(dir.path().join(format!("{name}.toml")), text).expect("write theme");
+    }
+    dir
+}
+
+#[test]
+fn a_theme_file_with_three_colors_takes_the_rest_from_its_base() {
+    let dir = themes_folder(&[(
+        "paper",
+        "extends = \"light\"\n[editor]\nbackground = \"#FBF8EF\"\ncursor = \"#AA3300\"\nselection = \"#EADFC0\"\n",
+    )]);
+    let loaded = Theme::load("paper", Some(dir.path()));
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    let light = builtin("light");
+    let mut expected = light.editor;
+    expected.background = Color::rgb(0xFBF8EF);
+    expected.cursor = Color::rgb(0xAA3300);
+    expected.selection = Color::rgb(0xEADFC0);
+    assert_eq!(loaded.theme.editor, expected);
+    assert_eq!(loaded.theme.ui, light.ui);
+    assert_eq!(loaded.theme.name, "paper");
+}
+
+#[test]
+fn a_theme_file_can_extend_another_theme_file() {
+    let dir = themes_folder(&[
+        (
+            "base",
+            "extends = \"light\"\n[editor]\ncursor = \"#AA3300\"\n",
+        ),
+        (
+            "child",
+            "extends = \"base\"\n[editor]\nbackground = \"#FBF8EF\"\n",
+        ),
+    ]);
+    let loaded = Theme::load("child", Some(dir.path()));
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    assert_eq!(loaded.theme.editor.cursor, Color::rgb(0xAA3300));
+    assert_eq!(loaded.theme.editor.background, Color::rgb(0xFBF8EF));
+    let names: Vec<_> = loaded
+        .files
+        .iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["child.toml", "base.toml"]);
+}
+
+#[test]
+fn a_file_named_like_a_built_in_theme_extends_the_built_in_one() {
+    let dir = themes_folder(&[(
+        "dark",
+        "extends = \"dark\"\n[editor]\ncursor = \"#FF0000\"\n",
+    )]);
+    let loaded = Theme::load("dark", Some(dir.path()));
+    assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+    assert_eq!(loaded.theme.editor.cursor, Color::rgb(0xFF0000));
+    assert_eq!(
+        loaded.theme.editor.background,
+        builtin("dark").editor.background
+    );
+}
+
+#[test]
+fn a_cycle_of_theme_files_warns_and_stops() {
+    let dir = themes_folder(&[
+        ("one", "extends = \"two\"\n"),
+        ("two", "extends = \"one\"\n"),
+    ]);
+    let loaded = Theme::load("one", Some(dir.path()));
+    assert_eq!(loaded.theme.editor, builtin("dark").editor);
+    assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+    assert!(loaded.problems[0].to_string().contains("two.toml"));
+}
+
+#[test]
+fn a_broken_theme_file_falls_back_to_the_built_in_theme_and_names_the_line() {
+    let dir = themes_folder(&[("broken", "extends = \"light\"\n[editor\ncursor = 1\n")]);
+    let loaded = Theme::load("broken", Some(dir.path()));
+    assert_eq!(loaded.theme, builtin("dark"));
+    assert_eq!(loaded.problems.len(), 1);
+    let problem = &loaded.problems[0];
+    assert_eq!(problem.problem.line, 2);
+    assert_eq!(problem.problem.severity, Severity::Error);
+    assert!(problem.to_string().contains("broken.toml"), "{problem}");
+}
+
+#[test]
+fn an_unknown_theme_name_falls_back_with_a_message() {
+    let dir = themes_folder(&[]);
+    let loaded = Theme::load("sepia", Some(dir.path()));
+    assert_eq!(loaded.theme, builtin("dark"));
+    assert_eq!(loaded.problems.len(), 1);
+}
+
+#[test]
+fn built_in_themes_load_without_a_themes_folder() {
+    let loaded = Theme::load("high-contrast", None);
+    assert!(loaded.problems.is_empty());
+    assert!(loaded.files.is_empty());
+    assert_eq!(loaded.theme, builtin("high-contrast"));
+}
+
+#[test]
+fn the_system_appearance_picks_the_light_or_dark_theme() {
+    let mut settings = Settings {
+        theme: "high-contrast".into(),
+        ..Settings::default()
+    };
+    assert_eq!(settings.theme_for(Some(true)), "high-contrast");
+    settings.theme_light = Some("paper".into());
+    settings.theme_dark = Some("night".into());
+    assert_eq!(settings.theme_for(Some(false)), "paper");
+    assert_eq!(settings.theme_for(Some(true)), "night");
+    assert_eq!(settings.theme_for(None), "high-contrast");
 }

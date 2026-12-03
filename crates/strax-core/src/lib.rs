@@ -57,8 +57,8 @@ pub use settings::{
     SETTINGS_TEMPLATE, Settings, TabPosition,
 };
 pub use theme::{
-    Color, CursorShape, CursorStyle, DiffColors, EditorColors, Shadow, SyntaxStyle, Theme,
-    ThemeFonts, UiColors,
+    Color, CursorShape, CursorStyle, DiffColors, EditorColors, LoadedTheme, Shadow, SyntaxStyle,
+    Theme, ThemeFonts, ThemeProblem, UiColors,
 };
 
 /// Re-exported so callers can name legacy encodings such as Windows-1252.

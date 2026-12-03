@@ -100,8 +100,10 @@ pub struct Settings {
     /// Theme name: a built-in one (`dark`, `light`, `high-contrast`) or a file
     /// in the `themes` folder without `.toml`.
     pub theme: String,
-    /// If both are set, Strax follows the light/dark setting of the system.
+    /// Replaces `theme` while the system shows light windows; see
+    /// [`Settings::theme_for`].
     pub theme_light: Option<String>,
+    /// Replaces `theme` while the system shows dark windows.
     pub theme_dark: Option<String>,
     pub tab_position: TabPosition,
     pub show_invisibles: Invisibles,
@@ -193,8 +195,8 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 # renderer = "auto"
 
 # Theme: "dark", "light", "high-contrast" or the name of a file in the
-# themes folder (without .toml). With theme_light and theme_dark set,
-# Strax follows the light/dark setting of the system.
+# themes folder (without .toml). theme_light and theme_dark replace it
+# while the system shows light or dark windows.
 # theme = "dark"
 # theme_light = "light"
 # theme_dark = "dark"
@@ -239,6 +241,17 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 "#;
 
 impl Settings {
+    /// The theme to show: `theme_light` or `theme_dark` when set and the
+    /// system's appearance is known (`Some(true)` for dark), else `theme`.
+    pub fn theme_for(&self, system_dark: Option<bool>) -> &str {
+        let chosen = match system_dark {
+            Some(true) => self.theme_dark.as_deref(),
+            Some(false) => self.theme_light.as_deref(),
+            None => None,
+        };
+        chosen.unwrap_or(&self.theme)
+    }
+
     /// Reads a settings file. Problems come with their line; whatever could
     /// not be read keeps its default.
     pub fn parse(text: &str) -> (Self, Vec<Problem>) {

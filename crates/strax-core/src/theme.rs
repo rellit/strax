@@ -2,9 +2,13 @@
 //! (values from docs/DESIGN.md, section „Farben“); theme files in TOML extend
 //! one of them and change only what they name.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
 
-use crate::config::{Problem, Reader, Table};
+use crate::config::{Problem, Reader, Severity, Table};
 
 /// An sRGB colour with alpha.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -495,6 +499,54 @@ impl Theme {
         text: &str,
         resolve: &dyn Fn(&str) -> Option<Theme>,
     ) -> Result<(Theme, Vec<Problem>), Problem> {
+        Self::parse_with(text, None, &|name| {
+            resolve(name).ok_or_else(|| format!("unknown theme '{name}'"))
+        })
+    }
+
+    /// Loads the theme `name`: `<themes_dir>/<name>.toml` if it exists,
+    /// else the built-in theme of that name. Files may extend other files;
+    /// a file named like a built-in theme extends the built-in one. If the
+    /// theme cannot be used at all, the result is the built-in dark theme
+    /// and the problems say why.
+    pub fn load(name: &str, themes_dir: Option<&Path>) -> LoadedTheme {
+        let loader = Loader {
+            dir: themes_dir,
+            chain: RefCell::new(Vec::new()),
+            files: RefCell::new(Vec::new()),
+            problems: RefCell::new(Vec::new()),
+        };
+        let theme = match loader.resolve(name) {
+            Ok(theme) => theme,
+            Err(failure) => {
+                if !failure.reported {
+                    let path = loader.path_of(name);
+                    loader.report(
+                        &path,
+                        Problem {
+                            line: 0,
+                            message: format!("{}; using 'dark'", failure.reason),
+                            severity: Severity::Error,
+                        },
+                    );
+                }
+                DARK.theme()
+            }
+        };
+        LoadedTheme {
+            theme,
+            files: loader.files.into_inner(),
+            problems: loader.problems.into_inner(),
+        }
+    }
+
+    /// [`Theme::parse`] with a name for files without `name` and a resolver
+    /// that says why a base cannot be used.
+    fn parse_with(
+        text: &str,
+        default_name: Option<&str>,
+        resolve: &dyn Fn(&str) -> Result<Theme, String>,
+    ) -> Result<(Theme, Vec<Problem>), Problem> {
         let (mut reader, document) = Reader::parse(text)?;
         let mut table = reader.table(&document);
         table.warn_unknown(&[
@@ -502,17 +554,19 @@ impl Theme {
         ]);
         let base_name = table.string("extends").unwrap_or_else(|| "dark".into());
         let mut theme = match resolve(&base_name) {
-            Some(theme) => theme,
-            None => {
-                table.warn_value(
-                    "extends",
-                    format!("unknown theme '{base_name}'; using 'dark'"),
-                );
+            Ok(theme) => theme,
+            Err(reason) => {
+                table.warn_value("extends", format!("{reason}; using 'dark'"));
                 DARK.theme()
             }
         };
-        if let Some(name) = table.string("name") {
-            theme.name = name;
+        match table.string("name") {
+            Some(name) => theme.name = name,
+            None => {
+                if let Some(name) = default_name {
+                    theme.name = name.to_string();
+                }
+            }
         }
         if let Some(mut ui) = table.table("ui") {
             theme.ui.read(&mut ui);
@@ -537,6 +591,134 @@ impl Theme {
         let mut problems = reader.problems;
         problems.sort_by_key(|problem| problem.line);
         Ok((theme, problems))
+    }
+}
+
+/// A theme loaded with [`Theme::load`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedTheme {
+    pub theme: Theme,
+    /// The theme files it was read from, the named one first; watching them
+    /// is enough to reload the theme when one changes.
+    pub files: Vec<PathBuf>,
+    pub problems: Vec<ThemeProblem>,
+}
+
+/// A problem in a theme file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThemeProblem {
+    pub path: PathBuf,
+    /// Line 0 means the file as a whole (missing, unreadable).
+    pub problem: Problem,
+}
+
+impl fmt::Display for ThemeProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.problem.line == 0 {
+            write!(f, "{}: {}", self.path.display(), self.problem.message)
+        } else {
+            write!(f, "{}: {}", self.path.display(), self.problem)
+        }
+    }
+}
+
+/// Why a theme could not be used; `reported` when a problem for it was
+/// already recorded.
+struct Failure {
+    reason: String,
+    reported: bool,
+}
+
+/// Resolves theme names along an `extends` chain. The cells are needed
+/// because [`Theme::parse_with`] takes a plain `Fn` resolver that calls back
+/// into the loader for the next file.
+struct Loader<'d> {
+    dir: Option<&'d Path>,
+    /// Names of the files being read, outermost first.
+    chain: RefCell<Vec<String>>,
+    files: RefCell<Vec<PathBuf>>,
+    problems: RefCell<Vec<ThemeProblem>>,
+}
+
+impl Loader<'_> {
+    fn path_of(&self, name: &str) -> PathBuf {
+        let file = format!("{name}.toml");
+        self.dir
+            .map_or_else(|| PathBuf::from(&file), |dir| dir.join(&file))
+    }
+
+    fn report(&self, path: &Path, problem: Problem) {
+        self.problems.borrow_mut().push(ThemeProblem {
+            path: path.to_path_buf(),
+            problem,
+        });
+    }
+
+    fn resolve(&self, name: &str) -> Result<Theme, Failure> {
+        if self.chain.borrow().iter().any(|outer| outer == name) {
+            // A file named like a built-in theme extends the built-in one.
+            if let Some(theme) = Theme::builtin(name) {
+                return Ok(theme);
+            }
+            let mut circle = self.chain.borrow().clone();
+            circle.push(name.to_string());
+            return Err(Failure {
+                reason: format!(
+                    "themes extend each other in a circle ({})",
+                    circle.join(" -> ")
+                ),
+                reported: false,
+            });
+        }
+        let path = self.path_of(name);
+        if self.dir.is_none() || !path.is_file() {
+            return Theme::builtin(name).ok_or_else(|| Failure {
+                reason: format!("unknown theme '{name}'"),
+                reported: false,
+            });
+        }
+        self.read_file(name, &path)
+    }
+
+    fn read_file(&self, name: &str, path: &Path) -> Result<Theme, Failure> {
+        self.files.borrow_mut().push(path.to_path_buf());
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) => {
+                self.report(
+                    path,
+                    Problem {
+                        line: 0,
+                        message: format!("cannot be read: {error}"),
+                        severity: Severity::Error,
+                    },
+                );
+                return Err(Failure {
+                    reason: format!("theme '{name}' cannot be read"),
+                    reported: true,
+                });
+            }
+        };
+        self.chain.borrow_mut().push(name.to_string());
+        let result = Theme::parse_with(&text, Some(name), &|base| {
+            self.resolve(base).map_err(|failure| failure.reason)
+        });
+        self.chain.borrow_mut().pop();
+        match result {
+            Ok((theme, problems)) => {
+                for problem in problems {
+                    self.report(path, problem);
+                }
+                Ok(theme)
+            }
+            Err(problem) => {
+                self.report(path, problem);
+                Err(Failure {
+                    reason: format!("theme '{name}' has errors"),
+                    reported: true,
+                })
+            }
+        }
     }
 }
 
