@@ -613,3 +613,28 @@ fn a_document_shrinking_below_the_size_limit_is_parsed_again() {
         vec![Some(Highlight::Keyword); 2]
     );
 }
+
+// Threads
+
+#[test]
+fn syntax_can_parse_on_a_background_thread() {
+    let rope = Rope::from_str("fn a() {}\n");
+    let mut syntax = Syntax::new(Language::Rust).expect("Rust has a grammar");
+    let worker_rope = rope.clone();
+    let syntax = std::thread::spawn(move || {
+        syntax.parse(&worker_rope).expect("parses");
+        syntax
+    })
+    .join()
+    .expect("worker finishes");
+    assert_eq!(
+        highlights_of(&syntax, &rope, "fn"),
+        vec![Some(Highlight::Keyword); 2]
+    );
+}
+
+#[test]
+fn a_parse_result_can_be_shared_between_threads() {
+    fn shareable<T: Send + Sync + Clone>() {}
+    shareable::<SyntaxTree>();
+}
