@@ -551,6 +551,9 @@ impl App {
             Action::GoToLine => self.open_search(id, Mode::GoToLine),
             Action::FindNext => self.find_from_keys(id, false),
             Action::FindPrevious => self.find_from_keys(id, true),
+            Action::Copy => self.copy_to_clipboard(id, false),
+            Action::Cut => self.copy_to_clipboard(id, true),
+            Action::Paste => self.paste_from_clipboard(id),
         }
     }
 

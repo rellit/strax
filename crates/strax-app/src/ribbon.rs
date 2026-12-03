@@ -213,6 +213,27 @@ impl Shortcut {
         }
     }
 
+    /// Where VS Code gives Linux another key (its desktops and the cursor
+    /// keys take some Alt combinations): `linux` there, `other` elsewhere.
+    const fn per_system(linux: Self, other: Self) -> Self {
+        if cfg!(target_os = "linux") {
+            linux
+        } else {
+            other
+        }
+    }
+
+    /// Copy lines down: Shift+Alt+Down adds a cursor on Linux.
+    const fn duplicate_lines() -> Self {
+        Self::per_system(
+            Self {
+                command: true,
+                ..Self::shift_alt("Down")
+            },
+            Self::shift_alt("Down"),
+        )
+    }
+
     /// The combination as text for this system: `Ctrl+Shift+S`, on macOS
     /// `⇧⌘S`.
     pub fn label(self) -> String {
@@ -430,7 +451,7 @@ const HOME: &[Group] = &[
                 "Duplicate",
                 Icon::DuplicateLines,
                 "DU",
-                Some(Shortcut::shift_alt("Down")),
+                Some(Shortcut::duplicate_lines()),
                 "Copies the selected lines below them.",
             ),
             small(
@@ -716,7 +737,10 @@ const LANGUAGE: &[Group] = &[
                 "Comment block",
                 Icon::BlockComment,
                 "B",
-                Some(Shortcut::shift_alt("A")),
+                Some(Shortcut::per_system(
+                    Shortcut::command_shift("A"),
+                    Shortcut::shift_alt("A"),
+                )),
                 "Wraps the selection in a block comment, or unwraps it.",
             ),
         ],
@@ -1101,5 +1125,15 @@ mod tests {
         assert_eq!(save_as.label_for(false), "Ctrl+Shift+S");
         assert_eq!(save_as.label_for(true), "⇧⌘S");
         assert_eq!(Shortcut::shift_alt("A").label_for(false), "Shift+Alt+A");
+    }
+
+    #[test]
+    fn lines_are_duplicated_with_the_keys_vs_code_has_on_this_system() {
+        let label = Shortcut::duplicate_lines().label_for(false);
+        if cfg!(target_os = "linux") {
+            assert_eq!(label, "Ctrl+Shift+Alt+Down");
+        } else {
+            assert_eq!(label, "Shift+Alt+Down");
+        }
     }
 }

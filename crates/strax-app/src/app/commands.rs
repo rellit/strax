@@ -192,7 +192,7 @@ impl App {
             UiAction::NewWindow => self.open_window(WindowPlan::default()).1,
             UiAction::Settings => self.open_settings(id),
             UiAction::Exit => self.quit(),
-            UiAction::Paste => iced::clipboard::read().map(move |text| Message::Pasted(id, text)),
+            UiAction::Paste => self.paste_from_clipboard(id),
             UiAction::Cut => self.copy_to_clipboard(id, true),
             UiAction::Copy => self.copy_to_clipboard(id, false),
             UiAction::Undo => self.command(id, Command::Undo),
@@ -333,7 +333,7 @@ impl App {
 
     /// Copy, or cut: the document decides what goes on the clipboard (the
     /// selections, or whole lines without one).
-    fn copy_to_clipboard(&mut self, id: window::Id, cut: bool) -> Task<Message> {
+    pub(super) fn copy_to_clipboard(&mut self, id: window::Id, cut: bool) -> Task<Message> {
         let Some(copied) = self.active_document(id).map(Document::copy) else {
             return Task::none();
         };
@@ -343,6 +343,11 @@ impl App {
         let text = copied.text.clone();
         self.last_copy = Some(copied);
         iced::clipboard::write(text)
+    }
+
+    /// Paste: asks for the clipboard; [`App::paste`] gets it.
+    pub(super) fn paste_from_clipboard(&self, id: window::Id) -> Task<Message> {
+        iced::clipboard::read().map(move |text| Message::Pasted(id, text))
     }
 
     /// The clipboard arrived for Paste. When it still holds what Strax

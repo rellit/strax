@@ -468,12 +468,14 @@ Kriterien:
 
 ### Mehrfachcursor, Kopieren und Einfügen wie in VS Code
 
-Tastenkürzel (macOS: Cmd statt Strg, Option statt Alt):
+Tastenkürzel wie VS Code auf dem jeweiligen System (macOS: Cmd statt Strg, Option statt Alt):
 
 | Aktion | Tastenkürzel |
 | --- | --- |
+| Kopieren / Ausschneiden / Einfügen | Strg+C / Strg+X / Strg+V |
 | Cursor hinzufügen / entfernen | Alt+Klick |
 | Cursor darüber / darunter hinzufügen | Strg+Alt+↑ / ↓ (Linux: Umschalt+Alt+↑ / ↓, weil der Desktop Strg+Alt+Pfeil oft selbst belegt) |
+| Zeilen nach unten kopieren | Umschalt+Alt+↓ (Linux: Strg+Umschalt+Alt+↓, weil Umschalt+Alt+↓ dort einen Cursor hinzufügt) |
 | Nächstes Vorkommen der Auswahl hinzufügen (ohne Auswahl: Wort unter dem Cursor) | Strg+D |
 | Letztes Vorkommen überspringen | Strg+K, Strg+D |
 | Alle Vorkommen auswählen | Strg+Umschalt+L |
@@ -481,6 +483,8 @@ Tastenkürzel (macOS: Cmd statt Strg, Option statt Alt):
 | Spaltenauswahl | Umschalt+Alt+Ziehen oder Ziehen mit mittlerer Maustaste |
 | Letzten Cursor-Schritt zurücknehmen | Strg+U |
 | Zurück zu einem Cursor | Esc |
+
+Ebenfalls wie VS Code: Zeilen löschen Strg+Umschalt+K, Zeile kommentieren Strg+/, Block kommentieren Umschalt+Alt+A (Linux: Strg+Umschalt+A). Das Menüband zeigt in seinen Tooltips die Tasten des laufenden Systems.
 
 Verhalten:
 

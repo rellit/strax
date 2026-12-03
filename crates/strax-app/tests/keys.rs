@@ -336,6 +336,49 @@ fn cursors_are_added_above_and_below_with_the_platform_keys() {
 }
 
 #[test]
+fn lines_are_copied_down_with_the_platform_keys_of_vs_code() {
+    let down = named(NamedKey::ArrowDown);
+    // Linux gives Shift+Alt+Down to the cursors and adds Ctrl here.
+    let copy_down = if cfg!(target_os = "linux") {
+        control(shift(alt(down)))
+    } else {
+        shift(alt(down))
+    };
+    assert_eq!(
+        action(&copy_down, PAGE),
+        Some(Action::Edit(Command::DuplicateLines))
+    );
+}
+
+#[test]
+fn copy_cut_and_paste_shortcuts_go_to_the_clipboard() {
+    assert_eq!(action(&shortcut('c'), PAGE), Some(Action::Copy));
+    assert_eq!(action(&shortcut('x'), PAGE), Some(Action::Cut));
+    assert_eq!(action(&shortcut('v'), PAGE), Some(Action::Paste));
+}
+
+#[test]
+fn line_and_comment_shortcuts_send_their_commands() {
+    let block_comment = if cfg!(target_os = "linux") {
+        shift(shortcut('a'))
+    } else {
+        shift(alt(text("A")))
+    };
+    let cases = [
+        (shift(shortcut('k')), Command::DeleteLines),
+        (shortcut('/'), Command::ToggleLineComment),
+        (block_comment, Command::ToggleBlockComment),
+    ];
+    for (press, command) in cases {
+        assert_eq!(
+            action(&press, PAGE),
+            Some(Action::Edit(command)),
+            "{press:?}"
+        );
+    }
+}
+
+#[test]
 fn ctrl_k_then_ctrl_d_skips_an_occurrence() {
     let prefix = chord_prefix(&shortcut('k')).expect("Ctrl+K starts a chord");
     assert_eq!(
