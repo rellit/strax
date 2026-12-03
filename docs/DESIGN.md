@@ -54,7 +54,7 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 - Von links: Logo (32 px, Platzhalter), Knopf **Datei** (gefüllt in Akzentfarbe), die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen, Hell/Dunkel, Menüband ein-/ausklappen.
 - Der aktive Reiter ist eine Pille in `ui.ribbon` mit 1-px-Rand, inaktive Reiter sind Text in `ui.text_muted`.
 - Die Kopfzeile dient als Titelleiste: Ziehen verschiebt das Fenster, Doppelklick maximiert. Fensterknöpfe plattformgerecht: Windows und Linux rechts, macOS links (Ampel), dann rückt das Logo nach rechts.
-- **Vorbehalt:** Eine eigene Titelleiste braucht Client-Side-Decorations über winit/iced. Klappt das auf einer Plattform nicht sauber (Einrasten unter Windows, Wayland), bleibt die native Titelleiste und die Kopfzeile wird eine normale Leiste darunter. Wird in Phase 1 geprüft.
+- **Vorbehalt:** Eine eigene Titelleiste braucht Client-Side-Decorations über winit/iced. Klappt das auf einer Plattform nicht sauber (Einrasten unter Windows, Wayland), bleibt die native Titelleiste und die Kopfzeile wird eine normale Leiste darunter. Geprüft mit M10: vorerst native Titelleiste auf allen Plattformen, Begründung unter „Offene Punkte“.
 
 ### Das Datei-Menü
 
@@ -303,7 +303,11 @@ Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Status
 
 - **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links.
 - **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Zeilenumbruch und abschaltbare Zeilennummern sind nicht freigegeben und entfallen.
-- **Eigene Titelleiste** oder native: hängt an winit/iced, Prüfung in Phase 1.
+- **Eigene Titelleiste** oder native: geprüft mit M10 (3. Dezember 2026) an iced 0.14 und winit 0.30.13. Vorerst bleibt auf allen Plattformen die native Titelleiste; die Kopfzeile ist eine normale Leiste darunter. iced bietet für ein Fenster ohne Rahmen `decorations: false`, `window::drag`, `window::drag_resize`, `window::toggle_maximize` und `window::show_system_menu`. Das reicht nicht für eine saubere eigene Titelleiste:
+  - **Windows:** winit entfernt bei einem Fenster ohne Rahmen den Nicht-Client-Bereich (`WM_NCCALCSIZE`) und beantwortet `WM_NCHITTEST` nicht selbst; eine Rückmeldung für eigene Bereiche gibt es in winit nicht. Damit fehlen die Größenänderung am Rand (müsste über `drag_resize` aus unsichtbaren Randflächen nachgebaut werden) und das Einrastmenü von Windows 11, das nur erscheint, wenn der Maximieren-Knopf `HTMAXBUTTON` meldet. Beides ginge nur über eine eigene Fensterprozedur am iced vorbei (unsafe, Plattformcode im Fenster), genau das „Einrasten“, das der Vorbehalt oben nennt. Ziehen an den Bildschirmrand würde mit `window::drag` funktionieren.
+  - **Linux:** Unter X11 und unter Wayland ohne Server-Rahmen (GNOME) zeichnet sonst der Fenstermanager bzw. winit (sctk-adwaita) Rahmen und Knöpfe passend zum System. Ohne Rahmen müssten Ränder, Knöpfe, Doppelklick und das Fenstermenü nachgebaut werden, und die Knöpfe sähen anders aus als bei den anderen Programmen auf demselben Desktop.
+  - **macOS:** möglich über `fullsize_content_view`, `titlebar_transparent` und `title_hidden`; die Ampel bleibt dann vom System und liegt über der Kopfzeile. Hier nicht prüfbar (kein Mac, die CI baut nur), darum noch nicht eingebaut. Das ist der naheliegende erste Schritt, wenn Tim es auf einem Mac ansehen kann.
+  - Die native Titelleiste kostet keine Startzeit und verhält sich in VMs und über Remote Desktop wie bei jedem anderen Programm. Preis: etwa 30 px Höhe mehr als im Entwurf. Neu prüfen, wenn winit eine Rückmeldung für Hit-Tests anbietet.
 - **Schriften:** entschieden (3. Dezember 2026): JetBrains Mono wird mitgeliefert; die Oberfläche nutzt die Systemschrift, gefunden über feste Pfade je Plattform ohne Suche.
 
 ## Prüfschritte für Tim
