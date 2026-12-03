@@ -1,0 +1,600 @@
+//! The header and the ribbon (docs/DESIGN.md, "Kopfzeile", "Menüband"):
+//! logo, File button, ribbon tabs, the active file and the buttons on the
+//! right; below it the ribbon card with the groups of the chosen tab. Only
+//! the chosen tab is built; tooltips are laid out when they open.
+
+use std::time::Duration;
+
+use iced::font::Weight;
+use iced::widget::{
+    Column, Row, Space, button, column, container, float, row, scrollable, stack, text, tooltip,
+};
+use iced::{Alignment, Element, Length, Padding, Vector};
+
+use strax_app::icons::Icon;
+use strax_app::ribbon::{FILE_KEY_TIP, Group, Item, ItemSize, RibbonTab, UiAction};
+use strax_core::{Indentation, LineEnding, Settings};
+
+use super::App;
+use super::WindowEvent;
+use super::chrome::{Origin, Popup, TipLevel, UiEvent};
+use super::look::{self, Look};
+use super::workspace::{Tab, Window};
+use crate::icon::icon;
+use crate::popover::{Placement, Popover};
+
+/// DESIGN.md: tooltips after 600 ms.
+const TOOLTIP_DELAY: Duration = Duration::from_millis(600);
+const LARGE_ICON: f32 = 28.0;
+const SMALL_ICON: f32 = 19.0;
+const SMALL_HEIGHT: f32 = 40.0;
+const SPACING: f32 = 4.0;
+
+/// What a ribbon button shows beyond its fixed data.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemState {
+    pub enabled: bool,
+    /// A switched-on toggle (DESIGN.md: `accent.soft` with `accent.strong`).
+    pub on: bool,
+    /// Replaces the fixed label (current character set, language, width).
+    pub label: Option<String>,
+}
+
+pub(super) fn ui(event: UiEvent) -> WindowEvent {
+    WindowEvent::Ui(event)
+}
+
+impl App {
+    /// The state of a button for the active tab of `window`.
+    pub(super) fn item_state(&self, window: &Window, action: UiAction) -> ItemState {
+        let document = window.active().and_then(Tab::document);
+        let settings = &self.settings;
+        let mut state = ItemState {
+            enabled: !action.awaits_wiring(),
+            on: false,
+            label: None,
+        };
+        let needs_document = !matches!(
+            action,
+            UiAction::New
+                | UiAction::Open
+                | UiAction::OpenRecent
+                | UiAction::OpenFolder
+                | UiAction::NewWindow
+                | UiAction::Settings
+                | UiAction::Exit
+                | UiAction::TabsTop
+                | UiAction::TabsLeft
+                | UiAction::TabsRight
+                | UiAction::Whitespace
+                | UiAction::LineEndingMarks
+                | UiAction::ThemeLight
+                | UiAction::ThemeDark
+                | UiAction::ThemeHighContrast
+                | UiAction::ThemeSystem
+                | UiAction::ToggleRibbon
+                | UiAction::ToggleDarkLight
+                | UiAction::SaveAll
+        );
+        if needs_document && document.is_none() {
+            state.enabled = false;
+        }
+        match action {
+            UiAction::TabsTop => state.on = settings.tab_position == strax_core::TabPosition::Top,
+            UiAction::TabsLeft => {
+                state.on = settings.tab_position == strax_core::TabPosition::Left;
+            }
+            UiAction::TabsRight => {
+                state.on = settings.tab_position == strax_core::TabPosition::Right;
+            }
+            UiAction::Whitespace => {
+                state.on = settings.show_invisibles == strax_core::Invisibles::All;
+            }
+            UiAction::LineEndingMarks => state.on = settings.show_line_endings,
+            UiAction::ThemeLight => state.on = theme_choice(settings) == Some("light"),
+            UiAction::ThemeDark => state.on = theme_choice(settings) == Some("dark"),
+            UiAction::ThemeHighContrast => {
+                state.on = theme_choice(settings) == Some("high-contrast");
+            }
+            UiAction::ThemeSystem => state.on = follows_system(settings),
+            UiAction::EncodingMenu => {
+                state.label = document.map(|document| document.encoding().encoding.name().into());
+            }
+            UiAction::ReopenWithEncoding => {
+                state.enabled &= document.is_some_and(|document| document.path().is_some());
+            }
+            UiAction::LineFeed => state.on = document_eol(window) == Some(LineEnding::Lf),
+            UiAction::CarriageReturnLineFeed => {
+                state.on = document_eol(window) == Some(LineEnding::CrLf);
+            }
+            UiAction::CarriageReturn => state.on = document_eol(window) == Some(LineEnding::Cr),
+            UiAction::IndentSpaces => {
+                state.on = document.is_some_and(|document| {
+                    matches!(document.indentation(), Indentation::Spaces(_))
+                });
+            }
+            UiAction::IndentTabs => {
+                state.on = document
+                    .is_some_and(|document| matches!(document.indentation(), Indentation::Tabs(_)));
+            }
+            UiAction::IndentWidth => {
+                state.label =
+                    document.map(|document| format!("Width: {}", document.indentation().width()));
+            }
+            UiAction::LanguageMenu => {
+                state.label = document.map(|document| document.language().name().into());
+            }
+            UiAction::RecordMacro => {
+                state.on = self.macros.is_recording();
+                if state.on {
+                    state.label = Some("Stop".into());
+                }
+            }
+            UiAction::PlayMacro => state.enabled &= self.recorded_macro.is_some(),
+            _ => {}
+        }
+        state
+    }
+
+    /// Header: logo, File, ribbon tabs, the file, and the buttons on the
+    /// right. With the ribbon collapsed and opened, the ribbon hangs below.
+    pub(super) fn header<'a>(&'a self, window: &'a Window, look: Look) -> Element<'a, WindowEvent> {
+        let chrome = &window.chrome;
+        let tips = chrome
+            .key_tips
+            .as_ref()
+            .filter(|tips| tips.level == TipLevel::Header);
+        let mut left = Row::new()
+            .spacing(6)
+            .align_y(Alignment::Center)
+            .push(container(icon(Icon::Logo, 32.0, look.accent)).padding([0, 6]));
+        left = left.push(self.file_button(window, look, tips.is_some()));
+        for tab in RibbonTab::ALL {
+            let chosen =
+                tab == chrome.ribbon_tab && (!self.session.ribbon_collapsed || chrome.peek);
+            let label = text(tab.name())
+                .font(look.weight(if chosen {
+                    Weight::Semibold
+                } else {
+                    Weight::Medium
+                }))
+                .size(look::TEXT_UI)
+                .color(if chosen { look.text } else { look.text_muted });
+            let pill = button(label)
+                .padding([8, 14])
+                .on_press(ui(UiEvent::ChooseRibbonTab(tab)))
+                .style(move |_, status| {
+                    let mut style = look.flat_button(status, 10.0, false, false);
+                    if chosen {
+                        style.background = Some(look.ribbon.into());
+                        style.border = iced::Border::default()
+                            .rounded(10.0)
+                            .color(look.border)
+                            .width(1.0);
+                    }
+                    style.text_color = if chosen { look.text } else { look.text_muted };
+                    style
+                });
+            left = left.push(key_tip(pill.into(), tips.map(|_| tab.key_tip()), look));
+        }
+        let title = window.active().map(|tab| {
+            let folder = tab
+                .path
+                .as_deref()
+                .and_then(|path| path.parent())
+                .and_then(|folder| folder.file_name())
+                .map(|name| format!("  ·  {}", name.to_string_lossy()))
+                .unwrap_or_default();
+            text(format!("{}{folder}", tab.label()))
+                .font(look.font)
+                .size(look::TEXT_UI)
+                .color(look.text_muted)
+                .wrapping(text::Wrapping::None)
+        });
+        let collapsed = self.session.ribbon_collapsed;
+        let dark = self.theme.source.editor.background.relative_luminance() < 0.2;
+        let right = row![
+            self.header_button(window, UiAction::Find, Icon::Search, "Find", look),
+            self.header_button(
+                window,
+                UiAction::ToggleDarkLight,
+                if dark { Icon::Sun } else { Icon::Moon },
+                if dark {
+                    "Light colours"
+                } else {
+                    "Dark colours"
+                },
+                look,
+            ),
+            self.header_button(
+                window,
+                UiAction::ToggleRibbon,
+                if collapsed {
+                    Icon::ChevronDown
+                } else {
+                    Icon::ChevronUp
+                },
+                if collapsed {
+                    "Show the ribbon (Ctrl+F1)"
+                } else {
+                    "Collapse the ribbon (Ctrl+F1)"
+                },
+                look,
+            ),
+        ]
+        .spacing(2)
+        .align_y(Alignment::Center);
+        let bar = row![
+            left,
+            container(title.map_or_else(|| Element::from(Space::new()), Element::from))
+                .width(Length::Fill)
+                .padding([0, 16])
+                .align_x(Alignment::Center)
+                .clip(true),
+            right,
+        ]
+        .align_y(Alignment::Center)
+        .height(look::HEADER_HEIGHT)
+        .padding(Padding::from([0, 10]));
+        let peek = (collapsed && chrome.peek).then(|| {
+            container(self.ribbon(window, look))
+                .padding([0, look::RIBBON_MARGIN as u16])
+                .width(Length::Fill)
+                .into()
+        });
+        Popover::new(bar)
+            .popup(peek)
+            .placement(Placement::Below)
+            .gap(0.0)
+            .on_dismiss(ui(UiEvent::Dismiss))
+            .into()
+    }
+
+    fn file_button<'a>(
+        &'a self,
+        window: &'a Window,
+        look: Look,
+        tip: bool,
+    ) -> Element<'a, WindowEvent> {
+        let open = matches!(window.chrome.popup, Some(Popup::FileMenu { .. }));
+        let file = button(
+            text("File")
+                .font(look.weight(Weight::Semibold))
+                .size(look::TEXT_UI)
+                .color(look.accent_on),
+        )
+        .padding([8, 16])
+        .on_press(ui(UiEvent::Toggle(Popup::FileMenu { recent: false })))
+        .style(move |_, status| look.accent_button(status, 10.0));
+        let popup = if let Some(Popup::Picker(picker, Origin::FileMenu)) = &window.chrome.popup {
+            Some(self.picker(window, *picker, Origin::FileMenu, look))
+        } else if open {
+            Some(self.file_menu(window, look))
+        } else {
+            None
+        };
+        let file = Popover::new(key_tip(file.into(), tip.then_some(FILE_KEY_TIP), look))
+            .popup(popup)
+            .on_dismiss(ui(UiEvent::Dismiss));
+        file.into()
+    }
+
+    fn header_button<'a>(
+        &'a self,
+        window: &'a Window,
+        action: UiAction,
+        glyph: Icon,
+        name: &'a str,
+        look: Look,
+    ) -> Element<'a, WindowEvent> {
+        let state = self.item_state(window, action);
+        let color = if state.enabled {
+            look.text
+        } else {
+            look.disabled()
+        };
+        let mut press = button(container(icon(glyph, 20.0, color)).center(Length::Fill))
+            .width(42)
+            .height(42)
+            .style(move |_, status| look.flat_button(status, 10.0, false, false));
+        if state.enabled {
+            press = press.on_press(ui(UiEvent::Action(action)));
+        }
+        let tip = container(
+            text(if state.enabled {
+                name
+            } else {
+                "Find comes with the search bar"
+            })
+            .font(look.font)
+            .size(look::TEXT_STATUS)
+            .color(look.text),
+        )
+        .padding([6, 10])
+        .style(move |_| look.menu());
+        tooltip(press, tip, tooltip::Position::Bottom)
+            .delay(TOOLTIP_DELAY)
+            .gap(4)
+            .into()
+    }
+
+    /// The ribbon card of the chosen tab.
+    pub(super) fn ribbon<'a>(&'a self, window: &'a Window, look: Look) -> Element<'a, WindowEvent> {
+        let tab = window.chrome.ribbon_tab;
+        let mut index = 0;
+        let mut groups = Row::new().height(Length::Fill).align_y(Alignment::Start);
+        for (number, group) in tab.groups().iter().enumerate() {
+            if number > 0 {
+                groups = groups.push(
+                    container(Space::new())
+                        .width(1)
+                        .height(Length::Fill)
+                        .padding([10, 0])
+                        .style(move |_| look.fill(look.border)),
+                );
+            }
+            groups = groups.push(self.group(window, group, &mut index, look));
+        }
+        let groups =
+            scrollable(groups.padding([6, 6])).direction(scrollable::Direction::Horizontal(
+                scrollable::Scrollbar::new().width(4).scroller_width(4),
+            ));
+        container(groups)
+            .width(Length::Fill)
+            .height(look::RIBBON_HEIGHT)
+            .style(move |_| look.card(look.ribbon, 14.0, look.faint_shadow()))
+            .into()
+    }
+
+    fn group<'a>(
+        &'a self,
+        window: &'a Window,
+        group: &'a Group,
+        index: &mut usize,
+        look: Look,
+    ) -> Element<'a, WindowEvent> {
+        let mut columns = Row::new().spacing(SPACING).height(Length::Fill);
+        let mut stacked: Vec<Element<'a, WindowEvent>> = Vec::new();
+        for item in group.items {
+            let button = self.ribbon_button(window, item, *index, look);
+            *index += 1;
+            match item.size {
+                ItemSize::Large => columns = columns.push(button),
+                ItemSize::Small => {
+                    stacked.push(button);
+                    if stacked.len() == 2 {
+                        columns = columns.push(
+                            Column::with_children(std::mem::take(&mut stacked)).spacing(SPACING),
+                        );
+                    }
+                }
+            }
+        }
+        if !stacked.is_empty() {
+            columns = columns.push(Column::with_children(stacked).spacing(SPACING));
+        }
+        column![
+            columns,
+            text(group.name)
+                .font(look.font)
+                .size(look::TEXT_GROUP)
+                .color(look.text_muted)
+                .wrapping(text::Wrapping::None),
+        ]
+        .align_x(Alignment::Center)
+        .spacing(2)
+        .padding([0, 6])
+        .into()
+    }
+
+    fn ribbon_button<'a>(
+        &'a self,
+        window: &'a Window,
+        item: &'a Item,
+        index: usize,
+        look: Look,
+    ) -> Element<'a, WindowEvent> {
+        let state = self.item_state(window, item.action);
+        let focused = window.chrome.focus == Some(index);
+        let color = if !state.enabled {
+            look.disabled()
+        } else if state.on {
+            look.accent_strong
+        } else {
+            look.text
+        };
+        let label = state
+            .label
+            .clone()
+            .unwrap_or_else(|| item.label.to_string());
+        let content: Element<'a, WindowEvent> = match item.size {
+            ItemSize::Large => column![
+                icon(item.icon, LARGE_ICON, color),
+                text(label)
+                    .font(look.weight(Weight::Medium))
+                    .size(look::TEXT_LARGE_BUTTON)
+                    .color(color)
+                    .wrapping(text::Wrapping::None),
+                // At least 76 pixels wide with the padding.
+                Space::new().width(60),
+            ]
+            .spacing(4)
+            .align_x(Alignment::Center)
+            .into(),
+            ItemSize::Small => row![
+                icon(item.icon, SMALL_ICON, color),
+                text(label)
+                    .font(look.font)
+                    .size(look::TEXT_SMALL_BUTTON)
+                    .color(color)
+                    .wrapping(text::Wrapping::None),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .into(),
+        };
+        let on = state.on;
+        let mut press = match item.size {
+            ItemSize::Large => button(container(content).center_y(Length::Fill))
+                .padding([4, 8])
+                .height(2.0 * SMALL_HEIGHT + SPACING),
+            ItemSize::Small => button(container(content).center_y(Length::Fill))
+                .padding([0, 10])
+                .height(SMALL_HEIGHT),
+        }
+        .style(move |_, status| look.flat_button(status, 9.0, on, focused));
+        if state.enabled {
+            press = press.on_press(ui(UiEvent::Action(item.action)));
+        }
+        let tips = window
+            .chrome
+            .key_tips
+            .as_ref()
+            .filter(|tips| tips.level == TipLevel::Ribbon);
+        let tip = tips
+            .filter(|tips| item.key_tip.starts_with(tips.typed.as_str()))
+            .map(|_| item.key_tip);
+        let press = key_tip(press.into(), tip, look);
+        let popup = match &window.chrome.popup {
+            Some(Popup::Picker(picker, Origin::Ribbon(action))) if *action == item.action => {
+                Some(self.picker(window, *picker, Origin::Ribbon(item.action), look))
+            }
+            _ => None,
+        };
+        if popup.is_some() {
+            return Popover::new(press)
+                .popup(popup)
+                .on_dismiss(ui(UiEvent::Dismiss))
+                .into();
+        }
+        if tips.is_some() {
+            // No tooltips over key tips.
+            return press;
+        }
+        tooltip(
+            press,
+            item_tooltip(item, &state, look),
+            tooltip::Position::Bottom,
+        )
+        .delay(TOOLTIP_DELAY)
+        .gap(6)
+        .into()
+    }
+}
+
+/// Name, shortcut, the sentence of explanation, and the state of toggles.
+fn item_tooltip<'a>(item: &'a Item, state: &ItemState, look: Look) -> Element<'a, WindowEvent> {
+    let mut heading = Row::new().spacing(12).push(
+        text(item.label)
+            .font(look.weight(Weight::Semibold))
+            .size(look::TEXT_STATUS)
+            .color(look.text),
+    );
+    if let Some(shortcut) = item.shortcut {
+        heading = heading.push(
+            text(shortcut.label())
+                .font(look.font)
+                .size(look::TEXT_STATUS)
+                .color(look.text_muted),
+        );
+    }
+    let mut body = Column::new().spacing(4).push(heading).push(
+        text(item.explanation)
+            .font(look.font)
+            .size(look::TEXT_STATUS)
+            .color(look.text),
+    );
+    if item.action.awaits_wiring() {
+        body = body.push(
+            text("Not available yet.")
+                .font(look.font)
+                .size(look::TEXT_STATUS)
+                .color(look.text_muted),
+        );
+    } else if is_toggle(item.action) {
+        body = body.push(
+            text(if state.on {
+                "Switched on."
+            } else {
+                "Switched off."
+            })
+            .font(look.font)
+            .size(look::TEXT_STATUS)
+            .color(look.text_muted),
+        );
+    }
+    container(body)
+        .padding([8, 12])
+        .max_width(320)
+        .style(move |_| look.menu())
+        .into()
+}
+
+fn is_toggle(action: UiAction) -> bool {
+    matches!(
+        action,
+        UiAction::Whitespace | UiAction::LineEndingMarks | UiAction::RecordMacro
+    )
+}
+
+/// `content` with its key tip below it, while key tips are shown.
+pub(super) fn key_tip<'a>(
+    content: Element<'a, WindowEvent>,
+    tip: Option<&'a str>,
+    look: Look,
+) -> Element<'a, WindowEvent> {
+    let Some(tip) = tip else {
+        return content;
+    };
+    let badge = container(
+        text(tip)
+            .font(look.weight(Weight::Semibold))
+            .size(look::TEXT_GROUP)
+            .color(look.ribbon),
+    )
+    .padding([1, 5])
+    .style(move |_| container::Style {
+        background: Some(look.text.into()),
+        border: iced::Border::default().rounded(4.0),
+        ..container::Style::default()
+    });
+    // Floating below the lower edge, so the badge does not hide the label.
+    let badge = float(badge).translate(|_, _| Vector::new(0.0, 10.0));
+    stack![
+        content,
+        container(badge)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::End),
+    ]
+    .into()
+}
+
+/// The theme the settings name when they do not follow the system.
+fn theme_choice(settings: &Settings) -> Option<&str> {
+    (!follows_system(settings)).then_some(settings.theme.as_str())
+}
+
+/// Light and dark come from the system's appearance.
+pub(super) fn follows_system(settings: &Settings) -> bool {
+    settings.theme_light.is_some() || settings.theme_dark.is_some()
+}
+
+fn document_eol(window: &Window) -> Option<LineEnding> {
+    let document = window.active().and_then(Tab::document)?;
+    let stats = document.line_ending_stats();
+    if stats.is_mixed() {
+        return None;
+    }
+    Some(document.line_ending())
+}
+
+/// Text in the muted colour, for hints in menus.
+pub(super) fn muted<'a>(content: impl text::IntoFragment<'a>, look: Look) -> text::Text<'a> {
+    text(content)
+        .font(look.font)
+        .size(look::TEXT_STATUS)
+        .color(look.text_muted)
+        .wrapping(text::Wrapping::None)
+}

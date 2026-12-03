@@ -851,7 +851,7 @@ pub const FILE_MENU: &[Option<Item>] = &[
     Some(small(
         UiAction::OpenRecent,
         "Open recent",
-        Icon::ChevronRight,
+        Icon::Reopen,
         "R",
         None,
         "Files you opened lately.",

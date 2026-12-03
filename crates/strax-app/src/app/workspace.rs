@@ -11,6 +11,7 @@ use strax_app::restore::{WindowPlan, worth_keeping};
 use strax_app::tabs::{TabId, TabList};
 use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 
+use super::chrome::Chrome;
 use crate::editor::ViewState;
 use crate::measure::FrameProbe;
 
@@ -173,6 +174,8 @@ pub enum Question {
         path: Option<PathBuf>,
         then_close: bool,
     },
+    /// Something went wrong; the text says what. Only OK.
+    Problem { title: String },
 }
 
 /// The answers a question offers.
@@ -184,6 +187,8 @@ pub enum Answer {
     Cancel,
 }
 
+/// A question about a tab, or a problem to report (then `tab` is the tab
+/// that was active).
 #[derive(Debug, Clone)]
 pub struct Prompt {
     pub tab: TabId,
@@ -204,6 +209,7 @@ impl Prompt {
                 ("Save Anyway", Answer::SaveAnyway),
                 ("Cancel", Answer::Cancel),
             ],
+            Question::Problem { .. } => &[("OK", Answer::Cancel)],
         }
     }
 }
@@ -220,6 +226,8 @@ pub struct Window {
     pub prompt: Option<Prompt>,
     /// The window closes and asks about unsaved tabs one by one.
     pub closing: bool,
+    /// Menus, key tips and dragging in the header, ribbon and tab bar.
+    pub chrome: Chrome,
 }
 
 impl Window {

@@ -1,0 +1,263 @@
+//! Themes at run time: the theme the settings and the system's appearance
+//! ask for, loaded with the theme files it extends; reloaded when one of
+//! them changes or the appearance changes; problems shown with file and
+//! line. Watching starts after the first frame.
+
+use std::path::{Path, PathBuf};
+use std::process::Child;
+use std::sync::Arc;
+use std::time::Duration;
+
+use iced::futures::channel::mpsc;
+use iced::{Font, Task};
+use notify::{RecursiveMode, Watcher};
+
+use strax_app::appearance;
+use strax_app::folders::Folders;
+use strax_core::{LoadedTheme, RemoteMode, Settings, Theme, ThemeProblem};
+
+use super::background::after;
+use super::look::Look;
+use super::ribbon_view::follows_system;
+use super::workspace::{Prompt, Question};
+use super::{App, Message};
+use crate::fonts;
+use crate::theme::EditorTheme;
+
+/// Editors often save in several steps; wait before reading again.
+const SETTLE: Duration = Duration::from_millis(150);
+
+/// What the application knows about its themes.
+#[derive(Default)]
+pub struct Themes {
+    /// `Some(true)` while the system shows dark windows; `None` unknown.
+    pub system_dark: Option<bool>,
+    /// The theme files the shown theme was read from.
+    files: Vec<PathBuf>,
+    /// Problems already shown, so a reload does not show them again.
+    reported: Vec<ThemeProblem>,
+    watcher: Option<notify::RecommendedWatcher>,
+    reload_pending: bool,
+    /// `gdbus monitor` for the appearance on Linux.
+    monitor: Option<Child>,
+}
+
+impl std::fmt::Debug for Themes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Themes")
+            .field("system_dark", &self.system_dark)
+            .field("files", &self.files)
+            .field("watching", &self.watcher.is_some())
+            .finish()
+    }
+}
+
+/// The folder with the theme files.
+pub fn themes_dir(folders: Option<&Folders>) -> Option<PathBuf> {
+    folders.map(|folders| folders.config.join("themes"))
+}
+
+/// The theme the settings ask for at the given appearance, with the editor
+/// look built from it.
+pub fn load(
+    settings: &Settings,
+    themes_dir: Option<&Path>,
+    system_dark: Option<bool>,
+) -> LoadedTheme {
+    Theme::load(settings.theme_for(system_dark), themes_dir)
+}
+
+/// The editor font: the settings', else the theme's, else the bundled one.
+pub fn editor_font(settings: &Settings, theme: &Theme) -> Font {
+    match settings
+        .font_family
+        .as_ref()
+        .or(theme.font.editor_family.as_ref())
+    {
+        // Fonts are named by `&'static str` in iced; a family set by the
+        // user lives as long as the program, so leaking it once per change
+        // is the honest lifetime.
+        Some(family) if family != fonts::EDITOR_FAMILY => {
+            Font::with_name(Box::leak(family.clone().into_boxed_str()))
+        }
+        _ => Font::with_name(fonts::EDITOR_FAMILY),
+    }
+}
+
+/// Shadows go in the remote mode (DESIGN.md, "Bewegung und Remote-Modus").
+/// Detecting a remote session is not done here; `on` forces it.
+pub fn remote(settings: &Settings) -> bool {
+    settings.remote_mode == RemoteMode::On
+}
+
+/// iced's own widgets (scroll bars, text inputs) in the theme's colours.
+fn iced_theme(look: &Look) -> iced::Theme {
+    iced::Theme::custom(
+        "Strax",
+        iced::theme::Palette {
+            background: look.chrome,
+            text: look.text,
+            primary: look.accent,
+            success: look.accent,
+            warning: look.warning,
+            danger: look.warning,
+        },
+    )
+}
+
+impl App {
+    /// Shows `loaded`: editor and chrome take its colours; new problems are
+    /// reported in a dialog.
+    pub(super) fn show_theme(&mut self, loaded: LoadedTheme) {
+        let font = editor_font(&self.settings, &loaded.theme);
+        let mut editor = EditorTheme::new(Arc::new(loaded.theme), font, self.theme.zoom);
+        if let Some(size) = self.settings.font_size {
+            let scale = f32::from(editor.zoom) / 100.0;
+            editor.font_size = size * scale;
+        }
+        self.theme = editor;
+        self.remote = remote(&self.settings);
+        self.look = self.chrome_look();
+        self.iced_theme = iced_theme(&self.look);
+        self.themes.files = loaded.files;
+        if loaded.problems != self.themes.reported {
+            self.themes.reported = loaded.problems.clone();
+            self.report_theme_problems(&loaded.problems);
+        }
+    }
+
+    /// Loads the theme again from the settings, the appearance and the
+    /// files.
+    pub(super) fn reload_theme(&mut self) {
+        self.themes.reload_pending = false;
+        let dir = themes_dir(self.folders.as_ref());
+        let loaded = load(&self.settings, dir.as_deref(), self.themes.system_dark);
+        self.show_theme(loaded);
+    }
+
+    /// The system's appearance changed (or is known for the first time).
+    pub(super) fn on_appearance(&mut self, dark: Option<bool>) {
+        if self.themes.system_dark == dark {
+            return;
+        }
+        self.themes.system_dark = dark;
+        if follows_system(&self.settings) {
+            self.reload_theme();
+        }
+    }
+
+    /// The problems of a theme as a dialog in the window in front.
+    fn report_theme_problems(&mut self, problems: &[ThemeProblem]) {
+        if problems.is_empty() {
+            return;
+        }
+        let lines: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        let target = self
+            .focused
+            .or_else(|| self.windows.first().map(|(id, _)| *id));
+        let Some(window) = target.and_then(|id| self.window_mut(id)) else {
+            return;
+        };
+        let Some(tab) = window.tabs.active_id() else {
+            return;
+        };
+        if window.prompt.is_some() {
+            return;
+        }
+        window.prompt = Some(Prompt {
+            tab,
+            question: Question::Problem {
+                title: "The theme has problems".into(),
+            },
+            text: lines.join("\n"),
+        });
+    }
+
+    /// After the first frame: watch the theme files, and on Linux ask the
+    /// desktop for its appearance when the settings follow it.
+    pub(super) fn start_theme_watch(&mut self) -> Task<Message> {
+        Task::batch([self.watch_themes(), self.watch_appearance()])
+    }
+
+    pub(super) fn stop_theme_watch(&mut self) {
+        self.themes.watcher = None;
+        if let Some(mut monitor) = self.themes.monitor.take() {
+            let _ = monitor.kill();
+            let _ = monitor.wait();
+        }
+    }
+
+    fn watch_themes(&mut self) -> Task<Message> {
+        if self.themes.watcher.is_some() || self.startup.bench {
+            return Task::none();
+        }
+        let Some(dir) = themes_dir(self.folders.as_ref()).filter(|dir| dir.is_dir()) else {
+            return Task::none();
+        };
+        let (sender, receiver) = mpsc::unbounded();
+        let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+            if let Ok(event) = event
+                && !event.kind.is_access()
+            {
+                let _ = sender.unbounded_send(event.paths);
+            }
+        });
+        let watched = watcher.and_then(|mut watcher| {
+            watcher
+                .watch(&dir, RecursiveMode::NonRecursive)
+                .map(|()| watcher)
+        });
+        match watched {
+            Ok(watcher) => {
+                self.themes.watcher = Some(watcher);
+                Task::run(receiver, Message::ThemeFilesChanged)
+            }
+            Err(_) => Task::none(),
+        }
+    }
+
+    /// A file in the themes folder changed: reload when the theme shown
+    /// was read from it, or when the theme fell back because a file was
+    /// missing.
+    pub(super) fn on_theme_files_changed(&mut self, paths: Vec<PathBuf>) -> Task<Message> {
+        let ours = paths.iter().any(|path| {
+            self.themes.files.contains(path)
+                || path
+                    .file_stem()
+                    .is_some_and(|stem| stem == self.settings.theme_for(self.themes.system_dark))
+        });
+        if !ours || self.themes.reload_pending {
+            return Task::none();
+        }
+        self.themes.reload_pending = true;
+        after(SETTLE).map(|()| Message::ReloadTheme)
+    }
+
+    fn watch_appearance(&mut self) -> Task<Message> {
+        if !cfg!(target_os = "linux")
+            || !follows_system(&self.settings)
+            || self.themes.monitor.is_some()
+            || self.startup.bench
+        {
+            return Task::none();
+        }
+        let (sender, receiver) = mpsc::unbounded();
+        let first = sender.clone();
+        let asked = std::thread::Builder::new()
+            .name("appearance".into())
+            .spawn(move || {
+                let _ = first.unbounded_send(appearance::read());
+            });
+        if asked.is_err() {
+            return Task::none();
+        }
+        self.themes.monitor = appearance::watch(move |dark| sender.unbounded_send(dark).is_ok());
+        Task::run(receiver, Message::Appearance)
+    }
+
+    /// Settings changed: the theme may be another one now.
+    pub(super) fn after_settings_reload(&mut self) -> Task<Message> {
+        self.reload_theme();
+        self.start_theme_watch()
+    }
+}

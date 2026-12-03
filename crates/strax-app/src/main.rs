@@ -3,7 +3,9 @@
 mod app;
 mod editor;
 mod fonts;
+mod icon;
 mod measure;
+mod popover;
 mod startup;
 mod theme;
 
@@ -11,8 +13,6 @@ use std::cell::Cell;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-
-use iced::Theme;
 
 use strax_app::folders::Folders;
 use strax_app::instance::{self, Handoff, Timeouts};
@@ -195,7 +195,7 @@ fn run(boot: Boot) -> iced::Result {
     )
     .title(App::title)
     .style(App::style)
-    .theme(|_: &App, _| Theme::Dark)
+    .theme(App::iced_theme)
     .subscription(App::subscription)
     .run()
 }

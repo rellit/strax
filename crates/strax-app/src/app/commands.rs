@@ -1,0 +1,625 @@
+//! What the ribbon, the File menu, the pickers, the status bar and the tab
+//! bar ask for: commands on the active document, files, settings written to
+//! settings.toml, the clipboard and macros.
+
+use std::path::PathBuf;
+
+use iced::{Task, window};
+
+use strax_app::restore::WindowPlan;
+use strax_app::ribbon::{RibbonTab, UiAction};
+use strax_app::settings_file;
+use strax_app::tabs::TabId;
+use strax_core::{
+    ClipboardText, Command, Document, Indentation, Invisibles, Language, LineEnding, Paste,
+    TextEncoding, Transform, write_file_atomically,
+};
+
+use super::chrome::{EncodingUse, Origin, Picker, Popup, TabCommand, UiEvent};
+use super::workspace::{Content, Prompt, Question};
+use super::{App, Message};
+
+impl App {
+    pub(super) fn on_ui(&mut self, id: window::Id, event: UiEvent) -> Task<Message> {
+        match event {
+            UiEvent::Action(action) => self.on_ui_action(id, action),
+            UiEvent::ChooseRibbonTab(tab) => {
+                self.choose_ribbon_tab(id, tab);
+                Task::none()
+            }
+            UiEvent::Toggle(popup) => {
+                self.toggle_popup(id, popup);
+                Task::none()
+            }
+            UiEvent::Dismiss => {
+                if let Some(window) = self.window_mut(id) {
+                    window.chrome.dismiss();
+                }
+                Task::none()
+            }
+            UiEvent::OpenRecent(path) => {
+                self.dismiss(id);
+                self.open_files(id, vec![path])
+            }
+            UiEvent::Encoding(use_, encoding) => {
+                self.dismiss(id);
+                self.choose_encoding(id, use_, encoding)
+            }
+            UiEvent::Language(language) => {
+                self.dismiss(id);
+                self.choose_language(id, language);
+                Task::none()
+            }
+            UiEvent::LineEnding(ending) => self.command(id, Command::ConvertLineEndings(ending)),
+            UiEvent::Indentation(indentation) => {
+                self.dismiss(id);
+                self.choose_indentation(id, indentation);
+                Task::none()
+            }
+            UiEvent::Case(case) => self.command(id, Command::ChangeCase(case)),
+            UiEvent::Sort { descending } => self.command(id, Command::SortLines { descending }),
+            UiEvent::Transform(transform) => {
+                self.dismiss(id);
+                self.transform(id, transform);
+                Task::none()
+            }
+            UiEvent::ZoomReset => {
+                self.dismiss(id);
+                self.session.zoom_percent = 100;
+                self.theme.zoom = 100;
+                self.reload_theme();
+                Task::none()
+            }
+            UiEvent::TabPressed(tab) => {
+                self.dismiss(id);
+                if let Some(window) = self.window_mut(id) {
+                    window.chrome.dragging = Some(tab);
+                }
+                self.show(id, tab)
+            }
+            UiEvent::TabEntered(tab) => {
+                self.drag_over(id, tab);
+                Task::none()
+            }
+            UiEvent::TabMiddleClicked(tab) => {
+                self.dismiss(id);
+                self.request_close_tab(id, tab)
+            }
+            UiEvent::Tab(tab, command) => {
+                self.dismiss(id);
+                self.tab_command(id, tab, command)
+            }
+            UiEvent::NewTab => {
+                self.dismiss(id);
+                self.new_tab(id)
+            }
+        }
+    }
+
+    /// Closes menus, pickers, key tips and the opened collapsed ribbon.
+    pub(super) fn dismiss(&mut self, id: window::Id) {
+        if let Some(window) = self.window_mut(id) {
+            window.chrome.dismiss();
+        }
+    }
+
+    fn choose_ribbon_tab(&mut self, id: window::Id, tab: RibbonTab) {
+        let collapsed = self.session.ribbon_collapsed;
+        let Some(window) = self.window_mut(id) else {
+            return;
+        };
+        let chrome = &mut window.chrome;
+        chrome.popup = None;
+        chrome.focus = None;
+        if collapsed {
+            // A click on the open tab closes the ribbon again.
+            chrome.peek = !(chrome.peek && chrome.ribbon_tab == tab);
+        }
+        chrome.ribbon_tab = tab;
+    }
+
+    fn toggle_popup(&mut self, id: window::Id, popup: Popup) {
+        let Some(window) = self.window_mut(id) else {
+            return;
+        };
+        let chrome = &mut window.chrome;
+        chrome.popup = match (&chrome.popup, popup) {
+            // The submenu opens and closes inside the open File menu.
+            (Some(Popup::FileMenu { recent }), Popup::FileMenu { recent: true }) => {
+                Some(Popup::FileMenu { recent: !recent })
+            }
+            (Some(open), popup) if *open == popup => None,
+            (_, popup) => Some(popup),
+        };
+        if chrome
+            .key_tips
+            .as_ref()
+            .is_some_and(|tips| tips.level != super::chrome::TipLevel::FileMenu)
+        {
+            chrome.key_tips = None;
+            chrome.focus = None;
+        }
+    }
+
+    /// Opens a picker next to where the action came from.
+    fn open_picker(&mut self, id: window::Id, picker: Picker, action: UiAction) {
+        let Some(window) = self.window_mut(id) else {
+            return;
+        };
+        let origin = match window.chrome.popup {
+            Some(Popup::FileMenu { .. }) | Some(Popup::Picker(_, Origin::FileMenu)) => {
+                Origin::FileMenu
+            }
+            _ => Origin::Ribbon(action),
+        };
+        window.chrome.key_tips = None;
+        window.chrome.focus = None;
+        window.chrome.popup = Some(Popup::Picker(picker, origin));
+    }
+
+    fn on_ui_action(&mut self, id: window::Id, action: UiAction) -> Task<Message> {
+        let picker = match action {
+            UiAction::OpenRecent => {
+                self.toggle_popup(id, Popup::FileMenu { recent: true });
+                return Task::none();
+            }
+            UiAction::SaveWithEncoding => Some(Picker::Encoding(EncodingUse::Save)),
+            UiAction::ReopenWithEncoding => Some(Picker::Encoding(EncodingUse::Reopen)),
+            UiAction::EncodingMenu => Some(Picker::EncodingChoice),
+            UiAction::SortLines => Some(Picker::SortOrder),
+            UiAction::ChangeCase => Some(Picker::Case),
+            UiAction::IndentWidth => Some(Picker::IndentWidth),
+            UiAction::LanguageMenu | UiAction::AllLanguages => Some(Picker::Language),
+            UiAction::Base64 => Some(Picker::Base64),
+            UiAction::UrlEncoding => Some(Picker::Url),
+            _ => None,
+        };
+        if let Some(picker) = picker {
+            self.open_picker(id, picker, action);
+            return Task::none();
+        }
+        self.dismiss(id);
+        let active = self.window(id).and_then(|window| window.tabs.active_id());
+        match action {
+            UiAction::New => self.new_tab(id),
+            UiAction::Open => self.open_dialog(id),
+            UiAction::OpenFolder => self.folder_dialog(id),
+            UiAction::Save => active.map_or_else(Task::none, |tab| self.save(id, tab, None, false)),
+            UiAction::SaveAs => {
+                active.map_or_else(Task::none, |tab| self.save_as_dialog(id, tab, false))
+            }
+            UiAction::SaveAll => self.save_all(),
+            UiAction::NewWindow => self.open_window(WindowPlan::default()).1,
+            UiAction::Settings => self.open_settings(id),
+            UiAction::Exit => self.quit(),
+            UiAction::Paste => iced::clipboard::read().map(move |text| Message::Pasted(id, text)),
+            UiAction::Cut => self.copy_to_clipboard(id, true),
+            UiAction::Copy => self.copy_to_clipboard(id, false),
+            UiAction::Undo => self.command(id, Command::Undo),
+            UiAction::Redo => self.command(id, Command::Redo),
+            UiAction::DuplicateLines => self.command(id, Command::DuplicateLines),
+            UiAction::DeleteLines => self.command(id, Command::DeleteLines),
+            UiAction::TabsTop => self.set_settings(&[("tab_position", Some("\"top\""))]),
+            UiAction::TabsLeft => self.set_settings(&[("tab_position", Some("\"left\""))]),
+            UiAction::TabsRight => self.set_settings(&[("tab_position", Some("\"right\""))]),
+            UiAction::Whitespace => {
+                let value = if self.settings.show_invisibles == Invisibles::All {
+                    "\"selection\""
+                } else {
+                    "\"all\""
+                };
+                self.set_settings(&[("show_invisibles", Some(value))])
+            }
+            UiAction::LineEndingMarks => {
+                let value = if self.settings.show_line_endings {
+                    "false"
+                } else {
+                    "true"
+                };
+                self.set_settings(&[("show_line_endings", Some(value))])
+            }
+            UiAction::ThemeLight => self.choose_theme("light"),
+            UiAction::ThemeDark => self.choose_theme("dark"),
+            UiAction::ThemeHighContrast => self.choose_theme("high-contrast"),
+            UiAction::ThemeSystem => self.set_settings(&[
+                ("theme_light", Some("\"light\"")),
+                ("theme_dark", Some("\"dark\"")),
+            ]),
+            UiAction::ToggleDarkLight => {
+                let dark = self.theme.source.editor.background.relative_luminance() < 0.2;
+                self.choose_theme(if dark { "light" } else { "dark" })
+            }
+            UiAction::LineFeed => self.command(id, Command::ConvertLineEndings(LineEnding::Lf)),
+            UiAction::CarriageReturnLineFeed => {
+                self.command(id, Command::ConvertLineEndings(LineEnding::CrLf))
+            }
+            UiAction::CarriageReturn => {
+                self.command(id, Command::ConvertLineEndings(LineEnding::Cr))
+            }
+            UiAction::IndentSpaces | UiAction::IndentTabs => {
+                let width = self
+                    .active_document(id)
+                    .map_or(4, |document| document.indentation().width());
+                let indentation = if action == UiAction::IndentTabs {
+                    Indentation::Tabs(width)
+                } else {
+                    Indentation::Spaces(width)
+                };
+                self.command(id, Command::ConvertIndentation(indentation))
+            }
+            UiAction::DetectLanguage => {
+                self.choose_language(id, None);
+                Task::none()
+            }
+            UiAction::ToggleLineComment => self.command(id, Command::ToggleLineComment),
+            UiAction::ToggleBlockComment => self.command(id, Command::ToggleBlockComment),
+            UiAction::RemoveDuplicateLines => self.command(id, Command::RemoveDuplicateLines),
+            UiAction::TrimTrailingWhitespace => self.command(id, Command::TrimTrailingWhitespace),
+            UiAction::RemoveEmptyLines => self.command(id, Command::RemoveEmptyLines),
+            UiAction::FormatJson => {
+                self.transform(id, Transform::FormatJson);
+                Task::none()
+            }
+            UiAction::RecordMacro => {
+                if self.macros.is_recording() {
+                    if let Some(recorded) = self.macros.stop() {
+                        self.recorded_macro = Some(recorded);
+                    }
+                } else {
+                    self.macros.start();
+                }
+                Task::none()
+            }
+            UiAction::PlayMacro => {
+                self.play_macro(id);
+                Task::none()
+            }
+            UiAction::ToggleRibbon => {
+                self.toggle_ribbon();
+                Task::none()
+            }
+            // Pickers are opened above; the rest waits for its milestone
+            // (`UiAction::awaits_wiring`) and is drawn disabled.
+            _ => Task::none(),
+        }
+    }
+
+    /// Ctrl+F1 or the arrow in the header. The state is kept in the session.
+    pub(super) fn toggle_ribbon(&mut self) {
+        self.session.ribbon_collapsed = !self.session.ribbon_collapsed;
+        for (_, window) in &mut self.windows {
+            window.chrome.peek = false;
+        }
+    }
+
+    /// Applies a command to the active document and closes popups.
+    fn command(&mut self, id: window::Id, command: Command) -> Task<Message> {
+        self.dismiss(id);
+        self.edit(id, command);
+        Task::none()
+    }
+
+    pub(super) fn active_document(&self, id: window::Id) -> Option<&Document> {
+        self.window(id)?.active()?.document()
+    }
+
+    fn active_document_mut(&mut self, id: window::Id) -> Option<&mut Document> {
+        self.window_mut(id)?.tabs.active_mut()?.document_mut()
+    }
+
+    /// Copy, or cut: the document decides what goes on the clipboard (the
+    /// selections, or whole lines without one).
+    fn copy_to_clipboard(&mut self, id: window::Id, cut: bool) -> Task<Message> {
+        let Some(copied) = self.active_document(id).map(Document::copy) else {
+            return Task::none();
+        };
+        if cut {
+            self.edit(id, Command::Cut);
+        }
+        let text = copied.text.clone();
+        self.last_copy = Some(copied);
+        iced::clipboard::write(text)
+    }
+
+    /// The clipboard arrived for Paste. When it still holds what Strax
+    /// copied, the parts go to their cursors as they were copied.
+    pub(super) fn paste(&mut self, id: window::Id, text: Option<String>) -> Task<Message> {
+        let Some(text) = text.filter(|text| !text.is_empty()) else {
+            return Task::none();
+        };
+        let (parts, whole_lines) = match &self.last_copy {
+            Some(ClipboardText {
+                text: copied,
+                parts,
+                whole_lines,
+            }) if *copied == text => (Some(parts.clone()), *whole_lines),
+            _ => (None, false),
+        };
+        self.edit(
+            id,
+            Command::Paste(Paste {
+                text,
+                parts,
+                whole_lines,
+            }),
+        );
+        Task::none()
+    }
+
+    fn play_macro(&mut self, id: window::Id) {
+        let Some(recorded) = self.recorded_macro.clone() else {
+            return;
+        };
+        if let Some(document) = self.active_document_mut(id)
+            && document.play_macro(&recorded, 1)
+            && let Some(tab) = self
+                .window_mut(id)
+                .and_then(|window| window.tabs.active_mut())
+        {
+            tab.changed_since
+                .get_or_insert_with(std::time::Instant::now);
+        }
+    }
+
+    fn transform(&mut self, id: window::Id, transform: Transform) {
+        let Some(document) = self.active_document_mut(id) else {
+            return;
+        };
+        match document.transform(transform) {
+            Ok(true) => {
+                if let Some(tab) = self
+                    .window_mut(id)
+                    .and_then(|window| window.tabs.active_mut())
+                {
+                    tab.changed_since
+                        .get_or_insert_with(std::time::Instant::now);
+                }
+            }
+            Ok(false) => {}
+            Err(failure) => {
+                let (line, column) = document.char_to_line_col(failure.position);
+                let text = format!("Line {}, column {}: {failure}", line + 1, column + 1);
+                self.problem(id, "The text cannot be converted", text);
+            }
+        }
+    }
+
+    fn choose_language(&mut self, id: window::Id, language: Option<Language>) {
+        let Some(document) = self.active_document_mut(id) else {
+            return;
+        };
+        let language = language.unwrap_or_else(|| {
+            let first_line = document.line(0).text.into_owned();
+            Language::detect(document.path(), &first_line)
+        });
+        document.set_language(language);
+        if let Some(tab) = self
+            .window_mut(id)
+            .and_then(|window| window.tabs.active_mut())
+        {
+            tab.restored.language = Some(language.id().to_string());
+        }
+    }
+
+    /// A change of kind converts the indentation; a change of width only
+    /// sets it.
+    fn choose_indentation(&mut self, id: window::Id, indentation: Indentation) {
+        let Some(document) = self.active_document_mut(id) else {
+            return;
+        };
+        let same_kind = matches!(
+            (document.indentation(), indentation),
+            (Indentation::Spaces(_), Indentation::Spaces(_))
+                | (Indentation::Tabs(_), Indentation::Tabs(_))
+        );
+        if same_kind {
+            document.set_indentation(indentation);
+        } else {
+            self.edit(id, Command::ConvertIndentation(indentation));
+        }
+    }
+
+    /// Reopen the file with a character set, or convert and save with it.
+    fn choose_encoding(
+        &mut self,
+        id: window::Id,
+        use_: EncodingUse,
+        encoding: TextEncoding,
+    ) -> Task<Message> {
+        self.session.remember_encoding(encoding.name());
+        let Some(tab_id) = self.window(id).and_then(|window| window.tabs.active_id()) else {
+            return Task::none();
+        };
+        match use_ {
+            EncodingUse::Reopen => {
+                self.reopen_with(id, tab_id, encoding);
+                Task::none()
+            }
+            EncodingUse::Save => {
+                let Some(document) = self.active_document_mut(id) else {
+                    return Task::none();
+                };
+                let bom = document.encoding().bom;
+                match document.set_encoding(encoding, bom) {
+                    Ok(_) => self.save(id, tab_id, None, false),
+                    Err(unmappable) => {
+                        self.problem(
+                            id,
+                            "The character set cannot hold the text",
+                            unmappable.to_string(),
+                        );
+                        Task::none()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Reads the file of a tab again in `encoding`. Unsaved changes are
+    /// lost; the tab must have a file.
+    fn reopen_with(&mut self, id: window::Id, tab_id: TabId, encoding: TextEncoding) {
+        let Some(tab) = self.tab_mut(id, tab_id) else {
+            return;
+        };
+        let Some(path) = tab.document().and_then(Document::path).map(PathBuf::from) else {
+            return;
+        };
+        match Document::open_with_encoding(&path, encoding) {
+            Ok(mut document) => {
+                strax_app::loader::apply_settings(&mut document, &self.settings);
+                if let Some(tab) = self.tab_mut(id, tab_id) {
+                    tab.view.keep_position(&document);
+                    tab.content = Content::Ready(Box::new(document));
+                    tab.restored.encoding = Some(encoding.name().to_string());
+                    tab.notice = None;
+                }
+            }
+            Err(error) => {
+                self.problem(
+                    id,
+                    "The file cannot be read",
+                    format!("{}: {error}", path.display()),
+                );
+            }
+        }
+    }
+
+    /// Saves every tab with changes that has a file; new tabs keep their
+    /// changes in the recovery copies.
+    fn save_all(&mut self) -> Task<Message> {
+        let targets: Vec<(window::Id, TabId)> = self
+            .windows
+            .iter()
+            .flat_map(|(window, state)| {
+                state
+                    .tabs
+                    .iter()
+                    .filter(|(_, tab)| tab.is_dirty() && tab.path.is_some())
+                    .map(move |(tab, _)| (*window, tab))
+            })
+            .collect();
+        Task::batch(
+            targets
+                .into_iter()
+                .map(|(window, tab)| self.save(window, tab, None, false)),
+        )
+    }
+
+    /// A dialog that reports a problem in a window.
+    pub(super) fn problem(&mut self, id: window::Id, title: &str, text: String) {
+        let Some(window) = self.window_mut(id) else {
+            return;
+        };
+        let Some(tab) = window.tabs.active_id() else {
+            return;
+        };
+        window.prompt = Some(Prompt {
+            tab,
+            question: Question::Problem {
+                title: title.to_string(),
+            },
+            text,
+        });
+    }
+
+    /// The theme as the only one: the system's appearance no longer
+    /// chooses.
+    fn choose_theme(&mut self, name: &str) -> Task<Message> {
+        let value = format!("\"{name}\"");
+        self.set_settings(&[
+            ("theme", Some(value.as_str())),
+            ("theme_light", None),
+            ("theme_dark", None),
+        ])
+    }
+
+    /// Writes settings to settings.toml, keeping everything else in it, and
+    /// applies them at once.
+    fn set_settings(&mut self, changes: &[(&str, Option<&str>)]) -> Task<Message> {
+        let Some(file) = self.folders.as_ref().map(|folders| folders.settings_file()) else {
+            self.notice = Some("No configuration folder found for settings.toml".into());
+            return Task::none();
+        };
+        let written = settings_file::create_if_missing(&file)
+            .and_then(|_| std::fs::read_to_string(&file))
+            .and_then(|mut text| {
+                for (key, value) in changes {
+                    text = strax_core::set_setting(&text, key, *value);
+                }
+                write_file_atomically(&file, text.as_bytes())
+            });
+        if let Err(error) = written {
+            self.notice = Some(format!("{} cannot be written: {error}", file.display()));
+            return Task::none();
+        }
+        self.reload_settings();
+        let reloaded = self.after_settings_reload();
+        let watch = if self.started {
+            self.watch_settings()
+        } else {
+            Task::none()
+        };
+        Task::batch([reloaded, watch])
+    }
+
+    /// While a tab is dragged, it takes the place of the tab the cursor
+    /// enters.
+    fn drag_over(&mut self, id: window::Id, entered: TabId) {
+        let Some(window) = self.window_mut(id) else {
+            return;
+        };
+        let Some(dragged) = window.chrome.dragging.filter(|dragged| *dragged != entered) else {
+            return;
+        };
+        if let Some(index) = window.tabs.index_of(entered) {
+            window.tabs.move_tab(dragged, index);
+        }
+    }
+
+    /// The left button went up anywhere: dragging ends.
+    pub(super) fn on_mouse_released(&mut self, id: window::Id) {
+        if let Some(window) = self.window_mut(id) {
+            window.chrome.dragging = None;
+            window.chrome.alt_down = false;
+        }
+    }
+
+    fn tab_command(&mut self, id: window::Id, tab: TabId, command: TabCommand) -> Task<Message> {
+        let Some(window) = self.window(id) else {
+            return Task::none();
+        };
+        let index = window.tabs.index_of(tab).unwrap_or(0);
+        let others: Vec<TabId> = window
+            .tabs
+            .iter()
+            .enumerate()
+            .filter(|(position, (other, state))| match command {
+                TabCommand::Close => *other == tab,
+                TabCommand::CloseOthers => *other != tab,
+                TabCommand::CloseToTheRight => *position > index,
+                TabCommand::CloseSaved => !state.is_dirty(),
+                TabCommand::CopyPath => false,
+            })
+            .map(|(_, (other, _))| other)
+            .collect();
+        if command == TabCommand::CopyPath {
+            let path = window.tabs.get(tab).and_then(|tab| tab.path.clone());
+            return path.map_or_else(Task::none, |path| {
+                iced::clipboard::write(path.display().to_string())
+            });
+        }
+        // Tabs without changes close at once; the first with changes asks,
+        // and the rest stay open.
+        let mut tasks = Vec::new();
+        for other in others {
+            let asking = self
+                .window(id)
+                .is_some_and(|window| window.prompt.is_some());
+            if asking {
+                break;
+            }
+            tasks.push(self.request_close_tab(id, other));
+        }
+        Task::batch(tasks)
+    }
+}

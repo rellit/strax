@@ -6,9 +6,19 @@
 //! `view` tags with the window's id.
 
 mod background;
+mod chrome;
 mod closing;
+mod commands;
+mod dialog;
 mod files;
+mod keys;
+mod look;
+mod menus;
 mod persistence;
+mod ribbon_view;
+mod status_bar;
+mod tab_bar;
+mod themes;
 mod view;
 mod workspace;
 
@@ -16,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use iced::futures::channel::oneshot;
 use iced::keyboard::{self, key::Named};
-use iced::{Event, Font, Size, Subscription, Task, Theme, event, window};
+use iced::{Event, Size, Subscription, Task, Theme, event, mouse, window};
 
 use strax_app::folders::Folders;
 use strax_app::instance;
@@ -25,7 +35,7 @@ use strax_app::loader::{LoadRequest, LoadResult, new_document};
 use strax_app::recovery;
 use strax_app::restore::WindowPlan;
 use strax_app::tabs::TabId;
-use strax_core::{Command, Session, Settings};
+use strax_core::{Command, Macro, MacroRecorder, Session, Settings};
 
 use crate::editor::{EditorEvent, ViewState};
 use crate::fonts;
@@ -34,7 +44,11 @@ use crate::theme::EditorTheme;
 use crate::{BIN_NAME, app_name};
 
 use self::background::Background;
+use self::chrome::UiEvent;
+use self::keys::KeyInput;
+use self::look::Look;
 use self::persistence::Persistence;
+use self::themes::Themes;
 use self::workspace::{Answer, Content, Tab, Window};
 
 /// Everything `main` prepared before the windows exist.
@@ -95,6 +109,19 @@ pub enum Message {
     /// The system fonts were added after the first frame; the value is how
     /// long reading them took.
     SystemFontsLoaded(Duration),
+    /// A key the editor did not take, or a key while Alt is held.
+    Key(window::Id, KeyInput),
+    /// The left mouse button went up somewhere in a window.
+    MouseReleased(window::Id),
+    /// The clipboard for Paste.
+    Pasted(window::Id, Option<String>),
+    /// The system's appearance from iced (Windows, macOS).
+    SystemTheme(iced::theme::Mode),
+    /// The system's appearance from the desktop portal (Linux).
+    Appearance(Option<bool>),
+    /// Files in the themes folder changed.
+    ThemeFilesChanged(Vec<std::path::PathBuf>),
+    ReloadTheme,
 }
 
 impl Message {
@@ -109,6 +136,12 @@ impl Message {
                 | Self::SettingsChanged
                 | Self::ReloadSettings
                 | Self::SystemFontsLoaded(_)
+                | Self::Key(..)
+                | Self::MouseReleased(_)
+                | Self::SystemTheme(_)
+                | Self::Appearance(_)
+                | Self::ThemeFilesChanged(_)
+                | Self::ReloadTheme
         )
     }
 }
@@ -120,6 +153,8 @@ pub enum WindowEvent {
     SelectTab(TabId),
     CloseTab(TabId),
     Answer(Answer),
+    /// Header, ribbon, menus, tab bar and status bar.
+    Ui(UiEvent),
 }
 
 /// The application state.
@@ -139,6 +174,20 @@ pub struct App {
     persistence: Persistence,
     background: Background,
     theme: EditorTheme,
+    /// The chrome colours of the same theme.
+    look: Look,
+    /// The same theme for iced's own widgets (scroll bars).
+    iced_theme: Theme,
+    themes: Themes,
+    /// Remote mode: no shadows (DESIGN.md, "Bewegung und Remote-Modus").
+    remote: bool,
+    /// The ribbon is drawn; false only while it waits for the first frame.
+    ribbon_ready: bool,
+    macros: MacroRecorder,
+    recorded_macro: Option<Macro>,
+    /// What Strax put on the clipboard last, so Paste can give each cursor
+    /// its part again.
+    last_copy: Option<strax_core::ClipboardText>,
     /// The interface font found at a fixed path; the editor font stands in
     /// without one.
     interface_family: Option<&'static str>,
@@ -157,6 +206,11 @@ pub struct App {
 impl App {
     pub fn boot(boot: Boot) -> (Self, Task<Message>) {
         let bench = boot.startup.bench;
+        let themes_dir = themes::themes_dir(boot.folders.as_ref());
+        let loaded = themes::load(&boot.settings, themes_dir.as_deref(), None);
+        let font = themes::editor_font(&boot.settings, &loaded.theme);
+        let zoom = boot.session.zoom_percent;
+        let remote = themes::remote(&boot.settings);
         let mut app = Self {
             persistence: Persistence::new(
                 boot.folders.as_ref(),
@@ -172,7 +226,15 @@ impl App {
             focused: None,
             session: boot.session,
             background: Background::default(),
-            theme: EditorTheme::dark(Font::with_name(fonts::EDITOR_FAMILY)),
+            theme: EditorTheme::new(std::sync::Arc::new(loaded.theme.clone()), font, zoom),
+            look: Look::new(&loaded.theme, font, remote),
+            iced_theme: Theme::Dark,
+            themes: Themes::default(),
+            remote,
+            ribbon_ready: true,
+            macros: MacroRecorder::default(),
+            recorded_macro: None,
+            last_copy: None,
             interface_family: None,
             fonts_ready: false,
             startup: boot.startup,
@@ -181,9 +243,10 @@ impl App {
             quitting: false,
             empty_view: ViewState::default(),
         };
-        let mut tasks = vec![Task::perform(boot.opened, |opened| {
-            Message::Started(opened.map(Box::new))
-        })];
+        let mut tasks = vec![
+            Task::perform(boot.opened, |opened| Message::Started(opened.map(Box::new))),
+            iced::system::theme().map(Message::SystemTheme),
+        ];
         for plan in boot.plans {
             let (window, active) = Window::planned(plan);
             let (id, opened) = window::open(window_settings());
@@ -194,6 +257,8 @@ impl App {
             app.startup_tabs.push((id, active));
             tasks.push(opened.map(|_| Message::WindowOpened));
         }
+        // Problems of the theme show in the first window.
+        app.show_theme(loaded);
         (app, Task::batch(tasks))
     }
 
@@ -210,6 +275,9 @@ impl App {
             Message::WindowClosed(id) => self.on_window_closed(id),
             Message::Focused(id) => {
                 self.focused = Some(id);
+                if let Some(window) = self.window_mut(id) {
+                    window.chrome.alt_down = false;
+                }
                 Task::none()
             }
             Message::ControlReleased(id) => {
@@ -218,7 +286,7 @@ impl App {
                 }
                 Task::none()
             }
-            Message::Escape(id) => self.answer(id, Answer::Cancel),
+            Message::Escape(id) => self.on_escape(id),
             Message::Loaded {
                 window,
                 tab,
@@ -236,7 +304,7 @@ impl App {
             Message::SettingsChanged => self.on_settings_changed(),
             Message::ReloadSettings => {
                 self.reload_settings();
-                Task::none()
+                self.after_settings_reload()
             }
             Message::InstanceRequest(request) => self.on_instance_request(*request),
             Message::SystemFontsLoaded(duration) => {
@@ -246,6 +314,29 @@ impl App {
                         duration.as_secs_f64() * 1000.0
                     );
                 }
+                Task::none()
+            }
+            Message::Key(id, input) => self.on_key(id, input),
+            Message::MouseReleased(id) => {
+                self.on_mouse_released(id);
+                Task::none()
+            }
+            Message::Pasted(id, text) => self.paste(id, text),
+            Message::SystemTheme(mode) => {
+                self.on_appearance(match mode {
+                    iced::theme::Mode::Dark => Some(true),
+                    iced::theme::Mode::Light => Some(false),
+                    iced::theme::Mode::None => None,
+                });
+                Task::none()
+            }
+            Message::Appearance(dark) => {
+                self.on_appearance(dark);
+                Task::none()
+            }
+            Message::ThemeFilesChanged(paths) => self.on_theme_files_changed(paths),
+            Message::ReloadTheme => {
+                self.reload_theme();
                 Task::none()
             }
         };
@@ -261,6 +352,7 @@ impl App {
             window::close_requests().map(Message::CloseRequested),
             window::close_events().map(Message::WindowClosed),
             event::listen_with(window_event),
+            iced::system::theme_changes().map(Message::SystemTheme),
         ])
     }
 
@@ -281,6 +373,12 @@ impl App {
         format!("{}{dirty}{folder} – {app}", tab.label())
     }
 
+    /// The theme for iced's own widgets, from the colours of the theme
+    /// shown.
+    pub fn iced_theme(&self, _id: window::Id) -> Theme {
+        self.iced_theme.clone()
+    }
+
     pub fn style(&self, _theme: &Theme) -> iced::theme::Style {
         iced::theme::Style {
             background_color: self.theme.background,
@@ -296,6 +394,7 @@ impl App {
             // No start-up thread: load here, then tab by tab.
             let fonts = fonts::load_startup_fonts();
             self.interface_family = fonts.interface_family;
+            self.look = self.chrome_look();
             let tasks: Vec<_> = targets
                 .into_iter()
                 .map(|(window, tab)| {
@@ -309,6 +408,7 @@ impl App {
         };
         let opened = *opened;
         self.interface_family = opened.fonts.interface_family;
+        self.look = self.chrome_look();
         self.startup.fonts = Some((opened.fonts.finished, opened.fonts.duration));
         self.startup.documents = Some(opened.finished);
         self.startup.open = opened.loads.first().map(|load| load.took);
@@ -328,9 +428,13 @@ impl App {
         match event {
             WindowEvent::Editor(EditorEvent::Action(action)) => self.on_action(id, action),
             WindowEvent::Editor(EditorEvent::Presented) => self.on_presented(id),
-            WindowEvent::SelectTab(tab) => self.show(id, tab),
+            WindowEvent::SelectTab(tab) => {
+                self.dismiss(id);
+                self.show(id, tab)
+            }
             WindowEvent::CloseTab(tab) => self.request_close_tab(id, tab),
             WindowEvent::Answer(answer) => self.answer(id, answer),
+            WindowEvent::Ui(event) => self.on_ui(id, event),
         }
     }
 
@@ -373,6 +477,7 @@ impl App {
 
     /// Applies a command to the active document.
     fn edit(&mut self, id: window::Id, command: Command) {
+        self.macros.record(&command);
         let Some(tab) = self
             .window_mut(id)
             .and_then(|window| window.tabs.active_mut())
@@ -422,7 +527,11 @@ impl App {
         let system_fonts = Task::perform(fonts::load_system_fonts_in_background(), |duration| {
             Message::SystemFontsLoaded(duration.unwrap_or_default())
         });
-        Task::batch([system_fonts, self.start_background()])
+        Task::batch([
+            system_fonts,
+            self.start_background(),
+            self.start_theme_watch(),
+        ])
     }
 
     /// Opens a window as planned and loads its active tab.
@@ -534,12 +643,48 @@ fn window_settings() -> window::Settings {
 }
 
 /// Events the application needs from every window, whatever has the focus.
-fn window_event(event: Event, _status: event::Status, id: window::Id) -> Option<Message> {
+fn window_event(event: Event, status: event::Status, id: window::Id) -> Option<Message> {
     match event {
         Event::Keyboard(keyboard::Event::KeyPressed {
             key: keyboard::Key::Named(Named::Escape),
             ..
         }) => Some(Message::Escape(id)),
+        // Keys the editor did not take go to the chrome (key tips, Ctrl+F1);
+        // with Alt held every key counts, so Alt+key does not show key tips.
+        // Shift, Ctrl and the logo key alone matter to nobody.
+        Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
+            if (status == event::Status::Ignored || modifiers.alt())
+                && !matches!(
+                    key,
+                    keyboard::Key::Named(Named::Shift | Named::Control | Named::Super)
+                ) =>
+        {
+            Some(Message::Key(
+                id,
+                KeyInput {
+                    key,
+                    modifiers,
+                    pressed: true,
+                    captured: status == event::Status::Captured,
+                },
+            ))
+        }
+        Event::Keyboard(keyboard::Event::KeyReleased {
+            key: key @ keyboard::Key::Named(Named::Alt),
+            modifiers,
+            ..
+        }) => Some(Message::Key(
+            id,
+            KeyInput {
+                key,
+                modifiers,
+                pressed: false,
+                captured: false,
+            },
+        )),
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+            Some(Message::MouseReleased(id))
+        }
         Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) if !modifiers.control() => {
             Some(Message::ControlReleased(id))
         }
