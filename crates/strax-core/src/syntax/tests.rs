@@ -1067,3 +1067,34 @@ fn injection_names_cannot_reach_outside_the_roots() {
     assert_eq!(grammars.injection_grammar("../outside"), None);
     assert_eq!(grammars.injection_grammar("JSON").as_deref(), Some("json"));
 }
+
+/// A Python document whose cursor sits inside a string that starts on an
+/// earlier line: the line scan cannot see that, the tree can.
+fn document_in_multiline_string() -> (crate::Document, SyntaxTree) {
+    let text = "x = \"\"\"\nabc\n\"\"\"\n";
+    let crate::Loaded::Text(mut document) = crate::Document::from_bytes(text.as_bytes()) else {
+        panic!("test text looks binary");
+    };
+    document.set_language(Language::Python);
+    let (syntax, _) = parsed(Language::Python, text);
+    (document, syntax.tree().clone())
+}
+
+#[test]
+fn a_fresh_tree_gives_the_document_its_context() {
+    let (mut document, tree) = document_in_multiline_string();
+    let inside = "x = \"\"\"\nab".chars().count();
+    assert_eq!(document.context_at(inside).scope, Scope::Code);
+    document.set_syntax_tree(tree, document.text_revision());
+    assert_eq!(document.context_at(inside).scope, Scope::String);
+}
+
+#[test]
+fn a_tree_of_an_older_text_is_not_used_for_the_context() {
+    let (mut document, tree) = document_in_multiline_string();
+    let revision = document.text_revision();
+    document.set_syntax_tree(tree, revision);
+    document.apply(crate::Command::InsertText("y".into()));
+    let inside = "yx = \"\"\"\nab".chars().count();
+    assert_eq!(document.context_at(inside).scope, Scope::Code);
+}

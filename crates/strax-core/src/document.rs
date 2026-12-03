@@ -15,6 +15,7 @@ use crate::indent::Indentation;
 use crate::language::Language;
 use crate::line_ending::{LineEnding, LineEndingStats};
 use crate::selection::{Selection, Selections};
+use crate::syntax::SyntaxTree;
 use crate::text_changes::TextChangeLog;
 use crate::transaction::Change;
 use crate::word;
@@ -75,6 +76,9 @@ pub struct Document {
     pub(crate) word_search: bool,
     /// Text changes for a copy of the text, when recording.
     pub(crate) text_changes: Option<TextChangeLog>,
+    /// The syntax tree of the syntax thread and the text revision it was
+    /// parsed from; typing rules use it while the revision is current.
+    pub(crate) syntax_tree: Option<(SyntaxTree, u64)>,
     /// The whole text as one string for searching, built on demand.
     snapshot: RefCell<Option<(u64, Arc<str>)>>,
 }
@@ -138,6 +142,7 @@ impl Document {
             cursor_history: Vec::new(),
             word_search: false,
             text_changes: None,
+            syntax_tree: None,
             snapshot: RefCell::new(None),
         }
     }

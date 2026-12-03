@@ -147,6 +147,15 @@ pub struct SyntaxTree {
     layers: Vec<Layer>,
 }
 
+impl fmt::Debug for SyntaxTree {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SyntaxTree")
+            .field("language", &self.language)
+            .field("layers", &self.layers.len())
+            .finish()
+    }
+}
+
 impl SyntaxTree {
     /// Whether there is a parse result (false before the first parse and for
     /// documents above the size limit).

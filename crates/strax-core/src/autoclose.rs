@@ -179,6 +179,10 @@ impl Document {
 
     /// Sets the language (detected on open, or chosen in the status bar).
     pub fn set_language(&mut self, language: Language) {
+        if language != self.language {
+            // The tree belongs to the old language.
+            self.syntax_tree = None;
+        }
         self.language = language;
         self.revision += 1;
     }
