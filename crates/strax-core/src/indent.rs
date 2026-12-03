@@ -205,7 +205,7 @@ impl Document {
 
     /// Every line touched by a selection, once, in order. A selection that
     /// ends at the start of a line does not include that line.
-    fn selected_lines(&self) -> Vec<usize> {
+    pub(crate) fn selected_lines(&self) -> Vec<usize> {
         let mut lines: Vec<usize> = Vec::new();
         for selection in self.selections.iter() {
             let first = self.text.char_to_line(selection.start());
@@ -253,7 +253,8 @@ impl LeadingWhitespace {
     }
 }
 
-fn map_selections(applied: &Applied, before: &Selections) -> Selections {
+/// Selections mapped through a transaction, keeping the primary one.
+pub(crate) fn map_selections(applied: &Applied, before: &Selections) -> Selections {
     let mapped: Vec<Selection> = before
         .iter()
         .map(|selection| applied.map_selection(selection))

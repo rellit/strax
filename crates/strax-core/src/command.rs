@@ -2,6 +2,7 @@
 
 use crate::indent::Indentation;
 use crate::line_ending::LineEnding;
+use crate::lines::Case;
 use crate::search::SearchQuery;
 
 /// An editing or cursor command. The user interface translates keys and mouse
@@ -96,6 +97,26 @@ pub enum Command {
         query: SearchQuery,
         replacement: String,
     },
+    /// Copy the lines of every selection below them (Shift+Alt+Down).
+    DuplicateLines,
+    /// Delete the lines of every selection (Ctrl+Shift+K).
+    DeleteLines,
+    /// Sort the selected lines, or all lines when nothing is selected.
+    SortLines {
+        descending: bool,
+    },
+    /// Upper or lower case for every selection or the word at a cursor.
+    ChangeCase(Case),
+    /// Comment or uncomment the lines of every selection (Ctrl+/).
+    ToggleLineComment,
+    /// Wrap every selection in a block comment or unwrap it (Shift+Alt+A).
+    ToggleBlockComment,
+    /// Remove repeated lines from the selected lines, or from all lines.
+    RemoveDuplicateLines,
+    /// Remove whitespace at the end of the selected lines, or of all lines.
+    TrimTrailingWhitespace,
+    /// Remove empty and blank lines from the selected lines, or all lines.
+    RemoveEmptyLines,
 }
 
 /// Cursor movements.

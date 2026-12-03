@@ -315,6 +315,15 @@ impl Document {
             Command::ReplaceAll { query, replacement } => self
                 .replace_all(&query, &replacement)
                 .is_ok_and(|count| count > 0),
+            Command::DuplicateLines => self.duplicate_lines(),
+            Command::DeleteLines => self.delete_lines(),
+            Command::SortLines { descending } => self.sort_lines(descending),
+            Command::ChangeCase(case) => self.change_case(case),
+            Command::ToggleLineComment => self.toggle_line_comment(),
+            Command::ToggleBlockComment => self.toggle_block_comment(),
+            Command::RemoveDuplicateLines => self.remove_duplicate_lines(),
+            Command::TrimTrailingWhitespace => self.trim_trailing_whitespace(),
+            Command::RemoveEmptyLines => self.remove_empty_lines(),
         };
         if changed {
             self.revision += 1;

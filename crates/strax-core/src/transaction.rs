@@ -270,21 +270,7 @@ impl Document {
         let Some(entry) = self.history.pop_undo() else {
             return false;
         };
-        match &entry.edits {
-            Edits::Ranges(edits) => {
-                for edit in edits.iter().rev() {
-                    self.splice(edit.at, &edit.inserted, &edit.removed);
-                }
-            }
-            Edits::Whole {
-                before,
-                stats_before,
-                ..
-            } => {
-                self.text = before.clone();
-                self.line_ending_stats = *stats_before;
-            }
-        }
+        self.revert(&entry.edits);
         if entry.meta_before != entry.meta_after {
             self.set_meta(entry.meta_before);
         }
@@ -299,7 +285,44 @@ impl Document {
         let Some(entry) = self.history.pop_redo() else {
             return false;
         };
-        match &entry.edits {
+        self.reapply(&entry.edits);
+        if entry.meta_before != entry.meta_after {
+            self.set_meta(entry.meta_after);
+        }
+        self.selections = entry.after.clone();
+        self.state = entry.state_after;
+        self.text_revision += 1;
+        self.history.push_undo(entry);
+        true
+    }
+
+    /// Takes back recorded edits, last first.
+    fn revert(&mut self, edits: &Edits) {
+        match edits {
+            Edits::Ranges(edits) => {
+                for edit in edits.iter().rev() {
+                    self.splice(edit.at, &edit.inserted, &edit.removed);
+                }
+            }
+            Edits::Whole {
+                before,
+                stats_before,
+                ..
+            } => {
+                self.text = before.clone();
+                self.line_ending_stats = *stats_before;
+            }
+            Edits::Group(group) => {
+                for edits in group.iter().rev() {
+                    self.revert(edits);
+                }
+            }
+        }
+    }
+
+    /// Applies recorded edits again, first first.
+    fn reapply(&mut self, edits: &Edits) {
+        match edits {
             Edits::Ranges(edits) => {
                 for edit in edits {
                     self.splice(edit.at, &edit.removed, &edit.inserted);
@@ -311,15 +334,19 @@ impl Document {
                 self.text = after.clone();
                 self.line_ending_stats = *stats_after;
             }
+            Edits::Group(group) => {
+                for edits in group {
+                    self.reapply(edits);
+                }
+            }
         }
-        if entry.meta_before != entry.meta_after {
-            self.set_meta(entry.meta_after);
-        }
-        self.selections = entry.after.clone();
-        self.state = entry.state_after;
-        self.text_revision += 1;
-        self.history.push_undo(entry);
-        true
+    }
+
+    /// Replaces the selections right after a transaction, also in its undo
+    /// step, for edits whose cursors depend on the new text.
+    pub(crate) fn replace_selections_after_edit(&mut self, selections: Selections) {
+        self.history.set_last_after(selections.clone());
+        self.selections = selections;
     }
 }
 

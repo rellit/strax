@@ -29,6 +29,9 @@ pub(crate) enum Edits {
         stats_before: LineEndingStats,
         stats_after: LineEndingStats,
     },
+    /// Several transactions undone together (a played macro), in the order
+    /// they were applied.
+    Group(Vec<Edits>),
 }
 
 /// Document properties that some transactions change along with the text.
@@ -92,6 +95,44 @@ impl History {
         last.after = entry.after;
         last.state_after = entry.state_after;
         last.ends_with_whitespace = entry.ends_with_whitespace;
+    }
+
+    /// How many steps can be undone.
+    pub fn undo_len(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// Joins the steps recorded since the undo stack had `start` entries
+    /// into one step.
+    pub fn group_from(&mut self, start: usize) {
+        if self.undo.len() <= start + 1 {
+            return;
+        }
+        let entries: Vec<Entry> = self.undo.drain(start..).collect();
+        let (Some(first), Some(last)) = (entries.first(), entries.last()) else {
+            return;
+        };
+        let group = Entry {
+            meta_before: first.meta_before,
+            meta_after: last.meta_after,
+            before: first.before.clone(),
+            after: last.after.clone(),
+            state_before: first.state_before,
+            state_after: last.state_after,
+            kind: EditKind::Other,
+            ends_with_whitespace: false,
+            sealed: true,
+            edits: Edits::Group(entries.into_iter().map(|entry| entry.edits).collect()),
+        };
+        self.undo.push(group);
+    }
+
+    /// Sets the selections after the last step, for edits that place the
+    /// cursors only once the new text exists.
+    pub fn set_last_after(&mut self, selections: Selections) {
+        if let Some(last) = self.undo.last_mut() {
+            last.after = selections;
+        }
     }
 
     /// Ends the current group, e.g. after the cursor moved.
