@@ -82,8 +82,11 @@ pub enum SearchEvent {
 /// What a count was made for: a change of any part makes it stale.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CountKey {
+    /// The tab whose document was counted.
     pub tab: TabId,
+    /// `Document::text_revision` of the counted text.
     pub text_revision: u64,
+    /// `SearchBar::generation` of the counted query.
     pub generation: u64,
     /// The primary selection, which is the current match if it is one.
     pub selection: Range<usize>,
@@ -92,7 +95,9 @@ pub struct CountKey {
 /// How many matches the document has, and which one is selected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Count {
+    /// What was counted.
     pub key: CountKey,
+    /// The number of matches in the whole document.
     pub total: usize,
     /// 1-based number of the match the primary selection covers.
     pub current: Option<usize>,
@@ -101,16 +106,21 @@ pub struct Count {
 /// The state of one window's search bar.
 #[derive(Debug)]
 pub struct SearchBar {
+    /// Find, Replace or Go to line.
     pub mode: Mode,
+    /// The pattern and the search options.
     pub query: SearchQuery,
+    /// The text of the replace field.
     pub replacement: String,
+    /// The text of the Go to line field.
     pub line: String,
     /// The compiled query, or why it cannot be used.
     matcher: Result<Matcher, SearchError>,
     /// Changes with every change of the query.
     pub generation: u64,
-    /// The last count, and the key of the one asked for last.
+    /// The last finished count.
     pub count: Option<Count>,
+    /// The count running in the background, if any.
     pub counting: Option<CountKey>,
     /// Numbers the counts asked for; a counting thread stops when a newer
     /// one was asked for.
@@ -326,7 +336,9 @@ impl SearchBar {
 /// Colours and font of the bar.
 #[derive(Debug, Clone, Copy)]
 pub struct Look {
+    /// The interface colours of the theme.
     pub ui: UiColors,
+    /// The interface font.
     pub font: Font,
     /// Remote mode: a border instead of the shadow.
     pub remote: bool,

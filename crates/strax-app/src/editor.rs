@@ -56,6 +56,7 @@ pub enum EditorEvent {
 /// The search matches to highlight in the visible lines.
 #[derive(Debug, Clone, Copy)]
 pub struct FindMarks<'a> {
+    /// The compiled query of the search bar.
     pub matcher: &'a Matcher,
     /// Changes with every new query; matches found for another one are
     /// dropped.

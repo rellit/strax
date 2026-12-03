@@ -41,6 +41,7 @@ pub struct Highlights {
     pub len_lines: usize,
     /// The document line `lines[0]` describes.
     pub first_line: usize,
+    /// The lines from `first_line` on, with their text and spans.
     pub lines: Vec<HighlightedLine>,
 }
 
