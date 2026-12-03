@@ -1,6 +1,8 @@
 //! Development helpers for Strax. Run with `cargo xtask <command>`.
 
 mod bench;
+mod grammars;
+mod wasm;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,6 +14,9 @@ usage: cargo xtask <command>
 commands:
   check-core-deps   fail if strax-core depends on a GUI, window or graphics crate
   gen-testdata      write the test files to testdata/generated/
+  build-grammars    compile the syntax grammars to WebAssembly with clang and
+                    write one folder per grammar to target/grammars/
+                    [--out DIR] [--only ID[,ID...]]
   bench-startup     start the release build repeatedly and write median and p95
                     of the start-up times to docs/spike/results-<os>-<renderer>.md
                     [--renderer auto|gpu|software] [--runs 20] [--file PATH]
@@ -39,6 +44,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("check-core-deps") => check_core_deps(),
         Some("gen-testdata") => gen_testdata(),
+        Some("build-grammars") => grammars::build_grammars(&args[1..]),
         Some("bench-startup") => bench::bench_startup(&args[1..]),
         _ => Err(USAGE.to_string()),
     };

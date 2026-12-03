@@ -86,6 +86,7 @@ Die Oberflächenschrift wird nicht mitgeliefert: Strax liest genau eine Datei de
 | --- | --- | --- |
 | encoding_rs | s. o. | Windows-1252-Fixture erzeugen |
 | strax-testdata | MIT (eigene Crate) | `cargo xtask gen-testdata` schreibt dieselben Fixtures wie die Kern-Tests |
+| serde_json 1.0 | MIT oder Apache-2.0; mit serde_core, itoa, memchr und zmij (MIT oder Apache-2.0 bzw. MIT) | `cargo xtask build-grammars` liest die Ausgabe von `cargo metadata`, um die Quellen der Grammatik-Crates zu finden. Steckte als Build-Abhängigkeit von tree-sitter ohnehin im Lockfile |
 
 ## Werkzeuge (nicht im Programm)
 
@@ -93,6 +94,7 @@ Die Oberflächenschrift wird nicht mitgeliefert: Strax liest genau eine Datei de
 | --- | --- | --- |
 | cargo-deny | MIT oder Apache-2.0 | Lizenzen, verbotene Crates und Quellen in der CI prüfen |
 | cargo-about | MIT oder Apache-2.0 | `THIRD-PARTY-LICENSES.html` für Releases erzeugen (`cargo about generate about.hbs`) |
+| clang und wasm-ld (LLVM, Apache-2.0 WITH LLVM-exception) | – | `cargo xtask build-grammars` übersetzt die Grammatiken nach WebAssembly (`wasm32-unknown-unknown`, ohne C-Bibliothek). Die wenigen C-Header, die die Scanner brauchen, liegen in `xtask/wasm-include/` (eigene, MIT); was sie nur deklarieren, stellt tree-sitters Wasm-Laufzeit bereit. Nicht im Programm |
 
 ## Release-Profil
 
