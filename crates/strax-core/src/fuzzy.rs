@@ -30,32 +30,7 @@ const NONE: i32 = i32::MIN / 2;
 /// spaces may match anywhere in any order; each must match. An empty query
 /// matches everything with score 0.
 pub fn fuzzy_match(query: &str, candidate: &str) -> Option<FuzzyMatch> {
-    let mut words = query.split_whitespace().peekable();
-    if words.peek().is_none() {
-        return Some(FuzzyMatch {
-            score: 0,
-            positions: Vec::new(),
-        });
-    }
-    // Most candidates do not match at all; rule them out before building
-    // the score tables.
-    if !query
-        .split_whitespace()
-        .all(|word| contains_in_order(word, candidate))
-    {
-        return None;
-    }
-    let text = Candidate::new(candidate);
-    let mut score = 0;
-    let mut positions = Vec::new();
-    for word in words {
-        let found = text.match_word(word)?;
-        score += found.score;
-        positions.extend(found.positions);
-    }
-    positions.sort_unstable();
-    positions.dedup();
-    Some(FuzzyMatch { score, positions })
+    Query::new(query).find(candidate, &mut Scratch::default(), true)
 }
 
 /// The best `limit` candidates for `query` with their index, best first.
@@ -65,18 +40,23 @@ pub fn rank_matches<'a>(
     candidates: impl IntoIterator<Item = &'a str>,
     limit: usize,
 ) -> Vec<(usize, FuzzyMatch)> {
-    let mut found: Vec<(usize, usize, FuzzyMatch)> = candidates
-        .into_iter()
+    let query = Query::new(query);
+    let candidates: Vec<&str> = candidates.into_iter().collect();
+    // One set of buffers for all candidates, and positions only for the
+    // ones that are shown: with a short query nearly every candidate
+    // matches.
+    let mut scratch = Scratch::default();
+    let mut found: Vec<(i32, usize, usize)> = candidates
+        .iter()
         .enumerate()
         .filter_map(|(index, candidate)| {
-            fuzzy_match(query, candidate).map(|found| (index, candidate.len(), found))
+            query
+                .find(candidate, &mut scratch, false)
+                .map(|found| (found.score, candidate.len(), index))
         })
         .collect();
-    let order = |a: &(usize, usize, FuzzyMatch), b: &(usize, usize, FuzzyMatch)| {
-        b.2.score
-            .cmp(&a.2.score)
-            .then(a.1.cmp(&b.1))
-            .then(a.0.cmp(&b.0))
+    let order = |a: &(i32, usize, usize), b: &(i32, usize, usize)| {
+        b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2))
     };
     if limit < found.len() {
         found.select_nth_unstable_by(limit, order);
@@ -85,59 +65,127 @@ pub fn rank_matches<'a>(
     found.sort_unstable_by(order);
     found
         .into_iter()
-        .map(|(index, _, found)| (index, found))
+        .filter_map(|(_, _, index)| {
+            let found = query.find(candidates[index], &mut scratch, true)?;
+            Some((index, found))
+        })
         .collect()
 }
 
-/// A candidate split into characters, with lower case and bonuses.
-struct Candidate {
+/// A query split into words, each as typed and in lower case.
+struct Query {
+    words: Vec<(Vec<char>, Vec<char>)>,
+}
+
+impl Query {
+    fn new(query: &str) -> Self {
+        let words = query
+            .split_whitespace()
+            .map(|word| {
+                let chars: Vec<char> = word.chars().collect();
+                let lower = chars.iter().map(|&ch| lower_case(ch)).collect();
+                (chars, lower)
+            })
+            .collect();
+        Self { words }
+    }
+
+    /// The match, with `positions` only when asked for.
+    fn find(&self, candidate: &str, scratch: &mut Scratch, positions: bool) -> Option<FuzzyMatch> {
+        // Most candidates do not match at all; rule them out before building
+        // the score tables.
+        if !self
+            .words
+            .iter()
+            .all(|(_, lower)| contains_in_order(lower, candidate))
+        {
+            return None;
+        }
+        let mut found = FuzzyMatch {
+            score: 0,
+            positions: Vec::new(),
+        };
+        if self.words.is_empty() {
+            return Some(found);
+        }
+        scratch.fill(candidate);
+        for (word, lower) in &self.words {
+            let (score, at) = scratch.match_word(word, lower, positions)?;
+            found.score += score;
+            found.positions.extend(at);
+        }
+        found.positions.sort_unstable();
+        found.positions.dedup();
+        Some(found)
+    }
+}
+
+/// One candidate split into characters, with lower case and bonuses, plus
+/// the score tables; reused from candidate to candidate.
+#[derive(Default)]
+struct Scratch {
     chars: Vec<char>,
     lower: Vec<char>,
     bonus: Vec<i32>,
     /// Index of the first character of the file name.
     name_start: usize,
+    scores: Vec<i32>,
+    from: Vec<usize>,
 }
 
-impl Candidate {
-    fn new(text: &str) -> Self {
-        let chars: Vec<char> = text.chars().collect();
-        let lower = chars.iter().map(|&ch| lower_case(ch)).collect();
-        let bonus = (0..chars.len())
-            .map(|index| bonus_at(index.checked_sub(1).map(|i| chars[i]), chars[index]))
-            .collect();
-        let name_start = chars
+impl Scratch {
+    fn fill(&mut self, text: &str) {
+        self.chars.clear();
+        self.chars.extend(text.chars());
+        self.lower.clear();
+        self.lower
+            .extend(self.chars.iter().map(|&ch| lower_case(ch)));
+        self.bonus.clear();
+        let mut previous = None;
+        for &ch in &self.chars {
+            self.bonus.push(bonus_at(previous, ch));
+            previous = Some(ch);
+        }
+        self.name_start = self
+            .chars
             .iter()
             .rposition(|&ch| is_separator(ch))
             .map_or(0, |index| index + 1);
-        Self {
-            chars,
-            lower,
-            bonus,
-            name_start,
-        }
     }
 
     /// One query word: inside the file name if possible, else anywhere.
-    fn match_word(&self, word: &str) -> Option<FuzzyMatch> {
-        let query: Vec<char> = word.chars().collect();
-        if let Some(mut found) = self.best_match(&query, self.name_start) {
-            found.score += IN_FILE_NAME;
-            return Some(found);
+    /// Score and, when asked for, the positions.
+    fn match_word(
+        &mut self,
+        query: &[char],
+        lower_query: &[char],
+        positions: bool,
+    ) -> Option<(i32, Vec<usize>)> {
+        if let Some((score, at)) = self.best_match(query, lower_query, self.name_start, positions) {
+            return Some((score + IN_FILE_NAME, at));
         }
-        self.best_match(&query, 0)
+        self.best_match(query, lower_query, 0, positions)
     }
 
     /// The best-scoring placement of `query` in `chars[start..]`.
-    fn best_match(&self, query: &[char], start: usize) -> Option<FuzzyMatch> {
-        let lower_query: Vec<char> = query.iter().map(|&ch| lower_case(ch)).collect();
-        if !is_subsequence(&lower_query, &self.lower[start..]) {
+    fn best_match(
+        &mut self,
+        query: &[char],
+        lower_query: &[char],
+        start: usize,
+        want_positions: bool,
+    ) -> Option<(i32, Vec<usize>)> {
+        if !is_subsequence(lower_query, &self.lower[start..]) {
             return None;
         }
         let len = self.chars.len();
         // scores[i * len + j]: best score with query[i] matched at chars[j];
         // from[i * len + j]: where query[i - 1] was matched then.
-        let mut scores = vec![NONE; query.len() * len];
-        let mut from = vec![0usize; query.len() * len];
+        self.scores.clear();
+        self.scores.resize(query.len() * len, NONE);
+        self.from.clear();
+        self.from.resize(query.len() * len, 0);
+        let (scores, from) = (&mut self.scores, &mut self.from);
         for (i, &wanted) in lower_query.iter().enumerate() {
             let row = i * len;
             // Best predecessor more than one column back, with its gap cost.
@@ -157,13 +205,12 @@ impl Candidate {
                 if self.lower[j] != wanted {
                     continue;
                 }
-                let own = MATCH
-                    + self.bonus[j]
-                    + if self.chars[j] == query[i] {
-                        SAME_CASE
-                    } else {
-                        0
-                    };
+                let same_case = if self.chars[j] == query[i] {
+                    SAME_CASE
+                } else {
+                    0
+                };
+                let own = MATCH + self.bonus[j] + same_case;
                 if i == 0 {
                     scores[row + j] = own;
                     continue;
@@ -186,12 +233,15 @@ impl Candidate {
             .map(|j| (j, scores[last + j]))
             .filter(|&(_, score)| score > NONE)
             .max_by_key(|&(j, score)| (score, std::cmp::Reverse(j)))?;
+        if !want_positions {
+            return Some((score, Vec::new()));
+        }
         let mut positions = vec![0; query.len()];
         for i in (0..query.len()).rev() {
             positions[i] = at;
             at = from[i * len + at];
         }
-        Some(FuzzyMatch { score, positions })
+        Some((score, positions))
     }
 }
 
@@ -218,12 +268,11 @@ fn bonus_at(previous: Option<char>, ch: char) -> i32 {
     }
 }
 
-/// Whether the letters of `word` appear in `text` in order, ignoring case.
-fn contains_in_order(word: &str, text: &str) -> bool {
+/// Whether the lower-case letters of `word` appear in `text` in order,
+/// ignoring case.
+fn contains_in_order(word: &[char], text: &str) -> bool {
     let mut rest = text.chars().map(lower_case);
-    word.chars()
-        .map(lower_case)
-        .all(|wanted| rest.any(|ch| ch == wanted))
+    word.iter().all(|&wanted| rest.any(|ch| ch == wanted))
 }
 
 fn is_subsequence(query: &[char], text: &[char]) -> bool {
