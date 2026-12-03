@@ -15,6 +15,43 @@ Rust: stable, mindestens 1.100 (`rust-version` im Workspace).
 
 Nur für Tests: tempfile (MIT oder Apache-2.0), strax-testdata (eigene Crate).
 
+### Syntaxhervorhebung (M7)
+
+Alle Grammatiken müssen gegen dieselbe tree-sitter-Laufzeit linken; die Versionen sind zusammen gewählt (Grammatik-ABI 14 oder 15, tree-sitter 0.27 lädt 13–15). Messwerte und Größenaufteilung: `docs/measurements/results-linux-syntax.md`.
+
+| Crate | Lizenz | Zweck | Größe / Startzeit |
+| --- | --- | --- | --- |
+| tree-sitter 0.27.2 | MIT | Parser-Laufzeit, Abfragen (Highlights, Injections), inkrementelles Parsen | Laufzeit ≈ 0,25 MB; nichts vor dem ersten Frame: Abfragen einer Sprache werden beim ersten Öffnen übersetzt (3–45 ms, im Hintergrund-Thread) |
+| tree-sitter-bash 0.25.1 | MIT | Shell | 1,3 MB |
+| tree-sitter-c 0.24.2 | MIT | C (Abfragen auch als Grundlage für C++) | 0,6 MB |
+| tree-sitter-cpp 0.23.4 | MIT | C++ | 3,4 MB |
+| tree-sitter-c-sharp 0.24.0 | MIT | C# | 7,2 MB |
+| tree-sitter-css 0.25.0 | MIT | CSS, auch in HTML-`<style>` | 0,1 MB |
+| tree-sitter-go 0.25.0 | MIT | Go | 0,2 MB |
+| tree-sitter-html 0.23.2 | MIT | HTML, auch um PHP-Code | 0,02 MB |
+| tree-sitter-java 0.23.5 | MIT | Java | 0,4 MB |
+| tree-sitter-javascript 0.25.0 | MIT | JavaScript mit JSX, auch in HTML-`<script>`; Abfragen auch für TypeScript | 0,4 MB |
+| tree-sitter-json 0.24.8 | MIT | JSON | 0,01 MB |
+| tree-sitter-md 0.5.4 | MIT | Markdown (Block- und Inline-Grammatik), Codeblöcke als eingebettete Sprachen | 0,7 MB |
+| tree-sitter-php 0.25.2 | MIT | PHP (Variante mit HTML drumherum) | 1,1 MB |
+| tree-sitter-python 0.25.0 | MIT | Python | 0,5 MB |
+| tree-sitter-ruby 0.23.1 | MIT | Ruby | 2,1 MB |
+| tree-sitter-rust 0.24.2 | MIT | Rust | 1,1 MB |
+| tree-sitter-sequel 0.3.13 | MIT | SQL (Grammatik DerekStride/tree-sitter-sql; die Crate `tree-sitter-sql` ist veraltet) | 13,4 MB |
+| tree-sitter-toml-ng 0.7.0 | MIT | TOML (Grammatik tree-sitter-grammars/tree-sitter-toml; `tree-sitter-toml` ist veraltet) | 0,03 MB |
+| tree-sitter-typescript 0.23.2 | MIT | TypeScript und TSX | 2,9 MB |
+| tree-sitter-xml 0.7.0 | MIT | XML | 0,05 MB |
+| tree-sitter-yaml 0.7.2 | MIT | YAML; hebt nur die ersten 32 767 Zeilen hervor (Zeilennummern im Scanner als `int16_t`) | 0,2 MB |
+| tree-sitter-language 0.1.9 | MIT | über tree-sitter und alle Grammatiken: gemeinsamer Typ für die Grammatik-Funktion | winzig |
+| streaming-iterator 0.1.9 | MIT oder Apache-2.0 | über tree-sitter: Iterator über Abfrage-Treffer | winzig |
+| regex 1.13, regex-automata 0.4, regex-syntax 0.8, aho-corasick 1.1 | MIT oder Apache-2.0 (aho-corasick: Unlicense oder MIT) | über tree-sitter: Prädikate `#match?` in Abfragen | zusammen mit den Abfragetexten ≈ 1,7 MB „Rest“; Übersetzen der Muster gehört zum ersten Öffnen einer Sprache |
+
+Nur beim Bauen: cc (über die Grammatiken, übersetzt die C-Parser; war schon da), serde_json 1.0, itoa 1.0 (MIT oder Apache-2.0) und zmij 1.0 (MIT) über das Build-Skript von tree-sitter. Nicht im Programm.
+
+Eigene Kopie: die Abfrage `queries/injections-text.scm` von tree-sitter-php (MIT, steht in `crates/strax-core/src/syntax/grammar.rs`), weil die Crate sie nicht exportiert; sie bindet das HTML um den PHP-Code ein.
+
+**Größe insgesamt:** +37 684 216 Bytes, sobald die Oberfläche `Syntax` benutzt (Messung über die Beispiele `syntax_size` und `syntax_size_baseline`). Das Programm läge dann bei rund 49 MB, das Ziel „< 20 MB“ ist damit überschritten. Vorschlag, welche Grammatiken wegfallen oder getrennt geladen werden: `docs/measurements/results-linux-syntax.md`, Abschnitt „Vorschlag“. Solange `Syntax` nicht aufgerufen wird, linkt der Linker keine Grammatik, das Programm bleibt gleich groß.
+
 ## strax-app (Oberfläche)
 
 | Crate | Lizenz | Zweck | Größe / Startzeit |
