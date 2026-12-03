@@ -329,7 +329,7 @@ struct Opened {
 #[derive(Debug)]
 enum Content {
     Loading,
-    Ready(Document),
+    Ready(Box<Document>),
     /// The file could not be shown; the message says why.
     Unavailable(String),
 }
@@ -360,16 +360,16 @@ fn open_in_background(file: Option<PathBuf>) -> oneshot::Receiver<Opened> {
 
 fn open(file: Option<&Path>) -> Content {
     let Some(path) = file else {
-        return Content::Ready(Document::new());
+        return Content::Ready(Box::new(Document::new()));
     };
     match Document::open(path) {
-        Ok(Loaded::Text(document)) => Content::Ready(document),
+        Ok(Loaded::Text(document)) => Content::Ready(Box::new(document)),
         Ok(Loaded::Binary { len }) => Content::Unavailable(format!(
             "{} looks like a binary file ({len} bytes) and was not opened.",
             path.display()
         )),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Content::Ready(Document::new_file(path))
+            Content::Ready(Box::new(Document::new_file(path)))
         }
         Err(error) => Content::Unavailable(format!("{}: {error}", path.display())),
     }
@@ -573,7 +573,7 @@ impl App {
     fn view(&self) -> Element<'_, Message> {
         let (document, notice) = match &self.content {
             Content::Loading => (None, None),
-            Content::Ready(document) => (Some(document), self.notice.as_deref()),
+            Content::Ready(document) => (Some(&**document), self.notice.as_deref()),
             Content::Unavailable(message) => (None, Some(message.as_str())),
         };
         // The probe also tells when to read the system fonts.

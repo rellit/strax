@@ -99,7 +99,8 @@ fn backspace_delete_and_tab() {
             named(NamedKey::Tab),
         ],
     );
-    assert_eq!(document.contents(), "\tb");
+    // Tab indents with the default indentation: four spaces.
+    assert_eq!(document.contents(), "    b");
 }
 
 #[test]

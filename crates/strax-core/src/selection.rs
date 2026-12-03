@@ -77,8 +77,14 @@ impl Selections {
                 let last = merged.last_mut().expect("checked above");
                 let start = last.start().min(selection.start());
                 let end = last.end().max(selection.end());
-                // Keep the direction of the selection that was there first.
-                *last = if last.head >= last.anchor {
+                // Keep the direction of the larger selection; an empty one
+                // has none.
+                let forward = if last.end() - last.start() >= selection.end() - selection.start() {
+                    last.head >= last.anchor
+                } else {
+                    selection.head >= selection.anchor
+                };
+                *last = if forward {
                     Selection {
                         anchor: start,
                         head: end,

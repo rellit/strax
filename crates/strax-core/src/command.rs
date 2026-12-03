@@ -8,12 +8,21 @@ pub enum Command {
     InsertText(String),
     /// Line break with the document's line ending, keeping the indentation.
     Newline,
-    /// A tab character.
+    /// Tab key: indents a selection over several lines, else inserts one
+    /// indentation step (a tab, or spaces up to the next tab stop).
     Tab,
+    /// Indent the lines of every selection by one level.
+    Indent,
+    /// Remove one level of indentation from the lines of every selection.
+    Outdent,
     /// Delete the selection or the grapheme cluster before each cursor.
     Backspace,
     /// Delete the selection or the grapheme cluster after each cursor.
     Delete,
+    /// Delete the selection or back to the start of the word (Ctrl+Backspace).
+    DeleteWordBackward,
+    /// Delete the selection or up to the end of the word (Ctrl+Delete).
+    DeleteWordForward,
     /// Move every cursor; `extend` keeps the anchor (Shift).
     Move {
         motion: Motion,
@@ -26,6 +35,40 @@ pub enum Command {
         column: usize,
         extend: bool,
     },
+    /// Select the whole document.
+    SelectAll,
+    /// Alt+Click: add a cursor, or remove the one that is there.
+    ToggleCursor {
+        line: usize,
+        column: usize,
+    },
+    /// Add a cursor one line above every cursor, in the same visual column.
+    AddCursorAbove,
+    /// Add a cursor one line below every cursor, in the same visual column.
+    AddCursorBelow,
+    /// Ctrl+D: select the word at each cursor, or add the next occurrence of
+    /// the primary selection.
+    AddNextOccurrence,
+    /// Ctrl+K Ctrl+D: replace the last added occurrence by the next one.
+    SkipOccurrence,
+    /// Ctrl+Shift+L: select every occurrence of the selection or word.
+    SelectAllOccurrences,
+    /// Shift+Alt+I: a cursor at the end of every line of the selections.
+    CursorsAtLineEnds,
+    /// Column (box) selection between two points given as line and visual
+    /// column (tabs count up to the next tab stop).
+    ColumnSelect {
+        anchor: (usize, usize),
+        head: (usize, usize),
+    },
+    /// Ctrl+U: take back the last change of the cursors.
+    UndoCursor,
+    /// Esc: keep only the primary cursor; with one selection, clear it.
+    SingleCursor,
+    /// Paste text from the clipboard.
+    Paste(Paste),
+    /// Delete the selections; where a cursor has none, its whole line.
+    Cut,
     Undo,
     Redo,
 }
@@ -37,6 +80,10 @@ pub enum Motion {
     Right,
     Up,
     Down,
+    /// To the start of the word before the cursor (Ctrl+Left).
+    WordLeft,
+    /// To the end of the word after the cursor (Ctrl+Right).
+    WordRight,
     /// First non-blank character; pressed again, column 0.
     LineStart,
     LineEnd,
@@ -46,4 +93,36 @@ pub enum Motion {
     PageUp(usize),
     /// Down by the given number of lines (the visible page).
     PageDown(usize),
+}
+
+/// Text to paste. Strax remembers how it copied text (parts per selection,
+/// whole lines); for text from other programs `parts` is `None`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Paste {
+    pub text: String,
+    /// One part per selection that was copied.
+    pub parts: Option<Vec<String>>,
+    /// Copied without a selection: whole lines, pasted above the cursor line.
+    pub whole_lines: bool,
+}
+
+/// What [`Document::copy`](crate::Document::copy) puts on the clipboard.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipboardText {
+    /// The text for the system clipboard: the parts joined by line breaks.
+    pub text: String,
+    /// The text of every selection, in document order.
+    pub parts: Vec<String>,
+    /// Copied without a selection: each part is a whole line with its ending.
+    pub whole_lines: bool,
+}
+
+impl From<ClipboardText> for Paste {
+    fn from(copied: ClipboardText) -> Self {
+        Paste {
+            text: copied.text,
+            parts: Some(copied.parts),
+            whole_lines: copied.whole_lines,
+        }
+    }
 }

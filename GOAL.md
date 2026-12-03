@@ -43,10 +43,10 @@ Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md
 
 ### M3 – Kern: Mehrfachcursor und Zwischenablage
 
-- [ ] Kriterien aus `docs/KONZEPT-LANG.md`, Abschnitt „Mehrfachcursor, Kopieren und Einfügen wie in VS Code“: jede Zeile der Tastentabelle als Kern-Befehl mit Test.
-- [ ] Wortsprünge, Auswahl erweitern, Einrücken und Ausrücken, Enter mit Einrückung, jeweils an jedem Cursor.
-- [ ] Überlappende Auswahlen verschmelzen. Ein Tastendruck ist ein Undo-Schritt, Undo stellt die Cursor wieder her.
-- [ ] Messung im Kern: 10 000 Cursor, ein Zeichen tippen.
+- [x] Kriterien aus `docs/KONZEPT-LANG.md`, Abschnitt „Mehrfachcursor, Kopieren und Einfügen wie in VS Code“: jede Zeile der Tastentabelle als Kern-Befehl mit Test.
+- [x] Wortsprünge, Auswahl erweitern, Einrücken und Ausrücken, Enter mit Einrückung, jeweils an jedem Cursor.
+- [x] Überlappende Auswahlen verschmelzen. Ein Tastendruck ist ein Undo-Schritt, Undo stellt die Cursor wieder her.
+- [x] Messung im Kern: 10 000 Cursor, ein Zeichen tippen.
 
 ### M4 – Kern: Automatisches Schließen
 
@@ -138,3 +138,5 @@ Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md
 ## Blocker
 
 _(leer)_
+
+**M3 (3. Dezember 2026):** Mehrfachcursor und Zwischenablage im Kern: neue Befehle `ToggleCursor`, `AddCursorAbove/Below`, `AddNextOccurrence`, `SkipOccurrence`, `SelectAllOccurrences`, `CursorsAtLineEnds`, `ColumnSelect`, `UndoCursor`, `SingleCursor`, `Paste`, `Cut`, `Indent`/`Outdent`, Wortsprünge und Wort löschen; `Document::copy` liefert Text, Teile und „ganze Zeilen“. Transaktionen liegen jetzt in `transaction.rs` mit Positionsabbildung für beliebige Änderungslisten. Belege: 45 Tests in `crates/strax-core/tests/multi_cursor.rs` mit eigener Notation (`|` Cursor, `[…|` Auswahl), je Zeile der Tastentabelle einer. Messung: 10 000 Cursor, ein Zeichen tippen, Kern 4,2 ms Median (`docs/measurements/results-linux-multicursor.md`); das Bildzeit-Ziel prüft M11. Tab rückt jetzt mit der Einrückung des Dokuments ein (Standard vier Leerzeichen), der Spike-Test wurde angepasst.

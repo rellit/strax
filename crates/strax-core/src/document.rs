@@ -1,16 +1,21 @@
 //! The document: text, encoding, line endings, selections and history.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use ropey::{Rope, RopeSlice};
 
-use crate::command::{Command, Motion};
+use crate::command::Command;
 use crate::encoding::{self, Detection, EncodingInfo};
 use crate::grapheme::{next_boundary, prev_boundary};
-use crate::history::{Edit, EditKind, Entry, History};
+use crate::history::{EditKind, History};
+use crate::indent::Indentation;
 use crate::line_ending::{LineEnding, LineEndingStats};
 use crate::selection::{Selection, Selections};
+use crate::transaction::Change;
+use crate::word;
 
 /// Result of loading bytes or a file.
 // Returned once per opened file and unpacked right away, so the size difference
@@ -39,18 +44,24 @@ pub struct Document {
     pub(crate) text: Rope,
     pub(crate) encoding: EncodingInfo,
     had_decode_errors: bool,
-    line_ending: LineEnding,
+    pub(crate) line_ending: LineEnding,
     line_ending_stats: LineEndingStats,
-    selections: Selections,
-    history: History,
-    tab_width: usize,
+    pub(crate) selections: Selections,
+    pub(crate) history: History,
+    pub(crate) indentation: Indentation,
     /// Identifies the text state; equal states mean equal text.
     pub(crate) state: u64,
     pub(crate) saved_state: u64,
-    next_state: u64,
-    revision: u64,
-    text_revision: u64,
+    pub(crate) next_state: u64,
+    pub(crate) revision: u64,
+    pub(crate) text_revision: u64,
     pub(crate) path: Option<PathBuf>,
+    /// Earlier cursor states for Ctrl+U, newest last.
+    pub(crate) cursor_history: Vec<Selections>,
+    /// Ctrl+D started from a word under the cursor: match whole words only.
+    pub(crate) word_search: bool,
+    /// The whole text as one string for searching, built on demand.
+    snapshot: RefCell<Option<(u64, Arc<str>)>>,
 }
 
 impl Default for Document {
@@ -96,13 +107,16 @@ impl Document {
             line_ending_stats,
             selections: Selections::single(Selection::cursor(0)),
             history: History::default(),
-            tab_width: 4,
+            indentation: Indentation::default(),
             state: 0,
             saved_state: 0,
             next_state: 1,
             revision: 0,
             text_revision: 0,
             path: None,
+            cursor_history: Vec::new(),
+            word_search: false,
+            snapshot: RefCell::new(None),
         }
     }
 
@@ -129,8 +143,9 @@ impl Document {
         self.line_ending_stats
     }
 
+    /// Width of a tab in columns.
     pub fn tab_width(&self) -> usize {
-        self.tab_width
+        self.indentation.width()
     }
 
     /// Unsaved changes: the text differs from the last saved (or loaded) state.
@@ -204,59 +219,57 @@ impl Document {
         self.char_to_line_col(self.selections.primary().head)
     }
 
+    /// The whole text as one string, for searching. Built once per text
+    /// state, so repeated searches in a large file copy it only once.
+    pub fn snapshot(&self) -> Arc<str> {
+        let mut cache = self.snapshot.borrow_mut();
+        match &*cache {
+            Some((revision, text)) if *revision == self.text_revision => text.clone(),
+            _ => {
+                let text: Arc<str> = Arc::from(self.text.to_string());
+                *cache = Some((self.text_revision, text.clone()));
+                text
+            }
+        }
+    }
+
     /// Runs a command. Returns whether text or selections changed.
     pub fn apply(&mut self, command: Command) -> bool {
+        if !matches!(
+            command,
+            Command::AddNextOccurrence | Command::SkipOccurrence | Command::UndoCursor
+        ) {
+            self.word_search = false;
+        }
         let changed = match command {
-            Command::InsertText(text) => {
-                let ends_with_whitespace = text.ends_with(char::is_whitespace);
-                self.replace_each(EditKind::Typing, ends_with_whitespace, |_, selection| {
-                    (selection.start(), selection.end(), text.clone())
-                })
-            }
-            Command::Newline => {
-                let eol = self.line_ending.as_str();
-                self.replace_each(EditKind::Other, true, |document, selection| {
-                    let indent = document.indentation_before(selection.start());
-                    (selection.start(), selection.end(), format!("{eol}{indent}"))
-                })
-            }
-            Command::Tab => self.replace_each(EditKind::Typing, true, |_, selection| {
-                (selection.start(), selection.end(), "\t".to_string())
-            }),
-            Command::Backspace => {
-                self.replace_each(EditKind::Deleting, false, |document, selection| {
-                    if selection.is_empty() {
-                        let slice = document.text.slice(..);
-                        (
-                            prev_boundary(&slice, selection.head),
-                            selection.head,
-                            String::new(),
-                        )
-                    } else {
-                        (selection.start(), selection.end(), String::new())
-                    }
-                })
-            }
-            Command::Delete => {
-                self.replace_each(EditKind::Deleting, false, |document, selection| {
-                    if selection.is_empty() {
-                        let slice = document.text.slice(..);
-                        (
-                            selection.head,
-                            next_boundary(&slice, selection.head),
-                            String::new(),
-                        )
-                    } else {
-                        (selection.start(), selection.end(), String::new())
-                    }
-                })
-            }
+            Command::InsertText(text) => self.insert_text(text),
+            Command::Newline => self.newline(),
+            Command::Tab => self.tab(),
+            Command::Indent => self.indent(),
+            Command::Outdent => self.outdent(),
+            Command::Backspace => self.delete_each(prev_boundary),
+            Command::Delete => self.delete_each(next_boundary),
+            Command::DeleteWordBackward => self.delete_each(word::previous_word_start),
+            Command::DeleteWordForward => self.delete_each(word::next_word_end),
             Command::Move { motion, extend } => self.move_cursors(motion, extend),
             Command::PlaceCursor {
                 line,
                 column,
                 extend,
             } => self.place_cursor(line, column, extend),
+            Command::SelectAll => self.select_all(),
+            Command::ToggleCursor { line, column } => self.toggle_cursor(line, column),
+            Command::AddCursorAbove => self.add_cursor_vertically(-1),
+            Command::AddCursorBelow => self.add_cursor_vertically(1),
+            Command::AddNextOccurrence => self.add_next_occurrence(),
+            Command::SkipOccurrence => self.skip_occurrence(),
+            Command::SelectAllOccurrences => self.select_all_occurrences(),
+            Command::CursorsAtLineEnds => self.cursors_at_line_ends(),
+            Command::ColumnSelect { anchor, head } => self.column_select(anchor, head),
+            Command::UndoCursor => self.undo_cursor(),
+            Command::SingleCursor => self.single_cursor(),
+            Command::Paste(paste) => self.paste(paste),
+            Command::Cut => self.cut(),
             Command::Undo => self.undo(),
             Command::Redo => self.redo(),
         };
@@ -266,8 +279,42 @@ impl Document {
         changed
     }
 
+    fn insert_text(&mut self, text: String) -> bool {
+        let ends_with_whitespace = text.ends_with(char::is_whitespace);
+        self.replace_each(EditKind::Typing, ends_with_whitespace, |_, selection| {
+            Change {
+                start: selection.start(),
+                end: selection.end(),
+                text: text.clone(),
+            }
+        })
+    }
+
+    fn newline(&mut self) -> bool {
+        let eol = self.line_ending.as_str();
+        self.replace_each(EditKind::Other, true, |document, selection| Change {
+            start: selection.start(),
+            end: selection.end(),
+            text: format!("{eol}{}", document.indentation_before(selection.start())),
+        })
+    }
+
+    /// Deletes every selection, or from each cursor to the position `target`
+    /// gives (one grapheme, one word).
+    fn delete_each(&mut self, target: impl Fn(&RopeSlice, usize) -> usize) -> bool {
+        self.replace_each(EditKind::Deleting, false, |document, selection| {
+            if selection.is_empty() {
+                let slice = document.text.slice(..);
+                let other = target(&slice, selection.head);
+                Change::delete(other.min(selection.head), other.max(selection.head))
+            } else {
+                Change::delete(selection.start(), selection.end())
+            }
+        })
+    }
+
     /// Leading whitespace of the line containing `char_idx`, up to `char_idx`.
-    fn indentation_before(&self, char_idx: usize) -> String {
+    pub(crate) fn indentation_before(&self, char_idx: usize) -> String {
         let line_start = self.text.line_to_char(self.text.char_to_line(char_idx));
         self.text
             .slice(line_start..char_idx)
@@ -276,232 +323,29 @@ impl Document {
             .collect()
     }
 
-    /// Replaces a range per selection (computed on the current text) in one
-    /// transaction. Afterwards every cursor sits behind its inserted text.
-    fn replace_each(
-        &mut self,
-        kind: EditKind,
-        ends_with_whitespace: bool,
-        change_for: impl Fn(&Self, &Selection) -> (usize, usize, String),
-    ) -> bool {
-        let changes: Vec<_> = self
-            .selections
-            .iter()
-            .map(|selection| change_for(self, selection))
-            .collect();
-
-        let before = self.selections.clone();
-        let mut edits = Vec::new();
-        let mut cursors = Vec::with_capacity(changes.len());
-        let mut delta: isize = 0;
-        let mut previous_end = 0;
-        for (start, end, inserted) in changes {
-            // Selections are sorted; clamp so neighbouring changes never overlap.
-            let start = start.max(previous_end);
-            let end = end.max(start);
-            previous_end = end;
-            let at = start.saturating_add_signed(delta);
-            let removed_len = end - start;
-            let inserted_len = inserted.chars().count();
-            if removed_len > 0 || inserted_len > 0 {
-                let removed = self.text.slice(at..at + removed_len).to_string();
-                self.text.remove(at..at + removed_len);
-                self.text.insert(at, &inserted);
-                edits.push(Edit {
-                    at,
-                    removed,
-                    inserted,
-                });
-            }
-            cursors.push(Selection::cursor(at + inserted_len));
-            delta += inserted_len as isize - removed_len as isize;
-        }
-
-        self.selections = Selections::with_primary(cursors, before.primary_index());
-        if edits.is_empty() {
-            return self.selections != before;
-        }
-        let state_before = self.state;
-        self.state = self.next_state;
-        self.next_state += 1;
-        self.text_revision += 1;
-        self.history.record(Entry {
-            edits,
-            before,
-            after: self.selections.clone(),
-            state_before,
-            state_after: self.state,
-            kind,
-            ends_with_whitespace,
-            sealed: false,
-        });
-        true
-    }
-
-    fn undo(&mut self) -> bool {
-        let Some(entry) = self.history.pop_undo() else {
-            return false;
-        };
-        for edit in entry.edits.iter().rev() {
-            let inserted_len = edit.inserted.chars().count();
-            self.text.remove(edit.at..edit.at + inserted_len);
-            self.text.insert(edit.at, &edit.removed);
-        }
-        self.selections = entry.before.clone();
-        self.state = entry.state_before;
-        self.text_revision += 1;
-        self.history.push_redo(entry);
-        true
-    }
-
-    fn redo(&mut self) -> bool {
-        let Some(entry) = self.history.pop_redo() else {
-            return false;
-        };
-        for edit in &entry.edits {
-            let removed_len = edit.removed.chars().count();
-            self.text.remove(edit.at..edit.at + removed_len);
-            self.text.insert(edit.at, &edit.inserted);
-        }
-        self.selections = entry.after.clone();
-        self.state = entry.state_after;
-        self.text_revision += 1;
-        self.history.push_undo(entry);
-        true
-    }
-
-    fn place_cursor(&mut self, line: usize, column: usize, extend: bool) -> bool {
-        let line = line.min(self.len_lines() - 1);
-        let line_start = self.text.line_to_char(line);
-        let position = line_start + column.min(self.line_content_len(line));
-        let primary = *self.selections.primary();
-        let selection = Selection {
-            anchor: if extend { primary.anchor } else { position },
-            head: position,
-            goal_column: None,
-        };
-        let before = self.selections.clone();
-        self.selections = Selections::single(selection);
-        self.history.seal();
-        self.selections != before
-    }
-
-    fn move_cursors(&mut self, motion: Motion, extend: bool) -> bool {
-        let before = self.selections.clone();
-        self.selections = before.map(|selection| self.moved(*selection, motion, extend));
-        self.history.seal();
-        self.selections != before
-    }
-
-    fn moved(&self, selection: Selection, motion: Motion, extend: bool) -> Selection {
-        let slice = self.text.slice(..);
-        let collapse = !extend && !selection.is_empty();
-        let (head, goal_column) = match motion {
-            Motion::Left if collapse => (selection.start(), None),
-            Motion::Right if collapse => (selection.end(), None),
-            Motion::Left => (prev_boundary(&slice, selection.head), None),
-            Motion::Right => (next_boundary(&slice, selection.head), None),
-            Motion::Up => self.vertical(selection, -1),
-            Motion::Down => self.vertical(selection, 1),
-            Motion::PageUp(lines) => self.vertical(selection, -(lines.max(1) as isize)),
-            Motion::PageDown(lines) => self.vertical(selection, lines.max(1) as isize),
-            Motion::LineStart => {
-                let line = self.text.char_to_line(selection.head);
-                let line_start = self.text.line_to_char(line);
-                let first_non_blank = line_start
-                    + self
-                        .text
-                        .line(line)
-                        .chars()
-                        .take(self.line_content_len(line))
-                        .take_while(|ch| ch.is_whitespace())
-                        .count();
-                let head = if selection.head == first_non_blank {
-                    line_start
-                } else {
-                    first_non_blank
-                };
-                (head, None)
-            }
-            Motion::LineEnd => {
-                let line = self.text.char_to_line(selection.head);
-                (
-                    self.text.line_to_char(line) + self.line_content_len(line),
-                    None,
-                )
-            }
-            Motion::DocumentStart => (0, None),
-            Motion::DocumentEnd => (self.len_chars(), None),
-        };
-        Selection {
-            anchor: if extend { selection.anchor } else { head },
-            head,
-            goal_column,
-        }
-    }
-
-    /// Moves `lines` lines up (negative) or down, keeping the visual column.
-    fn vertical(&self, selection: Selection, lines: isize) -> (usize, Option<usize>) {
-        let line = self.text.char_to_line(selection.head);
-        let goal = selection
-            .goal_column
-            .unwrap_or_else(|| self.visual_column(line, selection.head));
-        let last_line = self.len_lines() - 1;
-        let target = line.saturating_add_signed(lines);
-        if lines < 0 && line == 0 {
-            return (0, None);
-        }
-        if lines > 0 && line == last_line {
-            return (self.len_chars(), None);
-        }
-        let target = target.min(last_line);
-        (self.char_at_visual_column(target, goal), Some(goal))
-    }
-
-    /// Visual column of `char_idx` in `line`: tabs reach the next tab stop,
-    /// every other grapheme cluster counts one.
-    fn visual_column(&self, line: usize, char_idx: usize) -> usize {
-        let slice = self.text.slice(..);
-        let mut position = self.text.line_to_char(line);
-        let mut column = 0;
-        while position < char_idx {
-            column = self.advance(column, slice.char(position));
-            position = next_boundary(&slice, position);
-        }
-        column
-    }
-
-    fn char_at_visual_column(&self, line: usize, goal: usize) -> usize {
-        let slice = self.text.slice(..);
-        let line_start = self.text.line_to_char(line);
-        let line_end = line_start + self.line_content_len(line);
-        let mut position = line_start;
-        let mut column = 0;
-        while position < line_end {
-            let next_column = self.advance(column, slice.char(position));
-            if next_column > goal {
-                break;
-            }
-            column = next_column;
-            position = next_boundary(&slice, position);
-        }
-        position.min(line_end)
-    }
-
-    fn advance(&self, column: usize, ch: char) -> usize {
-        if ch == '\t' {
-            (column / self.tab_width + 1) * self.tab_width
-        } else {
-            column + 1
-        }
-    }
-
     /// Length of a line in chars without its line ending.
-    fn line_content_len(&self, line: usize) -> usize {
+    pub(crate) fn line_content_len(&self, line: usize) -> usize {
         let slice = self.text.line(line);
         slice.len_chars() - ending_of(&slice).map_or(0, |ending| ending.as_str().len())
     }
+
+    /// Sets new selections as a cursor step that Ctrl+U can take back.
+    pub(crate) fn set_cursor_step(&mut self, selections: Selections) -> bool {
+        if selections == self.selections {
+            return false;
+        }
+        let previous = std::mem::replace(&mut self.selections, selections);
+        self.cursor_history.push(previous);
+        if self.cursor_history.len() > CURSOR_HISTORY_LIMIT {
+            self.cursor_history.remove(0);
+        }
+        self.history.seal();
+        true
+    }
 }
+
+/// How many cursor steps Ctrl+U can take back.
+const CURSOR_HISTORY_LIMIT: usize = 100;
 
 fn ending_of(line: &RopeSlice) -> Option<LineEnding> {
     let len = line.len_chars();

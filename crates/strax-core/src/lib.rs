@@ -3,25 +3,32 @@
 //! Pure Rust without any GUI, window or graphics dependency. The user interface
 //! sends [`Command`]s and asks a [`Document`] only for the visible lines.
 
+mod clipboard;
 mod command;
 mod config;
+mod cursors;
 mod document;
 mod encoding;
 mod grapheme;
 mod history;
+mod indent;
 mod io;
 mod language;
 mod line_ending;
+mod motion;
 mod selection;
 mod session;
 mod settings;
+mod transaction;
+mod word;
 
-pub use command::{Command, Motion};
+pub use command::{ClipboardText, Command, Motion, Paste};
 pub use config::{Problem, Severity};
 pub use document::{Document, Line, Loaded};
 pub use encoding::{
     BINARY_SNIFF_LEN, Detection, EncodingInfo, EncodingOrigin, TextEncoding, detect,
 };
+pub use indent::Indentation;
 pub use io::{SaveError, write_file_atomically};
 pub use language::{CommentTokens, Context, Language, Scope};
 pub use line_ending::{LineEnding, LineEndingStats};
