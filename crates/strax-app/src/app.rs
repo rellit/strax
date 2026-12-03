@@ -11,6 +11,7 @@ mod files;
 mod frame_bench;
 mod persistence;
 mod search;
+mod syntax;
 mod view;
 mod workspace;
 
@@ -41,6 +42,7 @@ use crate::{BIN_NAME, app_name};
 use self::background::Background;
 use self::frame_bench::FrameBench;
 use self::persistence::Persistence;
+use self::syntax::SyntaxState;
 use self::workspace::{Answer, Content, Tab, Window};
 
 /// Everything `main` prepared before the windows exist.
@@ -103,6 +105,8 @@ pub enum Message {
     SystemFontsLoaded(Duration),
     /// Shift went down or up (Shift+Enter in the search field goes back).
     Shift(bool),
+    /// The syntax thread parsed a document or has something to say.
+    Syntax(strax_app::syntax_thread::Report),
 }
 
 impl Message {
@@ -118,6 +122,7 @@ impl Message {
                 | Self::ReloadSettings
                 | Self::SystemFontsLoaded(_)
                 | Self::Shift(_)
+                | Self::Syntax(_)
                 | Self::Window(
                     _,
                     WindowEvent::Editor(EditorEvent::VisibleLines(_))
@@ -176,6 +181,8 @@ pub struct App {
     invisibles_toggled: bool,
     /// `STRAX_BENCH_FRAMES`: frame times are measured.
     frame_bench: Option<FrameBench>,
+    /// The syntax thread, once started, and the documents open there.
+    syntax: SyntaxState,
 }
 
 impl App {
@@ -209,6 +216,7 @@ impl App {
             remote_detected: remote::detect(),
             invisibles_toggled: false,
             frame_bench: FrameBench::from_env(),
+            syntax: SyntaxState::default(),
         };
         app.theme = app.zoomed(app.session.zoom_percent);
         let mut tasks = vec![Task::perform(boot.opened, |opened| {
@@ -273,6 +281,7 @@ impl App {
                 Task::none()
             }
             Message::InstanceRequest(request) => self.on_instance_request(*request),
+            Message::Syntax(report) => self.on_syntax_report(report),
             Message::SystemFontsLoaded(duration) => {
                 if self.startup.verbose {
                     eprintln!(
@@ -283,6 +292,7 @@ impl App {
                 Task::none()
             }
         };
+        self.sync_syntax();
         let task = Task::batch([task, self.refresh_searches()]);
         if persist {
             Task::batch([task, self.schedule_persist()])
@@ -364,8 +374,9 @@ impl App {
         match event {
             WindowEvent::Editor(EditorEvent::Action(action)) => self.on_action(id, action),
             WindowEvent::Editor(EditorEvent::Presented) => self.on_presented(id),
-            // Lines to highlight; the syntax thread will ask for them.
-            WindowEvent::Editor(EditorEvent::VisibleLines(_)) => Task::none(),
+            WindowEvent::Editor(EditorEvent::VisibleLines(lines)) => {
+                self.on_visible_lines(id, lines)
+            }
             WindowEvent::Search(event) => self.on_search_event(id, event),
             WindowEvent::SelectTab(tab) => self.show(id, tab),
             WindowEvent::CloseTab(tab) => self.request_close_tab(id, tab),

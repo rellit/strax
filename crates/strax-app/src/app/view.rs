@@ -71,6 +71,7 @@ impl App {
             .invisibles(self.invisibles())
             .remote(self.remote())
             .find(search.and_then(SearchBar::find_marks))
+            .highlights(active.and_then(|tab| tab.syntax.highlights.as_ref()))
             .top_inset(inset);
         // The editor stays the first child whether or not the bar is open,
         // so its state survives.
