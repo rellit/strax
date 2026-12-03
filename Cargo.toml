@@ -31,6 +31,9 @@ toml = { version = "1.2.3", default-features = false, features = ["std", "parse"
 # strax-core for tests. All grammars must link against the same tree-sitter
 # ABI; versions checked together, see docs/DEPENDENCIES.md.
 tree-sitter = { version = "0.27.2", features = ["wasm"] }
+# Only to switch on Winch, wasmtime's baseline compiler, for the grammars; same
+# version as tree-sitter's wasmtime. See docs/DEPENDENCIES.md.
+wasmtime = { version = "=48.0.10", default-features = false, features = ["winch"] }
 tree-sitter-bash = "0.25.1"
 tree-sitter-c = "0.24.2"
 tree-sitter-c-sharp = "0.24.0"
@@ -87,9 +90,9 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
-# The WebAssembly runtime of the grammars (wasmtime with Cranelift, and the
-# crates only it uses) optimised for size: the program is 3.3 MB smaller,
-# grammars compile 18 to 25 % slower. Measured in docs/DEPENDENCIES.md.
+# The WebAssembly runtime of the grammars (wasmtime with Cranelift and Winch,
+# and the crates only it uses) optimised for size: the program is 3.3 MB
+# smaller, grammars compile 18 to 25 % slower. Measured in docs/DEPENDENCIES.md.
 [profile.release.package]
 cranelift-assembler-x64.opt-level = "s"
 cranelift-bforest.opt-level = "s"
@@ -115,6 +118,8 @@ wasmtime-internal-core.opt-level = "s"
 wasmtime-internal-cranelift.opt-level = "s"
 wasmtime-internal-jit-icache-coherence.opt-level = "s"
 wasmtime-internal-unwinder.opt-level = "s"
+wasmtime-internal-winch.opt-level = "s"
+winch-codegen.opt-level = "s"
 
 [profile.dev.package."*"]
 # Dependencies optimised even in debug builds, so the editor stays usable while developing.

@@ -22,7 +22,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use strax_core::Grammars;
-use tree_sitter::wasmtime::{Config, Engine};
+use tree_sitter::wasmtime::{Config, Engine, Strategy};
 use tree_sitter::{Parser, WasmStore};
 
 const RUNS: usize = 5;
@@ -101,7 +101,12 @@ fn wasm_child(folder: &Path, id: &str) {
         .and_then(|rest| rest.strip_suffix('"'))
         .expect("symbol in grammar.toml");
     let start = resident_megabytes();
-    let (engine, t_engine) = timed(|| Engine::new(&Config::new()).expect("engine"));
+    // The same compiler as the engine in strax-core (syntax/folder.rs).
+    let (engine, t_engine) = timed(|| {
+        let mut config = Config::new();
+        config.strategy(Strategy::Winch);
+        Engine::new(&config).expect("engine")
+    });
     let (mut store, t_store) = timed(|| WasmStore::new(&engine).expect("store"));
     let with_store = resident_megabytes();
     let (language, t_wasm) = timed(|| store.load_language(name, &bytes).expect("loads"));

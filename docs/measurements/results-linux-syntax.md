@@ -155,7 +155,7 @@ Solange die Oberfläche `Syntax` nicht benutzt, wächst das Programm nicht: Der 
 
 ## WebAssembly-Grammatiken
 
-Seit dem Wechsel stecken die Grammatiken nicht mehr im Programm. `cargo xtask build-grammars` übersetzt sie mit clang nach WebAssembly; Strax lädt sie beim ersten Öffnen einer Sprache aus Grammatik-Ordnern, übersetzt sie mit wasmtime (Cranelift) in Maschinencode und führt Lexer und externe Scanner darin aus. Parse-Tabellen und Abfragen arbeiten weiter nativ in tree-sitter. Der Syntax-Thread parst alle Dokumente mit einem `SyntaxParser`; eine Grammatik wird einmal in dessen Store geladen und läuft dort für alle Dokumente.
+Seit dem Wechsel stecken die Grammatiken nicht mehr im Programm. `cargo xtask build-grammars` übersetzt sie mit clang nach WebAssembly; Strax lädt sie beim ersten Öffnen einer Sprache aus Grammatik-Ordnern, übersetzt sie mit wasmtime in Maschinencode (seit Commit „Compile grammars with Winch“ mit Winch statt Cranelift, siehe unten) und führt Lexer und externe Scanner darin aus. Parse-Tabellen und Abfragen arbeiten weiter nativ in tree-sitter. Der Syntax-Thread parst alle Dokumente mit einem `SyntaxParser`; eine Grammatik wird einmal in dessen Store geladen und läuft dort für alle Dokumente.
 
 | Angabe | Wert |
 | --- | --- |
@@ -290,3 +290,92 @@ Engine erzeugen: 0.08 ms, Store erzeugen: 8.87 ms, Speicher für Engine und erst
 - Der Zuwachs des Resident Set unterschätzt die Bäume: Speicher, den das Übersetzen freigegeben, die C-Bibliothek aber behalten hat, nimmt sie auf. Daher bei HTML und C# 0,0–0,2 MB für das zweite Dokument; der Speicher eines Stores dagegen liegt in eigenen Seiten, die wasmtime vom System holt, und zeigt sich voll.
 - **Erstes Öffnen:** Der gemeinsame Store ändert den Speicher kaum (der Store zum Laden wurde schon vorher gleich wieder freigegeben), `opt-level = "s"` spart 1,5 MB (Engine und Store 5,7 statt 7,3 MB).
 - **Was bleibt** (Folge für das Ziel „RAM im Leerlauf, eine Datei offen < 60 MB“): Allein die Syntax einer Markdown-Datei kostet 88 MB, einer C#- oder SQL-Datei 56 MB, zusätzlich zum Speicher des Editors. Das ist fast ganz der Preis des Ladens je Grammatik (Spalte „Speicher Laden“, 0,7 MB JSON bis 47 MB Shell und C#): Speicher, den Cranelift beim Übersetzen belegt und wieder freigibt, den die C-Bibliothek aber nicht an das System zurückgibt; der übersetzte Maschinencode; die Kopie der Parse-Tabellen, die tree-sitter beim Laden aus dem Wasm-Speicher holt; die Daten der Grammatik im Speicher des Stores (einmal je Store). Den freigegebenen Übersetzer-Speicher gibt `malloc_trim` zurück (Versuch der ersten Fassung: Rust 3,7 MB, SQL 4,6 MB, Markdown 14,7 MB, C# 18,0 MB), das ist aber `unsafe` und gibt es nur in glibc; Strax ruft es nicht auf. Nicht untersucht: wasmtime-Einstellungen für das Übersetzen der Grammatiken (z. B. Cranelift-Optimierung), ein anderer Allokator.
+
+### Winch statt Cranelift
+
+wasmtime bringt zwei Übersetzer mit: Cranelift (optimierend, bis hier gemessen) und Winch (Baseline-Übersetzer: übersetzt in einem Durchgang, ohne Optimierung). Strax nutzt seit diesem Stand Winch (`Config::strategy(Strategy::Winch)` in `syntax/folder.rs`, Feature `winch` von wasmtime). Cranelift bleibt gelinkt, weil tree-sitter es verlangt.
+
+| Angabe | Wert |
+| --- | --- |
+| Datum | 2026-12-03 |
+| Grundlage | main nach dem Merge der WebAssembly-Grammatiken (Commit d523578) plus Winch; Grammatik-Ordner aus `cargo xtask build-grammars` wie oben |
+| Vergleich | Größe: `syntax_size` auf d523578 und mit Winch, je Release-Build im selben Build-Ordner unmittelbar nacheinander. Zeiten und Speicher: zuerst ein Vorversuch mit beiden Übersetzern im selben Build (ohne LTO, Übersetzer per Umgebungsvariable umgeschaltet, nicht eingecheckt), dann die Werte unten mit dem Release-Profil |
+| Last | Builds anderer Worktrees liefen parallel (Load-Durchschnitt 1,5–4) |
+
+Methode wie oben: `syntax_bench --documents`, `syntax_bench --small`, `grammar_load` (das Beispiel nutzt jetzt ebenfalls Winch).
+
+**Programmgröße:** `syntax_size` 8 322 032 → 8 829 424 Bytes (+507 392 Bytes für winch-codegen und wasmtime-internal-winch, beide mit `opt-level = "s"`). Das Programm läge mit Syntax bei rund **21,9 MB**.
+
+**Erstes und zweites Dokument (100 KB), Winch:**
+
+| Sprache | erstes Öffnen (ms) | Speicher erstes Öffnen (MB) | zweites Dokument, eigener Store (ms) | Speicher (MB) | zweites Dokument, gemeinsamer Store (ms) | Speicher (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON | 22.5 | 9.6 | 20.7 | 4.2 | 16.7 | 4.1 |
+| Python | 39.1 | 12.1 | 28.4 | 5.0 | 24.0 | 4.5 |
+| Rust | 48.0 | 13.4 | 23.8 | 5.0 | 19.4 | 3.8 |
+| HTML | 64.1 | 11.6 | 34.0 | 3.9 | 30.2 | 3.3 |
+| Markdown | 181.5 | 28.7 | 116.5 | 17.4 | 112.2 | 15.9 |
+| C# | 103.1 | 31.9 | 38.3 | 11.6 | 33.3 | 4.7 |
+| SQL | 72.6 | 48.7 | 25.0 | 16.9 | 18.8 | 4.1 |
+
+Gegen Cranelift (Tabelle „Erstes und zweites Dokument“ oben, gleiche Methode): erstes Öffnen Markdown 417,7 → 181,5 ms und 87,6 → 28,7 MB, HTML 177,5 → 64,1 ms und 40,6 → 11,6 MB, C# 225,8 → 103,1 ms und 56,4 → 31,9 MB, SQL 151,1 → 72,6 ms und 56,0 → 48,7 MB, JSON 30,1 → 22,5 ms und 9,9 → 9,6 MB. Ein zweites Dokument derselben Sprache kostet mit Winch etwas mehr Speicher (Markdown 15,9 statt 2,7 MB im Vorversuch): Winch hinterlässt weniger freigegebenen, aber behaltenen Speicher, in den die Bäume weiterer Dokumente sonst unsichtbar fallen (siehe oben).
+
+**Laden je Grammatik, Winch:**
+
+| Grammatik | grammar.wasm (Bytes) | Wasm übersetzen (ms) | erstes Laden gesamt (ms) | Speicher Laden (MB) | Speicher je Parser-Store (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| c | 644484 | 11.3 | 18.7 | 2.6 | 0.6 |
+| cpp | 3469481 | 21.3 | 50.1 | 7.0 | 3.4 |
+| csharp | 7285996 | 24.5 | 72.8 | 14.7 | 6.9 |
+| css | 149073 | 11.5 | 16.3 | 1.2 | 0.1 |
+| go | 229001 | 3.9 | 10.2 | 0.8 | 0.3 |
+| html | 20196 | 3.1 | 7.6 | 0.1 | 0.2 |
+| java | 429199 | 4.8 | 14.3 | 1.2 | 0.4 |
+| javascript | 431545 | 6.9 | 19.3 | 1.3 | 0.4 |
+| json | 7121 | 1.6 | 6.0 | 0.0 | 0.2 |
+| markdown | 430803 | 20.3 | 28.7 | 2.4 | 0.3 |
+| markdown_inline | 425701 | 21.1 | 28.0 | 2.3 | 0.3 |
+| php | 1087760 | 9.7 | 45.5 | 2.8 | 1.0 |
+| python | 462829 | 5.1 | 14.7 | 0.9 | 0.6 |
+| ruby | 2125216 | 13.7 | 38.2 | 4.5 | 2.0 |
+| rust | 1144450 | 8.1 | 29.3 | 3.0 | 1.1 |
+| shell | 1404538 | 25.0 | 34.1 | 3.8 | 1.2 |
+| sql | 13400353 | 18.3 | 54.2 | 25.8 | 12.8 |
+| toml | 29162 | 3.3 | 7.8 | 0.2 | 0.1 |
+| tsx | 1470103 | 9.1 | 33.2 | 2.9 | 1.5 |
+| typescript | 1434853 | 8.3 | 30.8 | 2.7 | 1.6 |
+| xml | 53679 | 4.6 | 9.3 | 0.4 | 0.1 |
+| yaml | 194623 | 5.9 | 14.8 | 0.8 | 0.2 |
+
+Wasm übersetzen dauert 1,6 ms (JSON) bis 25 ms (Shell, C#) statt 4,6 bis 190 ms; der Speicher dafür sinkt bei Markdown von 28,9 auf 2,4 MB, bei Shell von 47,9 auf 3,8 MB, bei C# von 47,0 auf 14,7 MB. SQL bleibt mit 25,8 MB der teuerste Fall: Die Grammatik hat 13,4 MB WebAssembly, ihre Daten liegen im Store.
+
+**100 KB, Winch:**
+
+| Sprache | Bytes | Zeilen | erstes Öffnen (ms) | Parsen (ms) | neu Parsen nach 1 Zeichen (ms) | 60 Zeilen hervorheben (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shell | 102330 | 3895 | 57.36 | 20.84 | 1.52 | 0.12 |
+| C | 102387 | 3334 | 42.90 | 22.28 | 0.19 | 0.19 |
+| C++ | 102049 | 3498 | 73.93 | 21.58 | 0.23 | 0.17 |
+| C# | 102130 | 3489 | 103.45 | 30.31 | 0.18 | 0.19 |
+| CSS | 102213 | 3991 | 35.73 | 17.95 | 0.52 | 0.15 |
+| Go | 102195 | 3786 | 29.61 | 17.13 | 0.24 | 0.16 |
+| HTML | 102214 | 3418 | 64.34 | 28.42 | 0.22 | 0.21 |
+| Java | 102320 | 3361 | 31.18 | 14.46 | 0.19 | 0.14 |
+| JavaScript | 102330 | 2391 | 41.77 | 20.22 | 0.49 | 0.41 |
+| JSON | 102326 | 886 | 23.54 | 14.24 | 0.50 | 0.73 |
+| Markdown | 102390 | 6371 | 186.62 | 103.92 | 3.24 | 0.16 |
+| PHP | 102154 | 3654 | 78.98 | 28.38 | 7.53 | 0.22 |
+| Python | 102312 | 3345 | 39.66 | 21.58 | 0.47 | 0.22 |
+| Ruby | 102270 | 5851 | 74.09 | 30.30 | 0.43 | 0.18 |
+| Rust | 101913 | 2365 | 48.40 | 17.09 | 0.51 | 0.36 |
+| SQL | 102224 | 3609 | 73.05 | 16.33 | 0.40 | 0.18 |
+| TOML | 102331 | 4809 | 22.57 | 13.21 | 1.11 | 0.13 |
+| TypeScript | 102306 | 4297 | 53.81 | 20.76 | 0.46 | 0.20 |
+| TSX | 102170 | 3201 | 55.92 | 19.64 | 0.47 | 0.32 |
+| XML | 102379 | 3297 | 32.17 | 19.65 | 0.99 | 0.25 |
+| YAML | 102318 | 5461 | 34.66 | 16.69 | 9.27 | 0.11 |
+
+Der übersetzte Code ist langsamer: ein vollständiger Parse dauert bis gut ein Drittel länger (Vorversuch: C# 26,4 → 34,2 ms, C 19,0 → 25,8 ms, Markdown 108 → 120 ms). Neu Parsen nach einem Tastendruck und Hervorheben bleiben gleich, denn dort arbeitet fast nur tree-sitter selbst, nicht der Lexer in WebAssembly.
+
+**Bewertung:** Das erste Öffnen ist zwei- bis fünfmal schneller und braucht ein Drittel bis ein Viertel des Speichers; Tippen ist unverändert. Das Ziel „RAM < 60 MB mit einer Datei“ bleibt für SQL knapp gefährdet (49 MB allein für die Syntax), für Markdown, HTML und C# ist es mit Winch wieder erreichbar; gemessen wird es in M15 mit der ganzen App.
+

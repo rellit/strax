@@ -21,7 +21,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use tree_sitter::wasmtime::{Config, Engine};
+use tree_sitter::wasmtime::{Config, Engine, Strategy};
 use tree_sitter::{LANGUAGE_VERSION, MIN_COMPATIBLE_LANGUAGE_VERSION, WasmStore};
 
 use super::registry::GrammarError;
@@ -135,7 +135,15 @@ fn is_symbol(symbol: &str) -> bool {
 fn engine() -> Result<&'static Engine, GrammarError> {
     static ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
     ENGINE
-        .get_or_init(|| Engine::new(&Config::new()).map_err(|error| error.to_string()))
+        .get_or_init(|| {
+            // Winch instead of Cranelift: the first file of a language opens
+            // two to five times faster and with far less memory (Markdown
+            // 88 → 30 MB); a full parse is up to a third slower, re-parsing
+            // after a keystroke is unchanged. docs/measurements/results-linux-syntax.md
+            let mut config = Config::new();
+            config.strategy(Strategy::Winch);
+            Engine::new(&config).map_err(|error| error.to_string())
+        })
         .as_ref()
         .map_err(|message| GrammarError::Runtime {
             message: message.clone(),
