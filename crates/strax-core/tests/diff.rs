@@ -197,7 +197,7 @@ const LOOSE_LINES: &[&str] = &[
 fn identical_texts_have_no_hunks() {
     let text = ["fn main() {", "    run();", "}"];
     let result = diff(&text, &text);
-    assert_eq!(result.hunks, []);
+    assert!(result.hunks.is_empty());
     assert!(result.exact);
 }
 
@@ -261,7 +261,7 @@ fn trailing_whitespace_is_ignored_when_asked() {
         &["a", "b"],
         &options(Whitespace::IgnoreTrailing, false),
     );
-    assert_eq!(result.hunks, []);
+    assert!(result.hunks.is_empty());
 }
 
 #[test]
@@ -281,7 +281,7 @@ fn ignoring_all_whitespace_ignores_whitespace_inside_lines() {
         &["let x=1;", "call(a,b)  "],
         &options(Whitespace::IgnoreAll, false),
     );
-    assert_eq!(result.hunks, []);
+    assert!(result.hunks.is_empty());
 }
 
 #[test]
@@ -296,7 +296,7 @@ fn case_is_ignored_when_asked() {
         &["ärger MIT größe"],
         &options(Whitespace::Significant, true),
     );
-    assert_eq!(result.hunks, []);
+    assert!(result.hunks.is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -532,7 +532,7 @@ fn inline_similar_words_are_narrowed_to_characters() {
 fn inline_inserted_word_is_marked_only_on_the_inserting_side() {
     let (a, b) = ("send the mail", "send the urgent mail");
     let result = diff_inline(a, b, &DiffOptions::default());
-    assert_eq!(result.a, []);
+    assert!(result.a.is_empty());
     assert_eq!(result.b.len(), 1);
     assert_eq!(marked(b, &result.b)[0].trim(), "urgent");
 }

@@ -309,6 +309,12 @@ impl Document {
             Command::Redo => self.redo(),
             Command::ConvertLineEndings(target) => self.convert_line_endings(target),
             Command::ConvertIndentation(target) => self.convert_indentation(target),
+            Command::FindNext(query) => self.find_next(&query),
+            Command::FindPrevious(query) => self.find_previous(&query),
+            Command::ReplaceNext { query, replacement } => self.replace_next(&query, &replacement),
+            Command::ReplaceAll { query, replacement } => self
+                .replace_all(&query, &replacement)
+                .is_ok_and(|count| count > 0),
         };
         if changed {
             self.revision += 1;

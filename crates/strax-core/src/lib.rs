@@ -21,6 +21,7 @@ mod language;
 mod line_ending;
 mod markup;
 mod motion;
+mod search;
 mod selection;
 mod session;
 mod settings;
@@ -42,6 +43,7 @@ pub use indent::Indentation;
 pub use io::{SaveError, UnmappableChar, write_file_atomically};
 pub use language::{CommentTokens, Context, Language, Scope};
 pub use line_ending::{LineEnding, LineEndingStats};
+pub use search::{Matcher, SearchError, SearchQuery};
 pub use selection::{Selection, Selections};
 pub use session::{RECENT_LIMIT, Session, TabState, WindowState};
 pub use settings::{

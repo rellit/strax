@@ -2,6 +2,7 @@
 
 use crate::indent::Indentation;
 use crate::line_ending::LineEnding;
+use crate::search::SearchQuery;
 
 /// An editing or cursor command. The user interface translates keys and mouse
 /// input into commands; it never changes the text itself.
@@ -80,6 +81,21 @@ pub enum Command {
     /// Rewrite the leading whitespace of every line for another indentation,
     /// keeping the levels, as one undo step.
     ConvertIndentation(Indentation),
+    /// Select the next match after the primary selection, wrapping around.
+    FindNext(SearchQuery),
+    /// Select the match before the primary selection, wrapping around.
+    FindPrevious(SearchQuery),
+    /// Replace the selected match and select the next; without a selected
+    /// match only select the next.
+    ReplaceNext {
+        query: SearchQuery,
+        replacement: String,
+    },
+    /// Replace every match as one undo step.
+    ReplaceAll {
+        query: SearchQuery,
+        replacement: String,
+    },
 }
 
 /// Cursor movements.
