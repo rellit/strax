@@ -24,6 +24,7 @@ pub enum NamedKey {
     PageDown,
     Escape,
     F3,
+    F7,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -109,6 +110,11 @@ pub enum Action {
     Cut,
     /// Ctrl+V: the clipboard at every cursor.
     Paste,
+    /// F7 and Shift+F7: the next or previous difference of a comparison.
+    NextDifference { backward: bool },
+    /// Alt+Right and Alt+Left in a comparison: the difference at the cursor
+    /// is taken over to the right or left side.
+    TakeBlock { to_right: bool },
 }
 
 /// The action for a key press. `page_lines` is how many lines Page Up and
@@ -157,6 +163,20 @@ pub fn chord_action(prefix: char, press: &KeyPress<'_>) -> Option<Action> {
     }
     match (prefix, press.latin?.to_ascii_lowercase()) {
         ('k', 'd') => Some(Action::Edit(Command::SkipOccurrence)),
+        _ => None,
+    }
+}
+
+/// Keys that only mean something in a comparison, where they come before
+/// [`action`]: Alt+Right and Alt+Left take a block over, as in WinMerge.
+pub fn compare_action(press: &KeyPress<'_>) -> Option<Action> {
+    let modifiers = press.modifiers;
+    if !modifiers.alt || modifiers.shift || modifiers.control || modifiers.logo {
+        return None;
+    }
+    match press.named? {
+        NamedKey::ArrowRight => Some(Action::TakeBlock { to_right: true }),
+        NamedKey::ArrowLeft => Some(Action::TakeBlock { to_right: false }),
         _ => None,
     }
 }
@@ -264,6 +284,11 @@ fn named(key: NamedKey, modifiers: Modifiers, page_lines: usize) -> Option<Actio
         NamedKey::Escape => return Some(Action::Edit(Command::SingleCursor)),
         NamedKey::F3 if modifiers.shift => return Some(Action::FindPrevious),
         NamedKey::F3 => return Some(Action::FindNext),
+        NamedKey::F7 => {
+            return Some(Action::NextDifference {
+                backward: modifiers.shift,
+            });
+        }
         NamedKey::ArrowLeft if mac_command => Motion::LineStart,
         NamedKey::ArrowRight if mac_command => Motion::LineEnd,
         NamedKey::ArrowUp if mac_command => Motion::DocumentStart,

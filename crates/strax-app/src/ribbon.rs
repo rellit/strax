@@ -142,6 +142,8 @@ pub enum UiAction {
     // Tools
     CompareWithFile,
     CompareWithActiveTab,
+    CompareWithSaved,
+    CompareWithClipboard,
     RemoveDuplicateLines,
     TrimTrailingWhitespace,
     RemoveEmptyLines,
@@ -157,13 +159,10 @@ pub enum UiAction {
 
 impl UiAction {
     /// Whether the target of the action is built in another milestone and
-    /// not connected yet: comparison (M13) and search in files (M14). Their
-    /// buttons are shown, but disabled.
+    /// not connected yet: search in files (M14). Its button is shown, but
+    /// disabled.
     pub fn awaits_wiring(self) -> bool {
-        matches!(
-            self,
-            UiAction::FindInFiles | UiAction::CompareWithFile | UiAction::CompareWithActiveTab
-        )
+        matches!(self, UiAction::FindInFiles)
     }
 }
 
@@ -767,6 +766,22 @@ const TOOLS: &[Group] = &[
                 None,
                 "Compares this tab with another open tab.",
             ),
+            small(
+                UiAction::CompareWithSaved,
+                "Saved version",
+                Icon::Save,
+                "S",
+                None,
+                "Compares the unsaved changes with the file on disk.",
+            ),
+            small(
+                UiAction::CompareWithClipboard,
+                "Clipboard",
+                Icon::Paste,
+                "C",
+                None,
+                "Compares this tab with the text on the clipboard.",
+            ),
         ],
     },
     Group {
@@ -1087,21 +1102,14 @@ mod tests {
     }
 
     #[test]
-    fn only_comparison_and_search_in_files_wait_for_their_milestones() {
+    fn only_search_in_files_waits_for_its_milestone() {
         let waiting: Vec<UiAction> = RibbonTab::ALL
             .iter()
             .flat_map(|tab| tab.items())
             .map(|item| item.action)
             .filter(|action| action.awaits_wiring())
             .collect();
-        assert_eq!(
-            waiting,
-            [
-                UiAction::FindInFiles,
-                UiAction::CompareWithFile,
-                UiAction::CompareWithActiveTab
-            ]
-        );
+        assert_eq!(waiting, [UiAction::FindInFiles]);
     }
 
     #[test]

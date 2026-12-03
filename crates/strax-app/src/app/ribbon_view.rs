@@ -13,7 +13,7 @@ use iced::{Alignment, Element, Length, Padding, Vector};
 
 use strax_app::icons::Icon;
 use strax_app::ribbon::{FILE_KEY_TIP, Group, Item, ItemSize, RibbonTab, UiAction};
-use strax_core::{Indentation, LineEnding, Settings};
+use strax_core::{Document, Indentation, LineEnding, Settings};
 
 use super::App;
 use super::WindowEvent;
@@ -47,7 +47,8 @@ pub(super) fn ui(event: UiEvent) -> WindowEvent {
 impl App {
     /// The state of a button for the active tab of `window`.
     pub(super) fn item_state(&self, window: &Window, action: UiAction) -> ItemState {
-        let document = window.active().and_then(Tab::document);
+        // In a comparison the focused side's document.
+        let document = self.focused_tab_in(window).and_then(Tab::document);
         let settings = &self.settings;
         let mut state = ItemState {
             enabled: !action.awaits_wiring(),
@@ -106,11 +107,11 @@ impl App {
             UiAction::ReopenWithEncoding => {
                 state.enabled &= document.is_some_and(|document| document.path().is_some());
             }
-            UiAction::LineFeed => state.on = document_eol(window) == Some(LineEnding::Lf),
+            UiAction::LineFeed => state.on = document_eol(document) == Some(LineEnding::Lf),
             UiAction::CarriageReturnLineFeed => {
-                state.on = document_eol(window) == Some(LineEnding::CrLf);
+                state.on = document_eol(document) == Some(LineEnding::CrLf);
             }
-            UiAction::CarriageReturn => state.on = document_eol(window) == Some(LineEnding::Cr),
+            UiAction::CarriageReturn => state.on = document_eol(document) == Some(LineEnding::Cr),
             UiAction::IndentSpaces => {
                 state.on = document.is_some_and(|document| {
                     matches!(document.indentation(), Indentation::Spaces(_))
@@ -137,6 +138,16 @@ impl App {
             UiAction::ZoomIn => state.enabled = self.theme.zoom < super::ZOOM_MAX,
             UiAction::ZoomOut => state.enabled = self.theme.zoom > super::ZOOM_MIN,
             UiAction::ZoomReset => state.enabled = self.theme.zoom != 100,
+            UiAction::CompareWithFile
+            | UiAction::CompareWithActiveTab
+            | UiAction::CompareWithClipboard => {
+                // A comparison is not compared again.
+                state.enabled &= window.comparison().is_none();
+            }
+            UiAction::CompareWithSaved => {
+                state.enabled &= window.comparison().is_none()
+                    && document.is_some_and(|document| document.path().is_some());
+            }
             _ => {}
         }
         state
@@ -583,8 +594,8 @@ pub(super) fn follows_system(settings: &Settings) -> bool {
     settings.theme_light.is_some() || settings.theme_dark.is_some()
 }
 
-fn document_eol(window: &Window) -> Option<LineEnding> {
-    let document = window.active().and_then(Tab::document)?;
+fn document_eol(document: Option<&Document>) -> Option<LineEnding> {
+    let document = document?;
     let stats = document.line_ending_stats();
     if stats.is_mixed() {
         return None;

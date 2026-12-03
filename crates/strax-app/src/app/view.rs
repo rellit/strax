@@ -8,6 +8,7 @@ use iced::{Element, Font, Length, window};
 
 use strax_core::TabPosition;
 
+use super::compare_view;
 use super::look::{self, Look};
 use super::workspace::{Content, Tab};
 use super::{App, Message, WindowEvent};
@@ -47,16 +48,30 @@ impl App {
             .find(search.and_then(SearchBar::find_marks))
             .highlights(active.and_then(|tab| tab.syntax.highlights.as_ref()))
             .top_inset(inset);
+        let content = match active.map(|tab| &tab.content) {
+            Some(Content::Compare(comparison)) => {
+                self.compare_view(id, window, comparison, interactive, look)
+            }
+            _ => Element::from(editor).map(WindowEvent::Editor),
+        };
         // The editor stays the first child whether or not the bar is open,
         // so its state survives.
-        let mut editor = Stack::new().push(Element::from(editor).map(WindowEvent::Editor));
+        let mut editor = Stack::new().push(content);
         if let Some(bar) = search {
             let bar_look = search_bar::Look {
                 ui: self.theme.source.ui,
                 font: look.font,
                 shadow: look.popup_shadow(),
             };
-            editor = editor.push(bar.view(bar_look).map(WindowEvent::Search));
+            // Below the header of a comparison, which keeps its controls.
+            let below = if window.comparison().is_some() {
+                compare_view::HEADER_HEIGHT + 1.0
+            } else {
+                0.0
+            };
+            let bar = container(bar.view(bar_look).map(WindowEvent::Search))
+                .padding(iced::Padding::default().top(below));
+            editor = editor.push(bar);
         }
 
         // Nothing to shape before the fonts are there: the chrome keeps its

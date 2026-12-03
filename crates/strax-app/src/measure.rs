@@ -259,6 +259,13 @@ impl Json {
         self
     }
 
+    /// A JSON `true` or `false`.
+    pub fn flag(&mut self, key: &str, value: bool) -> &mut Self {
+        self.key(key);
+        self.0.push_str(if value { "true" } else { "false" });
+        self
+    }
+
     fn key(&mut self, key: &str) {
         self.0.push(if self.0.is_empty() { '{' } else { ',' });
         let _ = write!(self.0, "\"{key}\":");

@@ -172,6 +172,7 @@ impl App {
             UiAction::LanguageMenu | UiAction::AllLanguages => Some(Picker::Language),
             UiAction::Base64 => Some(Picker::Base64),
             UiAction::UrlEncoding => Some(Picker::Url),
+            UiAction::CompareWithActiveTab => Some(Picker::CompareTab),
             _ => None,
         };
         if let Some(picker) = picker {
@@ -179,15 +180,18 @@ impl App {
             return Task::none();
         }
         self.dismiss(id);
-        let active = self.window(id).and_then(|window| window.tabs.active_id());
+        // In a comparison the focused side's tab.
+        let focused = self.focused_tab_id(id);
         match action {
             UiAction::New => self.new_tab(id),
             UiAction::Open => self.open_dialog(id),
             UiAction::OpenFolder => self.folder_dialog(id),
-            UiAction::Save => active.map_or_else(Task::none, |tab| self.save(id, tab, None, false)),
-            UiAction::SaveAs => {
-                active.map_or_else(Task::none, |tab| self.save_as_dialog(id, tab, false))
-            }
+            UiAction::Save => focused.map_or_else(Task::none, |(window, tab)| {
+                self.save(window, tab, None, false)
+            }),
+            UiAction::SaveAs => focused.map_or_else(Task::none, |(window, tab)| {
+                self.save_as_dialog(window, tab, false)
+            }),
             UiAction::SaveAll => self.save_all(),
             UiAction::NewWindow => self.open_window(WindowPlan::default()).1,
             UiAction::Settings => self.open_settings(id),
@@ -301,9 +305,12 @@ impl App {
                 self.toggle_ribbon();
                 Task::none()
             }
+            UiAction::CompareWithFile => self.compare_file_dialog(id),
+            UiAction::CompareWithSaved => self.compare_with_saved(id),
+            UiAction::CompareWithClipboard => self.read_clipboard_to_compare(id),
             // Pickers are opened above; the rest waits for its milestone
-            // (`UiAction::awaits_wiring`: comparison, search in files) and
-            // is drawn disabled.
+            // (`UiAction::awaits_wiring`: search in files) and is drawn
+            // disabled.
             _ => Task::none(),
         }
     }
@@ -323,12 +330,14 @@ impl App {
         Task::none()
     }
 
+    /// The document commands go to: the active tab's, in a comparison the
+    /// focused side's.
     pub(super) fn active_document(&self, id: window::Id) -> Option<&Document> {
-        self.window(id)?.active()?.document()
+        self.focused_document(id)
     }
 
     fn active_document_mut(&mut self, id: window::Id) -> Option<&mut Document> {
-        self.window_mut(id)?.tabs.active_mut()?.document_mut()
+        self.focused_tab_mut(id)?.document_mut()
     }
 
     /// Copy, or cut: the document decides what goes on the clipboard (the
@@ -456,12 +465,12 @@ impl App {
         encoding: TextEncoding,
     ) -> Task<Message> {
         self.session.remember_encoding(encoding.name());
-        let Some(tab_id) = self.window(id).and_then(|window| window.tabs.active_id()) else {
+        let Some((tab_window, tab_id)) = self.focused_tab_id(id) else {
             return Task::none();
         };
         match use_ {
             EncodingUse::Reopen => {
-                self.reopen_with(id, tab_id, encoding);
+                self.reopen_with(tab_window, tab_id, encoding);
                 Task::none()
             }
             EncodingUse::Save => {
@@ -470,7 +479,7 @@ impl App {
                 };
                 let bom = document.encoding().bom;
                 match document.set_encoding(encoding, bom) {
-                    Ok(_) => self.save(id, tab_id, None, false),
+                    Ok(_) => self.save(tab_window, tab_id, None, false),
                     Err(unmappable) => {
                         self.problem(
                             id,

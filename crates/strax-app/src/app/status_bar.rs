@@ -75,7 +75,8 @@ impl App {
         window: &'a Window,
         look: Look,
     ) -> Element<'a, WindowEvent> {
-        let tab = window.active();
+        // In a comparison the focused side.
+        let tab = self.focused_tab_in(window);
         let file = tab.map(|tab| {
             let folder = tab
                 .path

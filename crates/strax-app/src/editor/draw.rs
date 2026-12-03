@@ -69,7 +69,7 @@ impl Editor<'_> {
     ) {
         let now = Instant::now();
         let theme = self.theme;
-        let geometry = state.geometry(bounds, theme, document, self.top_inset);
+        let geometry = self.geometry(state, bounds, document);
         let scroll_y = self.view.y(geometry.line_height);
         let scroll_x = self.view.scroll_x();
         let visible = geometry.visible_lines(scroll_y, document.len_lines());
@@ -90,6 +90,9 @@ impl Editor<'_> {
             visible.clone(),
             geometry.cell_window(scroll_x),
         );
+        if self.compare.is_some() {
+            cache.prepare_signs(&super::compare::SIGNS, theme);
+        }
         let bracket = bracket_pair(&mut cache, document);
         let frame = Frame {
             document,
@@ -100,12 +103,16 @@ impl Editor<'_> {
             scroll_x,
             visible,
         };
-        let selection_color = if state.window_focused {
+        let selection_color = if state.window_focused && self.focused {
             theme.selection
         } else {
             theme.selection_inactive
         };
         frame.current_line(renderer);
+        if let Some(marks) = &self.compare {
+            frame.compare_rows(renderer, marks);
+            frame.compare_inline(renderer, marks);
+        }
         frame.selections(renderer, selections, selection_color);
         frame.find_matches(renderer, document.selections().primary());
         frame.brackets(renderer, bracket);
@@ -115,6 +122,9 @@ impl Editor<'_> {
             frame.carets(renderer, selections);
         }
         frame.text(renderer);
+        if let Some(marks) = &self.compare {
+            frame.compare_signs(renderer, marks);
+        }
         if carets && theme.cursor_shape == CursorShape::Block {
             frame.block_letters(renderer, selections);
         }
@@ -203,18 +213,18 @@ fn bracket_pair(cache: &mut Cache, document: &Document) -> Option<(usize, usize)
 }
 
 /// One frame's view of the document: what is visible and where.
-struct Frame<'a> {
-    document: &'a Document,
-    theme: &'a EditorTheme,
-    geometry: &'a Geometry,
-    cache: &'a Cache,
-    scroll_y: f64,
-    scroll_x: f32,
-    visible: Range<usize>,
+pub(super) struct Frame<'a> {
+    pub document: &'a Document,
+    pub theme: &'a EditorTheme,
+    pub geometry: &'a Geometry,
+    pub cache: &'a Cache,
+    pub scroll_y: f64,
+    pub scroll_x: f32,
+    pub visible: Range<usize>,
 }
 
 impl Frame<'_> {
-    fn origin(&self, shaped: &ShapedLine) -> f32 {
+    pub fn origin(&self, shaped: &ShapedLine) -> f32 {
         self.geometry.text_origin(&shaped.display, self.scroll_x)
     }
 
@@ -233,7 +243,7 @@ impl Frame<'_> {
     }
 
     /// The part of a line between two x positions that lies in the text area.
-    fn clipped(&self, line: usize, x0: f32, x1: f32) -> Option<Rectangle> {
+    pub fn clipped(&self, line: usize, x0: f32, x1: f32) -> Option<Rectangle> {
         self.geometry
             .line_rectangle(line, self.scroll_y, x0, x1)
             .intersection(&self.geometry.text_clip)
@@ -498,11 +508,11 @@ impl Frame<'_> {
     }
 }
 
-fn fill(renderer: &mut iced::Renderer, bounds: Rectangle, color: Color) {
+pub(super) fn fill(renderer: &mut iced::Renderer, bounds: Rectangle, color: Color) {
     quad(renderer, bounds, color, Border::default());
 }
 
-fn quad(renderer: &mut iced::Renderer, bounds: Rectangle, color: Color, border: Border) {
+pub(super) fn quad(renderer: &mut iced::Renderer, bounds: Rectangle, color: Color, border: Border) {
     renderer.fill_quad(
         Quad {
             bounds,

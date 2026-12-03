@@ -2,9 +2,11 @@
 
 use std::cell::Cell;
 use std::ops::Range;
+use std::rc::Rc;
 
 use iced::Rectangle;
 
+use strax_app::compare::{Gaps, Row};
 use strax_app::display::{DisplayLine, cell_of};
 use strax_core::Document;
 
@@ -18,12 +20,8 @@ const CELL_MARGIN: usize = 32;
 /// so it survives switching tabs and, as a line, restarts.
 #[derive(Debug, Default)]
 pub struct ViewState {
-    /// Lines from the top of the document to the top of the view; a
-    /// fraction while scrolling by pixels. Lines rather than pixels, so the
-    /// position stays when the line height changes.
-    top_line: Cell<f64>,
-    /// Pixels from the left edge of the text.
-    scroll_x: Cell<f32>,
+    /// Shared by both sides of a comparison, so they scroll together.
+    position: Rc<Position>,
     /// The document revision the view last followed the cursor for.
     seen_revision: Cell<Option<u64>>,
     /// The lines on screen in the last frame.
@@ -37,7 +35,19 @@ pub struct ViewState {
     inset: Cell<f32>,
 }
 
-/// A position in the document (a fractional line) and where it is on
+/// Where a view is scrolled to.
+#[derive(Debug, Default)]
+struct Position {
+    /// Rows from the top of the document to the top of the view; a
+    /// fraction while scrolling by pixels. Rows rather than pixels, so the
+    /// position stays when the line height changes. A row is a line, or in
+    /// a comparison also a placeholder.
+    top_line: Cell<f64>,
+    /// Pixels from the left edge of the text.
+    scroll_x: Cell<f32>,
+}
+
+/// A position in the document (a fractional row) and where it is on
 /// screen, in pixels from the top of the editor.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct ZoomAnchor {
@@ -49,13 +59,39 @@ impl ViewState {
     /// A view whose first line is `line`.
     pub fn starting_at(line: usize) -> Self {
         let view = Self::default();
-        view.top_line.set(line as f64);
+        view.position.top_line.set(line as f64);
         view
+    }
+
+    /// A view of its own that scrolls together with this one: the other
+    /// side of a comparison.
+    pub fn linked(&self) -> Self {
+        Self {
+            position: self.position.clone(),
+            ..Self::default()
+        }
     }
 
     /// The first visible line, for the session.
     pub fn top_line(&self) -> usize {
-        self.top_line.get().round().max(0.0) as usize
+        self.position.top_line.get().round().max(0.0) as usize
+    }
+
+    /// The first visible row, with a fraction while scrolling by pixels.
+    pub fn top_row(&self) -> f64 {
+        self.position.top_line.get()
+    }
+
+    /// Scrolls so that `row` is the first visible one; the next frame keeps
+    /// it inside the document.
+    pub fn scroll_to_row(&self, row: f64) {
+        self.position.top_line.set(row.max(0.0));
+    }
+
+    /// Forgets which lines were on screen, so the next frame reports them
+    /// again (another view of the same document asked for other lines).
+    pub fn forget_visible(&self) {
+        self.visible.set((usize::MAX, usize::MAX));
     }
 
     /// The lines that were on screen in the last frame.
@@ -73,25 +109,25 @@ impl ViewState {
     /// Scrolls by a number of lines; the next frame keeps it inside the
     /// document. For measurements that scroll without a mouse.
     pub fn scroll_by_lines(&self, lines: f64) {
-        self.top_line.set((self.top_line.get() + lines).max(0.0));
+        self.scroll_to_row(self.top_row() + lines);
     }
 
     /// Pixels from the top of the document. `f64` keeps whole pixels exact
     /// even for millions of lines.
     pub(super) fn y(&self, line_height: f32) -> f64 {
-        self.top_line.get() * f64::from(line_height)
+        self.top_row() * f64::from(line_height)
     }
 
     pub(super) fn set_y(&self, y: f64, line_height: f32) {
-        self.top_line.set(y / f64::from(line_height));
+        self.position.top_line.set(y / f64::from(line_height));
     }
 
     pub(super) fn scroll_x(&self) -> f32 {
-        self.scroll_x.get()
+        self.position.scroll_x.get()
     }
 
     pub(super) fn set_scroll_x(&self, x: f32) {
-        self.scroll_x.set(x);
+        self.position.scroll_x.set(x);
     }
 
     /// Whether the document changed since the view last followed its cursor;
@@ -110,10 +146,9 @@ impl ViewState {
         self.zoom_anchor.set(Some(anchor));
     }
 
-    /// The fractional line at a y offset from the top of the editor.
+    /// The fractional row at a y offset from the top of the editor.
     pub(super) fn line_at_offset(&self, offset: f32, geometry: &Geometry) -> f64 {
-        self.top_line.get()
-            + f64::from(offset - geometry.padding_top) / f64::from(geometry.line_height)
+        self.top_row() + f64::from(offset - geometry.padding_top) / f64::from(geometry.line_height)
     }
 
     /// After a zoom step (the line height changed since the last frame),
@@ -133,11 +168,11 @@ impl ViewState {
         let anchor =
             anchor.unwrap_or_else(|| self.cursor_anchor(document, geometry, old_line_height));
         let offset = f64::from(anchor.offset - geometry.padding_top);
-        self.top_line
+        self.position
+            .top_line
             .set(anchor.line - offset / f64::from(geometry.line_height));
         if old_char_width > 0.0 {
-            self.scroll_x
-                .set(self.scroll_x.get() * now.1 / old_char_width);
+            self.set_scroll_x(self.scroll_x() * now.1 / old_char_width);
         }
         true
     }
@@ -146,13 +181,11 @@ impl ViewState {
     /// top line when the cursor was off screen.
     fn cursor_anchor(&self, document: &Document, geometry: &Geometry, old: f32) -> ZoomAnchor {
         let (line, _) = document.cursor_line_col();
-        let top = self.top_line.get();
-        let offset = geometry.padding_top + ((line as f64 - top) * f64::from(old)) as f32;
+        let row = geometry.row_of(line) as f64;
+        let top = self.top_row();
+        let offset = geometry.padding_top + ((row - top) * f64::from(old)) as f32;
         if (0.0..geometry.bounds.height).contains(&offset) {
-            ZoomAnchor {
-                line: line as f64,
-                offset,
-            }
+            ZoomAnchor { line: row, offset }
         } else {
             ZoomAnchor {
                 line: top,
@@ -170,14 +203,15 @@ impl ViewState {
             return false;
         }
         let shift = f64::from(geometry.inset - old) / f64::from(geometry.line_height);
-        self.top_line.set((self.top_line.get() + shift).max(0.0));
+        self.scroll_to_row(self.top_row() + shift);
         true
     }
 
     /// Keeps the scroll position inside the document.
     pub(super) fn clamp(&self, document: &Document, geometry: &Geometry) {
         let line_height = geometry.line_height;
-        let max_y = document.len_lines().saturating_sub(1) as f64 * f64::from(line_height);
+        let rows = geometry.rows(document.len_lines());
+        let max_y = rows.saturating_sub(1) as f64 * f64::from(line_height);
         let scroll_y = self.y(line_height).clamp(0.0, max_y);
         self.set_y(scroll_y, line_height);
 
@@ -191,7 +225,7 @@ impl ViewState {
         let max_x = (widest as f32 * geometry.char_width + geometry.padding_right
             - geometry.text_clip.width)
             .max(0.0);
-        self.scroll_x.set(self.scroll_x.get().clamp(0.0, max_x));
+        self.set_scroll_x(self.scroll_x().clamp(0.0, max_x));
     }
 
     /// Scrolls just enough to show the primary cursor, below the space
@@ -205,7 +239,7 @@ impl ViewState {
         let (line, column) = document.cursor_line_col();
         let line_height = f64::from(geometry.line_height);
         let padding_top = f64::from(geometry.padding_top);
-        let top = padding_top + line as f64 * line_height;
+        let top = padding_top + geometry.row_of(line) as f64 * line_height;
         let view = f64::from(geometry.bounds.height - geometry.padding_bottom);
         let scroll_y = self.y(geometry.line_height);
         if top - padding_top < scroll_y {
@@ -217,11 +251,11 @@ impl ViewState {
         let cell = cell_of(&document.line(line).text, column, document.tab_width());
         let x = cell as f32 * geometry.char_width;
         let width = geometry.text_clip.width - geometry.padding_right;
-        let scroll_x = self.scroll_x.get();
+        let scroll_x = self.scroll_x();
         if x < scroll_x {
-            self.scroll_x.set((x - 4.0 * geometry.char_width).max(0.0));
+            self.set_scroll_x((x - 4.0 * geometry.char_width).max(0.0));
         } else if x + theme.cursor_width > scroll_x + width {
-            self.scroll_x.set(x + theme.cursor_width - width);
+            self.set_scroll_x(x + theme.cursor_width - width);
         }
     }
 
@@ -230,7 +264,7 @@ impl ViewState {
         let (line, column) = document.cursor_line_col();
         let cell = cell_of(&document.line(line).text, column, document.tab_width());
         Rectangle {
-            x: geometry.text_clip.x - self.scroll_x.get() + cell as f32 * geometry.char_width,
+            x: geometry.text_clip.x - self.scroll_x() + cell as f32 * geometry.char_width,
             y: geometry.line_top(line, self.y(geometry.line_height)),
             width: 1.0,
             height: geometry.line_height,
@@ -253,6 +287,9 @@ pub(super) struct Geometry {
     pub gutter_right: f32,
     /// The text area; text is clipped to it.
     pub text_clip: Rectangle,
+    /// The placeholder rows of a side of a comparison; without them every
+    /// line is a row of its own.
+    pub gaps: Option<Gaps>,
 }
 
 impl Geometry {
@@ -282,31 +319,75 @@ impl Geometry {
                 width: (bounds.x + bounds.width - text_left).max(0.0),
                 height: bounds.height,
             },
+            gaps: None,
         }
     }
 
+    /// The same geometry with the placeholder rows of a comparison.
+    pub fn with_gaps(mut self, gaps: Option<Gaps>) -> Self {
+        self.gaps = gaps.filter(|gaps| !gaps.is_empty());
+        self
+    }
+
+    /// The row a line stands in.
+    pub fn row_of(&self, line: usize) -> usize {
+        self.gaps.as_ref().map_or(line, |gaps| gaps.row_of(line))
+    }
+
+    /// The rows of a document with `len_lines` lines.
+    pub fn rows(&self, len_lines: usize) -> usize {
+        self.gaps
+            .as_ref()
+            .map_or(len_lines, |gaps| gaps.rows(len_lines))
+    }
+
+    /// What a row shows.
+    fn row(&self, row: usize) -> Row {
+        self.gaps
+            .as_ref()
+            .map_or(Row::Line(row), |gaps| gaps.at_row(row))
+    }
+
     pub fn line_top(&self, line: usize, scroll_y: f64) -> f32 {
+        self.row_top(self.row_of(line), scroll_y)
+    }
+
+    pub fn row_top(&self, row: usize, scroll_y: f64) -> f32 {
         let offset =
-            f64::from(self.padding_top) + line as f64 * f64::from(self.line_height) - scroll_y;
+            f64::from(self.padding_top) + row as f64 * f64::from(self.line_height) - scroll_y;
         self.bounds.y + offset as f32
     }
 
-    /// The line at a y position, clamped to the document.
+    /// The line at a y position, clamped to the document; on a placeholder
+    /// the line after it.
     pub fn line_at(&self, y: f32, scroll_y: f64, len_lines: usize) -> usize {
         let offset = f64::from(y - self.bounds.y - self.padding_top) + scroll_y;
-        let line = (offset / f64::from(self.line_height)).floor().max(0.0) as usize;
+        let row = (offset / f64::from(self.line_height)).floor().max(0.0) as usize;
+        let (Row::Line(line) | Row::Placeholder { before: line }) = self.row(row);
         line.min(len_lines.saturating_sub(1))
     }
 
-    /// Lines that are at least partly visible.
-    pub fn visible_lines(&self, scroll_y: f64, len_lines: usize) -> Range<usize> {
+    /// Rows that are at least partly visible, also past the end.
+    pub fn visible_rows(&self, scroll_y: f64) -> Range<usize> {
         let line_height = f64::from(self.line_height);
         let top = scroll_y - f64::from(self.padding_top);
         let first = (top / line_height).floor().max(0.0) as usize;
         let last = ((top + f64::from(self.bounds.height)) / line_height)
             .ceil()
             .max(0.0) as usize;
-        first.min(len_lines)..(last + 1).min(len_lines)
+        first..last + 1
+    }
+
+    /// Lines that are at least partly visible.
+    pub fn visible_lines(&self, scroll_y: f64, len_lines: usize) -> Range<usize> {
+        let rows = self.visible_rows(scroll_y);
+        let (Row::Line(first) | Row::Placeholder { before: first }) = self.row(rows.start);
+        let end = match self.row(rows.end - 1) {
+            Row::Line(line) => line + 1,
+            Row::Placeholder { before } => before,
+        };
+        let first = first.min(len_lines);
+        first..end.clamp(first, len_lines)
     }
 
     /// Number of lines that fit completely.
@@ -344,5 +425,51 @@ impl Geometry {
             width: (x1 - x0).max(0.0),
             height: self.line_height,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::{Font, Point, Size};
+
+    use super::*;
+    use crate::theme::EditorTheme;
+
+    /// Ten lines with three placeholder rows before line 2, as on the
+    /// shorter side of a comparison; the view is three rows high.
+    fn with_placeholders() -> Geometry {
+        let theme = EditorTheme::dark(Font::MONOSPACE);
+        let bounds = Rectangle::new(
+            Point::new(0.0, 100.0),
+            Size::new(600.0, theme.padding_top + 3.0 * theme.line_height),
+        );
+        Geometry::new(bounds, &theme, 8.0, 10, 0.0).with_gaps(Some(Gaps::new([(2, 3)])))
+    }
+
+    #[test]
+    fn a_line_after_placeholders_is_drawn_below_them() {
+        let geometry = with_placeholders();
+        let expected = geometry.bounds.y + geometry.padding_top + 5.0 * geometry.line_height;
+        assert_eq!(geometry.line_top(2, 0.0), expected);
+    }
+
+    #[test]
+    fn a_click_on_a_placeholder_lands_on_the_line_after_it() {
+        let geometry = with_placeholders();
+        let y = geometry.row_top(3, 0.0) + 1.0;
+        assert_eq!(geometry.line_at(y, 0.0, 10), 2);
+    }
+
+    #[test]
+    fn the_visible_lines_leave_out_placeholders_at_the_edges() {
+        let geometry = with_placeholders();
+        assert_eq!(geometry.visible_lines(0.0, 10), 0..2);
+        let below_line_1 = f64::from(geometry.padding_top + 2.0 * geometry.line_height);
+        assert_eq!(geometry.visible_lines(below_line_1, 10).start, 2);
+    }
+
+    #[test]
+    fn the_rows_count_lines_and_placeholders() {
+        assert_eq!(with_placeholders().rows(10), 13);
     }
 }

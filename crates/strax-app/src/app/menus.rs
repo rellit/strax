@@ -14,9 +14,10 @@ use strax_app::tabs::{TabId, folder_hints};
 use strax_core::{Case, Indentation, Language, LineEnding, TextEncoding, Transform};
 
 use super::chrome::{EncodingUse, Origin, Picker, Popup, TabCommand, TipLevel, UiEvent};
+use super::compare::CompareEvent;
 use super::look::{self, Look};
 use super::ribbon_view::{key_tip, muted, ui};
-use super::workspace::{Tab, Window};
+use super::workspace::{Content, Tab, Window};
 use super::{App, WindowEvent};
 use crate::icon::icon;
 
@@ -251,7 +252,7 @@ impl App {
         origin: Origin,
         look: Look,
     ) -> Element<'a, WindowEvent> {
-        let document = window.active().and_then(Tab::document);
+        let document = self.focused_tab_in(window).and_then(Tab::document);
         let choose = |event: UiEvent| ui(event);
         let entries: Vec<Element<'a, WindowEvent>> = match picker {
             Picker::EncodingChoice => vec![
@@ -390,9 +391,13 @@ impl App {
             Picker::Zoom => {
                 vec![Entry::new("Reset to 100 %", choose(UiEvent::ZoomReset)).view(look)]
             }
+            Picker::CompareTab => compare_tab_entries(window, look),
         };
         let width = match picker {
-            Picker::Encoding(_) | Picker::EncodingChoice | Picker::LineEnding => MENU_WIDTH,
+            Picker::Encoding(_)
+            | Picker::EncodingChoice
+            | Picker::LineEnding
+            | Picker::CompareTab => MENU_WIDTH,
             _ => PICKER_WIDTH,
         };
         card(entries, width, look)
@@ -449,6 +454,13 @@ impl App {
         if !has_path {
             copy.event = None;
         }
+        let mut compare = Entry::new(
+            "Compare with active tab",
+            WindowEvent::Compare(CompareEvent::WithTab(tab)),
+        );
+        if !comparable(window, tab) {
+            compare.event = None;
+        }
         let entries = vec![
             Entry::new("Close", command(TabCommand::Close))
                 .hint("Ctrl+W")
@@ -462,6 +474,7 @@ impl App {
             Entry::new("Close saved tabs", command(TabCommand::CloseSaved)).view(look),
             separator(look),
             copy.view(look),
+            compare.view(look),
         ];
         card(entries, PICKER_WIDTH + 30.0, look)
     }
@@ -493,6 +506,50 @@ impl App {
             .collect();
         card(entries, MENU_WIDTH, look)
     }
+}
+
+/// Whether tab `other` can be compared with the active tab: both are
+/// documents, not comparisons, and not the same tab.
+fn comparable(window: &Window, other: TabId) -> bool {
+    let is_document = |id: TabId| {
+        window
+            .tabs
+            .get(id)
+            .is_some_and(|tab| !matches!(tab.content, Content::Compare(_)))
+    };
+    window
+        .tabs
+        .active_id()
+        .is_some_and(|active| active != other && is_document(active) && is_document(other))
+}
+
+/// "Compare with tab": the other tabs of the window, with their folders
+/// where names repeat.
+fn compare_tab_entries<'a>(window: &'a Window, look: Look) -> Vec<Element<'a, WindowEvent>> {
+    let others: Vec<(TabId, &Tab)> = window
+        .tabs
+        .iter()
+        .filter(|(id, _)| comparable(window, *id))
+        .collect();
+    if others.is_empty() {
+        return vec![heading("No other tab to compare with", look)];
+    }
+    let paths: Vec<_> = others.iter().map(|(_, tab)| tab.path.as_deref()).collect();
+    let mut entries = vec![heading("Compare this tab with", look)];
+    entries.extend(
+        others
+            .iter()
+            .zip(folder_hints(&paths))
+            .map(|((id, tab), hint)| {
+                let mut entry = Entry::new(
+                    tab.label(),
+                    WindowEvent::Compare(CompareEvent::WithTab(*id)),
+                );
+                entry.hint = hint;
+                entry.view(look)
+            }),
+    );
+    entries
 }
 
 fn width_entries<'a>(current: Option<Indentation>, look: Look) -> Vec<Element<'a, WindowEvent>> {

@@ -99,6 +99,7 @@ fn key_press<'a>(
             Named::PageDown => Some(NamedKey::PageDown),
             Named::Escape => Some(NamedKey::Escape),
             Named::F3 => Some(NamedKey::F3),
+            Named::F7 => Some(NamedKey::F7),
             _ => None,
         },
         _ => None,
@@ -186,7 +187,12 @@ impl Editor<'_> {
             shell.capture_event();
             return None;
         }
-        let action = keymap::action(&press, geometry.page_lines())?;
+        let compare_key = self
+            .compare
+            .is_some()
+            .then(|| keymap::compare_action(&press))
+            .flatten();
+        let action = compare_key.or_else(|| keymap::action(&press, geometry.page_lines()))?;
         // The view moves by a page together with the cursor.
         let page = geometry.page_lines() as f64 * f64::from(geometry.line_height);
         let page_scroll = match &action {

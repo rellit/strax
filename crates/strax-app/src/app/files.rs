@@ -290,7 +290,7 @@ impl App {
 
     /// Where the dialogs start: the folder of the active file, else the
     /// window's folder.
-    fn dialog_folder(&self, id: window::Id) -> Option<PathBuf> {
+    pub(super) fn dialog_folder(&self, id: window::Id) -> Option<PathBuf> {
         let window = self.window(id)?;
         window
             .active()

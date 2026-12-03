@@ -288,6 +288,16 @@ impl Cache {
         }
     }
 
+    /// Shapes signs drawn at text size beside the line numbers (the `+`
+    /// and `−` of a comparison) once per look; [`Cache::label`] gives them.
+    pub fn prepare_signs(&mut self, signs: &[&'static str], theme: &EditorTheme) {
+        for sign in signs {
+            self.labels
+                .entry(sign)
+                .or_insert_with(|| shape_plain(sign, theme.font_size, theme));
+        }
+    }
+
     /// A label shaped by the last [`Cache::shape_visible`].
     pub fn label(&self, label: &str) -> Option<&Paragraph> {
         self.labels.get(label)
