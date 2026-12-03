@@ -41,7 +41,8 @@ use crate::search_bar::{self, SearchOption};
 pub const FIELD: &str = "strax-find-in-files";
 /// Typing pauses this long before a search starts.
 const DEBOUNCE: Duration = Duration::from_millis(120);
-/// Matches go to the window in batches, at most this far apart.
+/// Matches go to the window in batches, at most this far apart; the first
+/// match goes at once.
 const BATCH_TIME: Duration = Duration::from_millis(40);
 const BATCH_SIZE: usize = 500;
 /// Rows of the result list.
@@ -169,7 +170,9 @@ fn search_thread(
     sender: mpsc::UnboundedSender<Progress>,
 ) {
     let mut batch = Vec::new();
-    let mut sent = Instant::now();
+    // None until the first match, which is sent alone so the list fills
+    // while a large file is still being read.
+    let mut sent: Option<Instant> = None;
     let mut count = 0;
     let mut capped = false;
     let result = search_folder(&root, &query, &cancel, |found| {
@@ -180,9 +183,9 @@ fn search_thread(
         }
         count += 1;
         batch.push(found);
-        if batch.len() >= BATCH_SIZE || sent.elapsed() >= BATCH_TIME {
+        if batch.len() >= BATCH_SIZE || sent.is_none_or(|sent| sent.elapsed() >= BATCH_TIME) {
             let _ = sender.unbounded_send(Progress::Found(std::mem::take(&mut batch)));
-            sent = Instant::now();
+            sent = Some(Instant::now());
         }
     });
     if !batch.is_empty() {
