@@ -29,6 +29,7 @@ mod search;
 mod selection;
 mod session;
 mod settings;
+mod syntax;
 mod theme;
 mod transaction;
 mod word;
@@ -58,6 +59,7 @@ pub use settings::{
     DefaultEol, EffectiveSettings, Invisibles, LanguageSettings, RemoteMode, RendererChoice,
     SETTINGS_TEMPLATE, Settings, TabPosition,
 };
+pub use syntax::{Highlight, HighlightSpan, Syntax, SyntaxError, SyntaxTree, TextChange};
 pub use theme::{
     Color, CursorShape, CursorStyle, DiffColors, EditorColors, LoadedTheme, Shadow, SyntaxStyle,
     Theme, ThemeFonts, ThemeProblem, UiColors,
