@@ -12,6 +12,7 @@ use strax_app::tabs::{TabId, TabList};
 use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 
 use super::chrome::Chrome;
+use super::syntax::TabSyntax;
 use crate::editor::ViewState;
 use crate::measure::FrameProbe;
 
@@ -45,6 +46,8 @@ pub struct Tab {
     pub changed_since: Option<Instant>,
     /// Something the user should know about this tab, e.g. why saving failed.
     pub notice: Option<String>,
+    /// Syntax colours and the tab's document on the syntax thread.
+    pub syntax: TabSyntax,
 }
 
 impl Tab {
@@ -58,6 +61,7 @@ impl Tab {
             backup_revision: None,
             changed_since: None,
             notice: None,
+            syntax: TabSyntax::default(),
             restored: state,
         }
     }

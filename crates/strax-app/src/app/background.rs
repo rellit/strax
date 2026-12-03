@@ -62,7 +62,11 @@ impl App {
         if self.startup.bench {
             return Task::none();
         }
-        Task::batch([self.watch_settings(), self.serve_instance()])
+        Task::batch([
+            self.watch_settings(),
+            self.serve_instance(),
+            self.start_syntax(),
+        ])
     }
 
     /// Before quitting: no more requests, no instance file.
@@ -220,7 +224,7 @@ impl App {
         }
     }
 
-    fn log(&self, message: &str) {
+    pub(super) fn log(&self, message: &str) {
         if self.startup.verbose {
             eprintln!("{BIN_NAME}: {message}");
         }

@@ -1,30 +1,39 @@
 //! Syntax highlighting and syntactic context with tree-sitter.
 //!
-//! A [`Syntax`] belongs to one document and is meant to live on a background
-//! thread: it parses the whole text once, then re-parses incrementally after
-//! each [`TextChange`]. Highlighting asks only for the visible lines. A
-//! [`SyntaxTree`] is a cheap snapshot of the parse result that another
-//! thread can highlight from.
+//! The syntax work of all documents runs on one background thread. A
+//! [`Syntax`] belongs to one document: it parses the whole text once, then
+//! re-parses incrementally after each [`TextChange`]. Highlighting asks only
+//! for the visible lines. A [`SyntaxTree`] is a cheap snapshot of the parse
+//! result that another thread can highlight from. The grammars come from a
+//! [`Grammars`] registry shared by all documents; the thread parses with one
+//! [`SyntaxParser`], whose WebAssembly store all its documents share.
 
 mod context;
+mod folder;
 mod grammar;
 mod highlight;
 mod injection;
 mod input;
 mod layer;
+mod parser;
+mod registry;
 
+use std::collections::HashMap;
 use std::fmt;
 use std::ops::Range;
+use std::sync::Arc;
 
 use ropey::Rope;
-use tree_sitter::{InputEdit, Parser, Point, Tree};
+use tree_sitter::{InputEdit, Point};
 
 use crate::language::{Context, Language, Scope};
-use grammar::{Grammar, GrammarConfig, config};
+use grammar::GrammarConfig;
 use highlight::Canvas;
 pub use highlight::{Highlight, HighlightSpan};
 use injection::injections_in;
 use layer::{CarriedLayers, Layer, PreviousLayers};
+pub use parser::SyntaxParser;
+pub use registry::{GrammarError, Grammars, NativeGrammar};
 
 /// Embedded languages nest at most this deep: Markdown › inline Markdown ›
 /// HTML › JavaScript is 3 below the file.
@@ -138,6 +147,15 @@ pub struct SyntaxTree {
     layers: Vec<Layer>,
 }
 
+impl fmt::Debug for SyntaxTree {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SyntaxTree")
+            .field("language", &self.language)
+            .field("layers", &self.layers.len())
+            .finish()
+    }
+}
+
 impl SyntaxTree {
     /// Whether there is a parse result (false before the first parse and for
     /// documents above the size limit).
@@ -158,11 +176,8 @@ impl SyntaxTree {
             .min(first_char + MAX_HIGHLIGHTED_CHARS);
         let mut canvas = Canvas::new(rope, first_char..last_char);
         for layer in &self.layers {
-            if !layer.overlaps(&canvas.bytes()) {
-                continue;
-            }
-            if let Some(config) = config(layer.grammar) {
-                canvas.paint_layer(rope, layer, config);
+            if layer.overlaps(&canvas.bytes()) {
+                canvas.paint_layer(rope, layer, &layer.grammar);
             }
         }
         canvas.into_spans(rope, start..end)
@@ -188,14 +203,17 @@ impl SyntaxTree {
     }
 }
 
-/// Syntax state of one document. `Send`, so it can live on a background
-/// thread.
+/// Syntax state of one document: its trees, no parser. Created and parsed
+/// with the [`SyntaxParser`] of the syntax thread; `Send`, so it can be
+/// created elsewhere and moved there. The grammars are shared by all
+/// documents and run in the parser's store.
 pub struct Syntax {
-    root: &'static GrammarConfig,
-    parser: Parser,
-    /// The grammar the parser is set to; switching costs time, and Markdown
-    /// parses thousands of inline layers in a row.
-    parser_grammar: Grammar,
+    root: Arc<GrammarConfig>,
+    /// Grammars of embedded languages by id, `None` if one failed to build.
+    /// Saves asking the registry for every embedded layer.
+    embedded: HashMap<Arc<str>, Option<Arc<GrammarConfig>>>,
+    /// Failures of embedded grammars not yet taken by the caller.
+    grammar_errors: Vec<GrammarError>,
     tree: SyntaxTree,
 }
 
@@ -207,17 +225,19 @@ impl Syntax {
     /// `docs/measurements/results-linux-syntax.md`.
     pub const MAX_BYTES: usize = 1 << 20;
 
-    /// Syntax state for a document in `language`; `None` for plain text and
-    /// INI, which have no grammar. The first call per language compiles its
-    /// queries (milliseconds), so call it off the UI thread.
-    pub fn new(language: Language) -> Option<Self> {
-        let root = config(Grammar::for_language(language)?)?;
-        let mut parser = Parser::new();
-        parser.set_language(&root.language).ok()?;
-        Some(Syntax {
+    /// Syntax state for a document in `language`, with the grammar of
+    /// `parser`'s registry whose id is the language's
+    /// [`id`](Language::id). [`GrammarError::NotFound`] if there is none, as
+    /// always for plain text. The first call per grammar loads it into the
+    /// parser's store and compiles its queries (milliseconds; measured in
+    /// `docs/measurements/results-linux-syntax.md`), so call it off the UI
+    /// thread. Further documents in the language load nothing.
+    pub fn new(parser: &mut SyntaxParser, language: Language) -> Result<Self, GrammarError> {
+        let root = parser.grammar_for(language)?;
+        Ok(Syntax {
             root,
-            parser,
-            parser_grammar: root.grammar,
+            embedded: HashMap::new(),
+            grammar_errors: Vec::new(),
             tree: SyntaxTree {
                 language,
                 layers: Vec::new(),
@@ -235,6 +255,13 @@ impl Syntax {
         &self.tree
     }
 
+    /// Grammars of embedded languages that failed to build during
+    /// [`parse`](Self::parse), each reported once per document; the
+    /// embedded text stays unhighlighted.
+    pub fn take_grammar_errors(&mut self) -> Vec<GrammarError> {
+        std::mem::take(&mut self.grammar_errors)
+    }
+
     /// Records a change, before it is applied to the text: `before` is the
     /// text the change refers to. Call [`parse`](Self::parse) with the new
     /// text afterwards; several changes can be recorded in between.
@@ -247,10 +274,13 @@ impl Syntax {
         }
     }
 
-    /// Parses `rope`: in full the first time, afterwards incrementally from
-    /// the changes recorded with [`edit`](Self::edit). Embedded languages
-    /// are parsed too; those the changes did not reach are kept as they are.
-    pub fn parse(&mut self, rope: &Rope) -> Result<(), SyntaxError> {
+    /// Parses `rope` with `parser`: in full the first time, afterwards
+    /// incrementally from the changes recorded with [`edit`](Self::edit).
+    /// Embedded languages are parsed too, their grammars loaded into the
+    /// parser's store on first use; those the changes did not reach are
+    /// kept as they are. Use a parser of the registry the document was
+    /// created with.
+    pub fn parse(&mut self, parser: &mut SyntaxParser, rope: &Rope) -> Result<(), SyntaxError> {
         let previous = std::mem::take(&mut self.tree.layers);
         if rope.len_bytes() > Self::MAX_BYTES {
             return Err(SyntaxError::TooLarge {
@@ -258,15 +288,17 @@ impl Syntax {
             });
         }
         let (old_root, mut previous) = PreviousLayers::split(previous);
+        let root_grammar = self.root.clone();
         let (root, origin) = self
-            .parse_layer(rope, self.root, Vec::new(), 0, old_root)
+            .parse_layer(parser, rope, &root_grammar, Vec::new(), 0, old_root)
             .ok_or(SyntaxError::ParseFailed)?;
         let mut layers = vec![root];
         let mut origins = vec![origin];
         let mut index = 0;
         while let (Some(layer), Some(origin)) = (layers.get(index), origins.get(index)) {
             let first_child = layers.len();
-            for (child, origin) in self.embedded_layers(rope, layer, origin, &mut previous) {
+            for (child, origin) in self.embedded_layers(parser, rope, layer, origin, &mut previous)
+            {
                 layers.push(child);
                 origins.push(origin);
             }
@@ -282,8 +314,9 @@ impl Syntax {
     /// of an incremental parse.
     fn parse_layer(
         &mut self,
+        parser: &mut SyntaxParser,
         rope: &Rope,
-        config: &GrammarConfig,
+        config: &Arc<GrammarConfig>,
         ranges: Vec<tree_sitter::Range>,
         depth: usize,
         old: Option<Layer>,
@@ -293,16 +326,16 @@ impl Syntax {
                 Some((old, Origin::Kept))
             }
             Some(old) => {
-                let tree = self.parse_ranges(rope, config, &ranges, Some(&old.tree))?;
+                let tree = parser.parse(config, rope, &ranges, Some(&old.tree))?;
                 let origin = Origin::Reparsed {
                     changed: old.changes_to(&tree),
                     old_children: old.children.clone(),
                 };
-                Some((Layer::new(config.grammar, tree, ranges, depth), origin))
+                Some((Layer::new(config.clone(), tree, ranges, depth), origin))
             }
             None => {
-                let tree = self.parse_ranges(rope, config, &ranges, None)?;
-                Some((Layer::new(config.grammar, tree, ranges, depth), Origin::New))
+                let tree = parser.parse(config, rope, &ranges, None)?;
+                Some((Layer::new(config.clone(), tree, ranges, depth), Origin::New))
             }
         }
     }
@@ -312,16 +345,17 @@ impl Syntax {
     /// changed part is searched; embedded layers elsewhere are taken over.
     fn embedded_layers(
         &mut self,
+        parser: &mut SyntaxParser,
         rope: &Rope,
         layer: &Layer,
         origin: &Origin,
         previous: &mut PreviousLayers,
     ) -> Vec<(Layer, Origin)> {
         let depth = layer.depth + 1;
-        let host = match config(layer.grammar) {
-            Some(host) if depth <= MAX_INJECTION_DEPTH => host,
-            _ => return Vec::new(),
-        };
+        if depth > MAX_INJECTION_DEPTH {
+            return Vec::new();
+        }
+        let host = &layer.grammar;
         let keep = |layers: Vec<Layer>| -> Vec<(Layer, Origin)> {
             layers
                 .into_iter()
@@ -347,19 +381,22 @@ impl Syntax {
             _ => (CarriedLayers::default(), None),
         };
         let mut children = Vec::new();
-        for injection in injections_in(rope, layer, host, search) {
-            let Some(config) = config(injection.grammar) else {
+        for injection in injections_in(rope, layer, host, parser.grammars(), search) {
+            let Some(config) = self.embedded_grammar(parser, &injection.grammar) else {
                 continue;
             };
-            let Some(key) = injection.key(depth) else {
+            let Some(first) = injection.ranges.first() else {
                 continue;
             };
+            let key = (config.serial, depth, first.start_byte);
             // A match reaching into the change can capture content outside
             // it, so a carried layer may be found again; the new find wins.
             let old = carried
                 .take_replaced(&injection.ranges, &key)
                 .or_else(|| previous.take(&key));
-            if let Some(child) = self.parse_layer(rope, config, injection.ranges, depth, old) {
+            if let Some(child) =
+                self.parse_layer(parser, rope, &config, injection.ranges, depth, old)
+            {
                 children.push(child);
             }
         }
@@ -368,21 +405,25 @@ impl Syntax {
         children
     }
 
-    /// Runs the parser over `ranges` of `rope` (all of it if empty).
-    fn parse_ranges(
+    /// The grammar of an embedded language, built on first use. A failure
+    /// is recorded once for [`take_grammar_errors`](Self::take_grammar_errors).
+    fn embedded_grammar(
         &mut self,
-        rope: &Rope,
-        config: &GrammarConfig,
-        ranges: &[tree_sitter::Range],
-        old_tree: Option<&Tree>,
-    ) -> Option<Tree> {
-        if self.parser_grammar != config.grammar {
-            self.parser.set_language(&config.language).ok()?;
-            self.parser_grammar = config.grammar;
+        parser: &mut SyntaxParser,
+        id: &Arc<str>,
+    ) -> Option<Arc<GrammarConfig>> {
+        if let Some(known) = self.embedded.get(id) {
+            return known.clone();
         }
-        self.parser.set_included_ranges(ranges).ok()?;
-        self.parser
-            .parse_with_options(&mut |byte, _| input::chunk_from(rope, byte), old_tree, None)
+        let built = match parser.grammar(id) {
+            Ok(config) => Some(config),
+            Err(error) => {
+                self.grammar_errors.push(error);
+                None
+            }
+        };
+        self.embedded.insert(id.clone(), built.clone());
+        built
     }
 
     /// See [`SyntaxTree::highlight_lines`].

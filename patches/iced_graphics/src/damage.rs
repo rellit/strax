@@ -74,5 +74,19 @@ pub fn group(mut damage: Vec<Rectangle>, bounds: Rectangle) -> Vec<Rectangle> {
         output.push(current);
     }
 
+    // Strax: the software renderer draws every layer once per region, and
+    // each pass clears a window-sized clip mask and fills large quads in
+    // full. Many regions (scrolling, typing at many cursors) cost far more
+    // than one region around all of them.
+    if output.len() > MAX_REGIONS {
+        let mut regions = output.into_iter();
+        let first = regions.next().expect("more than one region");
+
+        return vec![regions.fold(first, |all, region| all.union(&region))];
+    }
+
     output
 }
+
+/// Strax: the most regions [`group`] returns before it merges them into one.
+const MAX_REGIONS: usize = 3;

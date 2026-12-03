@@ -15,6 +15,7 @@ use crate::indent::Indentation;
 use crate::language::Language;
 use crate::line_ending::{LineEnding, LineEndingStats};
 use crate::selection::{Selection, Selections};
+use crate::syntax::SyntaxTree;
 use crate::text_changes::TextChangeLog;
 use crate::transaction::Change;
 use crate::word;
@@ -75,6 +76,9 @@ pub struct Document {
     pub(crate) word_search: bool,
     /// Text changes for a copy of the text, when recording.
     pub(crate) text_changes: Option<TextChangeLog>,
+    /// The syntax tree of the syntax thread and the text revision it was
+    /// parsed from; typing rules use it while the revision is current.
+    pub(crate) syntax_tree: Option<(SyntaxTree, u64)>,
     /// The whole text as one string for searching, built on demand.
     snapshot: RefCell<Option<(u64, Arc<str>)>>,
 }
@@ -138,6 +142,7 @@ impl Document {
             cursor_history: Vec::new(),
             word_search: false,
             text_changes: None,
+            syntax_tree: None,
             snapshot: RefCell::new(None),
         }
     }
@@ -239,6 +244,20 @@ impl Document {
         self.selections = Selections::new(clamped);
         self.history.seal();
         self.revision += 1;
+    }
+
+    /// The char index where `line` starts; the end of the text for lines
+    /// past the end.
+    pub fn line_to_char(&self, line: usize) -> usize {
+        if line >= self.len_lines() {
+            return self.len_chars();
+        }
+        self.text.line_to_char(line)
+    }
+
+    /// The character at a char index; `None` at or past the end of the text.
+    pub fn char_at(&self, position: usize) -> Option<char> {
+        (position < self.len_chars()).then(|| self.text.char(position))
     }
 
     /// Line and character column of a char index.

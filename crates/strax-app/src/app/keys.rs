@@ -192,11 +192,16 @@ impl App {
         }
     }
 
-    /// Esc: closes what the chrome has open, else cancels the question.
+    /// Esc: closes what the chrome has open, else cancels the question,
+    /// else closes the search bar.
     pub(super) fn on_escape(&mut self, id: window::Id) -> Task<Message> {
-        if let Some(window) = self.window_mut(id)
-            && window.chrome.dismiss()
-        {
+        let Some(window) = self.window_mut(id) else {
+            return Task::none();
+        };
+        if window.chrome.dismiss() {
+            return Task::none();
+        }
+        if window.prompt.is_none() && self.close_search(id) {
             return Task::none();
         }
         self.answer(id, super::workspace::Answer::Cancel)

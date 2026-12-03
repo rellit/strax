@@ -1,15 +1,31 @@
-//! The syntactic context of a position without a syntax tree: a scan of the
-//! current line, and for markup a scan of the text before the position. Good
-//! enough for typing rules; tree-sitter gives the exact answer once a
-//! document has been parsed.
+//! The syntactic context of a position: from the syntax tree when the
+//! syntax thread has parsed the current text, else a scan of the current
+//! line, and for markup a scan of the text before the position. The scan is
+//! good enough for typing rules; the tree gives the exact answer.
 
 use crate::document::Document;
 use crate::language::{Context, Language, Scope};
 use crate::markup::{self, WINDOW};
+use crate::syntax::SyntaxTree;
 
 impl Document {
-    /// The language and scope at a char position, for typing rules.
+    /// Hands the document the syntax tree parsed from the text at
+    /// `text_revision`. While the text stays at that revision, typing rules
+    /// take the language and scope from the tree instead of scanning the
+    /// line; once the text changes, the scan is used until the next tree.
+    pub fn set_syntax_tree(&mut self, tree: SyntaxTree, text_revision: u64) {
+        self.syntax_tree = Some((tree, text_revision));
+    }
+
+    /// The language and scope at a char position, for typing rules: from
+    /// the syntax tree if it is current, else from a scan of the text.
     pub fn context_at(&self, position: usize) -> Context {
+        if let Some((tree, revision)) = &self.syntax_tree
+            && *revision == self.text_revision
+            && !tree.is_empty()
+        {
+            return tree.context_at(&self.text, position);
+        }
         match self.language {
             Language::Html | Language::Xml => self.markup_context(position),
             language => Context {

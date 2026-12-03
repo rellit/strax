@@ -179,6 +179,10 @@ impl Document {
 
     /// Sets the language (detected on open, or chosen in the status bar).
     pub fn set_language(&mut self, language: Language) {
+        if language != self.language {
+            // The tree belongs to the old language.
+            self.syntax_tree = None;
+        }
         self.language = language;
         self.revision += 1;
     }
@@ -551,10 +555,6 @@ impl Document {
     /// A typing rule added the character at `position`.
     fn is_closer(&self, position: usize) -> bool {
         self.auto_closers.binary_search(&position).is_ok()
-    }
-
-    pub(crate) fn char_at(&self, position: usize) -> Option<char> {
-        (position < self.len_chars()).then(|| self.text.char(position))
     }
 
     /// The element that is open before `position` (what `</` would close).

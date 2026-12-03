@@ -2,8 +2,9 @@
 //! path was written (docs/KONZEPT-LANG.md, "Tabs": no duplicates).
 
 use std::fs;
+use std::path::{Path, PathBuf};
 
-use strax_app::paths::{identity, label};
+use strax_app::paths::{grammar_roots, identity, label};
 
 #[test]
 fn the_same_file_written_differently_has_one_identity() {
@@ -58,5 +59,23 @@ fn a_tab_is_labelled_with_the_file_name() {
     assert_eq!(
         label(std::path::Path::new("/home/u/src/main.rs")),
         "main.rs"
+    );
+}
+
+#[test]
+fn grammars_come_from_the_user_first_then_next_to_the_program() {
+    let roots = grammar_roots(
+        Some(Path::new("/home/u/.config/strax")),
+        Some(Path::new("/opt/strax/bin/strax")),
+    );
+    assert_eq!(
+        roots,
+        [
+            PathBuf::from("/home/u/.config/strax/grammars"),
+            PathBuf::from("/opt/strax/bin/grammars"),
+            PathBuf::from("/opt/strax/bin/../share/strax/grammars"),
+            PathBuf::from("/opt/strax/bin/../Resources/grammars"),
+            PathBuf::from("/opt/strax/bin/../grammars"),
+        ]
     );
 }

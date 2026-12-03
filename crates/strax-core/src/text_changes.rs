@@ -75,6 +75,13 @@ impl Document {
         }
     }
 
+    /// Whether [`record_text_changes`](Self::record_text_changes) was
+    /// called. A document that does not record is new to whoever keeps a
+    /// copy of its text (a reloaded file, for example).
+    pub fn records_text_changes(&self) -> bool {
+        self.text_changes.is_some()
+    }
+
     /// The text changes since the last call (or since recording started).
     /// Without recording the answer is always [`TextChanges::Reset`].
     pub fn take_text_changes(&mut self) -> TextChanges {

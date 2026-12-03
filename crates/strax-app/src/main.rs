@@ -6,6 +6,7 @@ mod fonts;
 mod icon;
 mod measure;
 mod popover;
+mod search_bar;
 mod startup;
 mod theme;
 

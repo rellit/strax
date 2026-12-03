@@ -134,6 +134,19 @@ impl Selections {
         self.ranges.iter()
     }
 
+    /// The selections that overlap or touch the chars `range`, including
+    /// cursors at either end. Selections are sorted and do not overlap, so
+    /// this is a binary search, also among many thousands.
+    pub fn touching(&self, range: Range<usize>) -> &[Selection] {
+        let first = self
+            .ranges
+            .partition_point(|selection| selection.end() < range.start);
+        let end = self
+            .ranges
+            .partition_point(|selection| selection.start() <= range.end);
+        &self.ranges[first..end.max(first)]
+    }
+
     pub(crate) fn map(&self, f: impl FnMut(&Selection) -> Selection) -> Self {
         Self::with_primary(self.ranges.iter().map(f).collect(), self.primary)
     }

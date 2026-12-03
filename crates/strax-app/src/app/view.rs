@@ -13,6 +13,7 @@ use super::workspace::{Content, Tab};
 use super::{App, Message, WindowEvent};
 use crate::editor::Editor;
 use crate::fonts;
+use crate::search_bar::{self, SearchBar};
 
 impl App {
     pub fn view(&self, id: window::Id) -> Element<'_, Message> {
@@ -30,11 +31,31 @@ impl App {
             .or(self.notice.as_deref())
             .or(self.settings_notice.as_deref());
         let view = active.map_or(&self.empty_view, |tab| &tab.view);
+        let search = self.searches.get(&id);
+        // The cursor line stays below the search bar.
+        let inset = search.map_or(0.0, |bar| {
+            (bar.bottom() + 4.0 - self.theme.padding_top).max(0.0)
+        });
         let interactive = window.prompt.is_none() && !window.chrome.takes_keys();
         let editor = Editor::new(active.and_then(Tab::document), view, notice, &self.theme)
             .interactive(interactive)
-            .probe(&window.probe);
-        let editor = Element::from(editor).map(WindowEvent::Editor);
+            .probe(&window.probe)
+            .invisibles(self.invisibles())
+            .remote(self.remote())
+            .find(search.and_then(SearchBar::find_marks))
+            .highlights(active.and_then(|tab| tab.syntax.highlights.as_ref()))
+            .top_inset(inset);
+        // The editor stays the first child whether or not the bar is open,
+        // so its state survives.
+        let mut editor = Stack::new().push(Element::from(editor).map(WindowEvent::Editor));
+        if let Some(bar) = search {
+            let bar_look = search_bar::Look {
+                ui: self.theme.source.ui,
+                font: look.font,
+                remote: self.remote(),
+            };
+            editor = editor.push(bar.view(bar_look).map(WindowEvent::Search));
+        }
 
         // Nothing to shape before the fonts are there: the chrome keeps its
         // size, the text appears with the first frame that has fonts.
@@ -114,7 +135,7 @@ impl App {
 
     /// The chrome look for the current theme.
     pub(super) fn chrome_look(&self) -> Look {
-        let shadows = !self.remote && !self.software;
+        let shadows = !self.remote() && !self.software;
         Look::new(&self.theme.source, self.interface_font(), shadows)
     }
 }

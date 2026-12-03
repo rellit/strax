@@ -26,9 +26,14 @@ ropey = { version = "1.6.1", default-features = false, features = ["cr_lines", "
 unicode-segmentation = "1.12"
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse"] }
 
-# Syntax highlighting (M7). All grammars must link against the same tree-sitter
+# Syntax highlighting (M7). The program loads grammars as WebAssembly at run time
+# (feature `wasm`, wasmtime); the grammar crates below are dev-dependencies of
+# strax-core for tests. All grammars must link against the same tree-sitter
 # ABI; versions checked together, see docs/DEPENDENCIES.md.
-tree-sitter = "0.27.2"
+tree-sitter = { version = "0.27.2", features = ["wasm"] }
+# Only to switch on Winch, wasmtime's baseline compiler, for the grammars; same
+# version as tree-sitter's wasmtime. See docs/DEPENDENCIES.md.
+wasmtime = { version = "=48.0.10", default-features = false, features = ["winch"] }
 tree-sitter-bash = "0.25.1"
 tree-sitter-c = "0.24.2"
 tree-sitter-c-sharp = "0.24.0"
@@ -85,6 +90,40 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# The WebAssembly runtime of the grammars (wasmtime with Cranelift and Winch,
+# and the crates only it uses) optimised for size: the program is 3.3 MB
+# smaller, grammars compile 18 to 25 % slower. Measured in docs/DEPENDENCIES.md.
+[profile.release.package]
+cranelift-assembler-x64.opt-level = "s"
+cranelift-bforest.opt-level = "s"
+cranelift-bitset.opt-level = "s"
+cranelift-codegen.opt-level = "s"
+cranelift-codegen-shared.opt-level = "s"
+cranelift-control.opt-level = "s"
+cranelift-entity.opt-level = "s"
+cranelift-frontend.opt-level = "s"
+cranelift-native.opt-level = "s"
+gimli.opt-level = "s"
+object.opt-level = "s"
+pulley-interpreter.opt-level = "s"
+regalloc2.opt-level = "s"
+wasm-encoder.opt-level = "s"
+wasmparser.opt-level = "s"
+wasmprinter.opt-level = "s"
+wasmtime.opt-level = "s"
+wasmtime-c-api-impl.opt-level = "s"
+wasmtime-environ.opt-level = "s"
+wasmtime-internal-component-util.opt-level = "s"
+wasmtime-internal-core.opt-level = "s"
+wasmtime-internal-cranelift.opt-level = "s"
+wasmtime-internal-jit-icache-coherence.opt-level = "s"
+wasmtime-internal-unwinder.opt-level = "s"
+wasmtime-internal-winch.opt-level = "s"
+winch-codegen.opt-level = "s"
+
 [profile.dev.package."*"]
 # Dependencies optimised even in debug builds, so the editor stays usable while developing.
 opt-level = 2
+# Line tables only: backtraces still name file and line, but test binaries are
+# a fifth of the size; measured in docs/DEPENDENCIES.md.
+debug = "line-tables-only"

@@ -9,7 +9,7 @@ Rust: stable, mindestens 1.100 (`rust-version` im Workspace).
 | Crate | Lizenz | Zweck | Größe / Startzeit |
 | --- | --- | --- | --- |
 | regex 1.13 (nur `std`, `unicode`, `perf`) | MIT oder Apache-2.0; mit regex-automata und regex-syntax (beide MIT oder Apache-2.0) und memchr (MIT oder Unlicense) | Suchen und Ersetzen mit regulären Ausdrücken (Konzept Phase 1), Gruppen `$1` beim Ersetzen; Textsuche läuft über dieselbe Maschine mit maskiertem Muster. Garantiert lineare Laufzeit, kein Backtracking | keine Startkosten: Muster werden erst beim Suchen übersetzt. Die Programmgröße wird gemessen, sobald die Suchleiste die Suche nutzt (M11); vorher entfernt LTO den ungenutzten Code |
-| ropey 1.6 | MIT | Textspeicher (Rope). Ohne Standard-Feature `unicode_lines`: nur LF, CR, CRLF trennen Zeilen | klein; Laden einer Datei kostet einmal das Kopieren in die Rope-Blöcke |
+| ropey 1.6 | MIT | Textspeicher (Rope). Ohne Standard-Feature `unicode_lines`: nur LF, CR, CRLF trennen Zeilen. strax-app nutzt es direkt für die Textkopie des Syntax-Threads (dieselbe Version, nichts kommt hinzu) | klein; Laden einer Datei kostet einmal das Kopieren in die Rope-Blöcke |
 | chardetng 1.0 (ohne Standard-Features, also ohne rayon) | MIT oder Apache-2.0; zieht cfg-if (MIT oder Apache-2.0) und memchr (MIT oder Unlicense) nach, beide stecken über futures-util und quick-xml ohnehin im Programm | Zeichensatz raten, wenn eine Datei weder BOM hat noch gültiges UTF-8 ist (Konzept: „Zeichensatz erkennen“). Die Erkennung von Firefox, passt zu encoding_rs | +100 840 Bytes Programmgröße zusammen mit dem übrigen M5-Code (11 827 128 → 11 927 968, Linux x86_64, Release). Keine Kosten bei UTF-8-Dateien; bei Altzeichensätzen 3,5 ms für 100 KB und 35 ms ab 1 MiB (höchstens das erste MiB wird angesehen; Median aus 21 Läufen, `guessing_the_encoding_of_a_large_legacy_file_is_fast` in `crates/strax-core/tests/encodings.rs`) |
 | encoding_rs 0.8 | (MIT oder Apache-2.0) und BSD-3-Clause | Zeichensätze lesen und schreiben (Windows-1252 usw.) | Tabellen für alle WHATWG-Zeichensätze, einige hundert KB; keine Startkosten |
 | ignore 0.4 (Standard-Features) | Unlicense oder MIT; zieht globset, walkdir, same-file und unter Windows winapi-util (alle Unlicense oder MIT) sowie bstr, crossbeam-deque und crossbeam-epoch (MIT oder Apache-2.0) nach. memchr, log, aho-corasick, regex-automata, regex-syntax und crossbeam-utils stecken ohnehin im Programm | „In Dateien suchen“ (M6): Ordner durchlaufen mit denselben Regeln wie Git und ripgrep – `.gitignore`, `.git/info/exclude` und globale Git-Excludes innerhalb eines Git-Repositorys, `.ignore` überall, versteckte Dateien und Ordner übersprungen. Selbst geschrieben wäre das ein eigener gitignore-Matcher mit allen Sonderfällen. Der Durchlauf ist einfädig; die crossbeam-Crates braucht nur der parallele Durchlauf | keine Startkosten: läuft erst beim Suchen, im Hintergrund-Thread. +246 384 Bytes für `search_folder` samt ignore-Baum, gemessen an einem Testprogramm mit dem Release-Profil des Workspace (Linux x86_64, `Document::open` und Suche ohne / mit `search_folder`: 2 063 632 → 2 310 016 Bytes). Im Editor wird die Größe gemessen, sobald die Oberfläche die Ordnersuche aufruft; vorher entfernt LTO den Code. Laufzeit: `docs/measurements/results-linux-folder-search.md` |
@@ -21,47 +21,56 @@ Nur für Tests: tempfile (MIT oder Apache-2.0), strax-testdata (eigene Crate).
 
 ### Syntaxhervorhebung (M7)
 
-Alle Grammatiken müssen gegen dieselbe tree-sitter-Laufzeit linken; die Versionen sind zusammen gewählt (Grammatik-ABI 14 oder 15, tree-sitter 0.27 lädt 13–15). Messwerte und Größenaufteilung: `docs/measurements/results-linux-syntax.md`.
+Die Grammatiken stecken **nicht** im Programm. `cargo xtask build-grammars` übersetzt sie nach WebAssembly; Strax lädt sie zur Laufzeit aus Grammatik-Ordnern (`<Wurzel>/<id>/grammar.wasm`, `highlights.scm`, optional `injections.scm`, dazu `grammar.toml` und `LICENSE`), und zwar erst, wenn ein Dokument die Sprache braucht. Im Programm stecken die tree-sitter-Laufzeit und wasmtime, das die Grammatiken übersetzt und ausführt. Grammatik-Ordner, auch selbst hinzugefügte im Benutzer-Ordner, gelten als so vertrauenswürdig wie installierte Programme, denn eine defekte `grammar.wasm` kann den ganzen Prozess abbrechen (tree-sitters Wasm-Lader fängt nicht jeden Fehler ab, und alle Grammatiken eines Parsers teilen sich einen Speicher). Messwerte: `docs/measurements/results-linux-syntax.md`, Abschnitt „WebAssembly-Grammatiken“.
 
 | Crate | Lizenz | Zweck | Größe / Startzeit |
 | --- | --- | --- | --- |
-| tree-sitter 0.27.2 | MIT | Parser-Laufzeit, Abfragen (Highlights, Injections), inkrementelles Parsen | Laufzeit ≈ 0,25 MB; nichts vor dem ersten Frame: Abfragen einer Sprache werden beim ersten Öffnen übersetzt (3–45 ms, im Hintergrund-Thread) |
-| tree-sitter-bash 0.25.1 | MIT | Shell | 1,3 MB |
-| tree-sitter-c 0.24.2 | MIT | C (Abfragen auch als Grundlage für C++) | 0,6 MB |
-| tree-sitter-cpp 0.23.4 | MIT | C++ | 3,4 MB |
-| tree-sitter-c-sharp 0.24.0 | MIT | C# | 7,2 MB |
-| tree-sitter-css 0.25.0 | MIT | CSS, auch in HTML-`<style>` | 0,1 MB |
-| tree-sitter-go 0.25.0 | MIT | Go | 0,2 MB |
-| tree-sitter-html 0.23.2 | MIT | HTML, auch um PHP-Code | 0,02 MB |
-| tree-sitter-java 0.23.5 | MIT | Java | 0,4 MB |
-| tree-sitter-javascript 0.25.0 | MIT | JavaScript mit JSX, auch in HTML-`<script>`; Abfragen auch für TypeScript | 0,4 MB |
-| tree-sitter-json 0.24.8 | MIT | JSON | 0,01 MB |
-| tree-sitter-md 0.5.4 | MIT | Markdown (Block- und Inline-Grammatik), Codeblöcke als eingebettete Sprachen | 0,7 MB |
-| tree-sitter-php 0.25.2 | MIT | PHP (Variante mit HTML drumherum) | 1,1 MB |
-| tree-sitter-python 0.25.0 | MIT | Python | 0,5 MB |
-| tree-sitter-ruby 0.23.1 | MIT | Ruby | 2,1 MB |
-| tree-sitter-rust 0.24.2 | MIT | Rust | 1,1 MB |
-| tree-sitter-sequel 0.3.13 | MIT | SQL (Grammatik DerekStride/tree-sitter-sql; die Crate `tree-sitter-sql` ist veraltet) | 13,4 MB |
-| tree-sitter-toml-ng 0.7.0 | MIT | TOML (Grammatik tree-sitter-grammars/tree-sitter-toml; `tree-sitter-toml` ist veraltet) | 0,03 MB |
-| tree-sitter-typescript 0.23.2 | MIT | TypeScript und TSX | 2,9 MB |
-| tree-sitter-xml 0.7.0 | MIT | XML | 0,05 MB |
-| tree-sitter-yaml 0.7.2 | MIT | YAML; hebt nur die ersten 32 767 Zeilen hervor (Zeilennummern im Scanner als `int16_t`) | 0,2 MB |
-| tree-sitter-language 0.1.9 | MIT | über tree-sitter und alle Grammatiken: gemeinsamer Typ für die Grammatik-Funktion | winzig |
+| tree-sitter 0.27.2 mit Feature `wasm` | MIT | Parser-Laufzeit, Abfragen (Highlights, Injections), inkrementelles Parsen; lädt Grammatiken aus WebAssembly (`WasmStore`) | Laufzeit ≈ 0,25 MB. Nichts vor dem ersten Frame: Grammatik und Abfragen einer Sprache werden beim ersten Öffnen geladen und übersetzt, im Hintergrund-Thread |
+| wasmtime 48.0.10 mit wasmtime-c-api-impl, wasmtime-environ und den Crates `wasmtime-internal-*` (cranelift, core, unwinder, jit-icache-coherence, component-util, c-api-macros, versioned-export-macros) | Apache-2.0 WITH LLVM-exception | über tree-sitter: WebAssembly-Laufzeit, in der die Grammatiken laufen. Eingeschaltet ist nur, was tree-sitter verlangt (`cranelift`, `gc`, `gc-null`, `runtime`, `std`); abschalten lässt sich davon von außen nichts | zusammen mit Cranelift fast alles von **+7,8 MB** Programmgröße, auf Größe übersetzt (siehe unten). Keine Startkosten: Die Engine entsteht erst beim ersten Laden einer Grammatik (0,08 ms); der Syntax-Thread hat einen `SyntaxParser`, dessen Store alle Dokumente teilen (einmal 8,9 ms und ≈ 5,7 MB Arbeitsspeicher, mit der ersten Grammatik) |
+| winch-codegen, wasmtime-internal-winch 48.0.10 (Feature `winch` von wasmtime, direkt als Abhängigkeit von strax-core eingetragen, damit es eingeschaltet werden kann) | Apache-2.0 WITH LLVM-exception | Winch, der Baseline-Übersetzer von wasmtime: übersetzt die Grammatiken statt Cranelift | **+507 392 Bytes**. Dafür öffnet die erste Datei einer Sprache zwei- bis fünfmal schneller und mit einem Drittel bis einem Viertel des Speichers (Markdown 418 → 182 ms, 88 → 29 MB); eine Grammatik übersetzen dauert 1,6 ms (JSON) bis 25 ms (Shell) statt bis 190 ms. Ein vollständiger Parse ist bis gut ein Drittel langsamer, Neu-Parsen nach einem Tastendruck unverändert |
+| cranelift-codegen, -frontend, -bforest, -bitset, -entity, -control, -native, -codegen-shared, -assembler-x64 0.135.10; regalloc2 0.15; pulley-interpreter 48.0.10; target-lexicon 0.13 | Apache-2.0 WITH LLVM-exception | über wasmtime: Cranelift, der optimierende Übersetzer. tree-sitter schaltet ihn ein; Strax nutzt Winch, Teile von Cranelift (Codeerzeugung) braucht auch Winch | im Wert oben enthalten |
+| wasmparser, wasm-encoder, wasmprinter 0.254 | Apache-2.0 WITH LLVM-exception oder Apache-2.0 oder MIT | über wasmtime: WebAssembly lesen und prüfen | im Wert oben enthalten |
+| gimli 0.33, object 0.39 | MIT oder Apache-2.0 | über wasmtime: Unwind-Tabellen und Objektformat des übersetzten Codes | im Wert oben enthalten |
+| anyhow, arbitrary, bitflags, bumpalo, cfg-if, cobs, crc32fast, either, fnv, hashbrown, indexmap, itertools, leb128fmt, libc, log, memfd, once_cell, postcard, semver, serde, sha2 (mit digest, block-buffer, crypto-common, cpufeatures, typenum), smallvec, thiserror; rustix und linux-raw-sys (zusätzlich Apache-2.0 WITH LLVM-exception); unter macOS mach2 (BSD-2-Clause oder MIT oder Apache-2.0), unter Windows windows-sys | MIT oder Apache-2.0 | über wasmtime: Hilfs-Crates | im Wert oben enthalten |
+| generic-array 0.14, libm 0.2, tracing 0.1 (mit tracing-core); foldhash 0.2 | MIT; foldhash Zlib | über wasmtime bzw. hashbrown | im Wert oben enthalten |
+| tree-sitter-language 0.1.9 | MIT | über tree-sitter: gemeinsamer Typ für die Grammatik-Funktion | winzig |
 | streaming-iterator 0.1.9 | MIT oder Apache-2.0 | über tree-sitter: Iterator über Abfrage-Treffer | winzig |
-| regex 1.13, regex-automata 0.4, regex-syntax 0.8, aho-corasick 1.1 | MIT oder Apache-2.0 (aho-corasick: Unlicense oder MIT) | über tree-sitter: Prädikate `#match?` in Abfragen | zusammen mit den Abfragetexten ≈ 1,7 MB „Rest“; Übersetzen der Muster gehört zum ersten Öffnen einer Sprache |
+| regex 1.13, regex-automata 0.4, regex-syntax 0.8, aho-corasick 1.1 | MIT oder Apache-2.0 (aho-corasick: Unlicense oder MIT) | über tree-sitter: Prädikate `#match?` in Abfragen | ohnehin Abhängigkeit des Kerns (Suchen und Ersetzen); Übersetzen der Muster gehört zum ersten Öffnen einer Sprache |
 
-Nur beim Bauen: cc (über die Grammatiken, übersetzt die C-Parser; war schon da), serde_json 1.0, itoa 1.0 (MIT oder Apache-2.0) und zmij 1.0 (MIT) über das Build-Skript von tree-sitter. Nicht im Programm.
+Nur beim Bauen: cc (übersetzt den C-Teil von tree-sitter), serde_json, itoa und zmij über das Build-Skript von tree-sitter, dazu die Proc-Macro- und Generator-Crates von wasmtime und Cranelift (cranelift-codegen-meta, cranelift-isle, cranelift-srcgen, cranelift-assembler-x64-meta, pulley-macros, async-trait, heck, proc-macro2, quote, syn); alle MIT oder Apache-2.0 bzw. Apache-2.0 WITH LLVM-exception. Nicht im Programm. Weitere Crates im Lockfile (addr2line, cpp_demangle, rustc-demangle, stable_deref_trait, embedded-io, wasmtime-internal-fiber, wasmtime-internal-jit-debug) gehören zu Features von wasmtime, die nicht eingeschaltet sind, und werden nicht gebaut.
 
-Eigene Kopie: die Abfrage `queries/injections-text.scm` von tree-sitter-php (MIT, steht in `crates/strax-core/src/syntax/grammar.rs`), weil die Crate sie nicht exportiert; sie bindet das HTML um den PHP-Code ein.
+**Die 20 Grammatik-Crates** (tree-sitter-bash, -c, -cpp, -c-sharp, -css, -go, -html, -java, -javascript, -json, -md, -php, -python, -ruby, -rust, -sequel, -toml-ng, -typescript, -xml, -yaml; alle MIT) sind keine Abhängigkeit des Programms mehr:
 
-**Größe insgesamt:** +37 684 216 Bytes, sobald die Oberfläche `Syntax` benutzt (Messung über die Beispiele `syntax_size` und `syntax_size_baseline`). Das Programm läge dann bei rund 49 MB, das Ziel „< 20 MB“ ist damit überschritten. Vorschlag, welche Grammatiken wegfallen oder getrennt geladen werden: `docs/measurements/results-linux-syntax.md`, Abschnitt „Vorschlag“. Solange `Syntax` nicht aufgerufen wird, linkt der Linker keine Grammatik, das Programm bleibt gleich groß.
+- `grammars/Cargo.toml` (eigener Workspace, wird nie gebaut) legt ihre Versionen fest; `cargo xtask build-grammars` holt die Quellen über `cargo metadata` und übersetzt `parser.c` und `scanner.c` mit clang (siehe „Werkzeuge“). Die Versionen sind zusammen gewählt: Grammatik-ABI 14 oder 15, tree-sitter 0.27 lädt 13–15.
+- Für die Tests von strax-core sind sie Dev-Abhängigkeiten: Die Tests laufen mit den nativ gelinkten Grammatiken und brauchen kein clang (`crates/strax-core/tests/support/native_grammars.rs`).
+- Ihre Lizenzen liegen den Grammatik-Ordnern als `LICENSE` bei; cargo-about erfasst Dev-Abhängigkeiten nicht, `about.hbs` verweist deshalb auf die Ordner.
+- Eigene Kopie: die Abfrage `queries/injections-text.scm` von tree-sitter-php (MIT) steht in `tests/support/native_grammars.rs`, weil die Crate sie nicht exportiert; `build-grammars` liest sie aus der Quelle der Crate.
+
+Grammatik-Ordner zusammen (22 Grammatiken aus 20 Crates: tree-sitter-md liefert Block und Inline, tree-sitter-typescript TypeScript und TSX): 36 411 860 Bytes, davon 36 330 166 Bytes WebAssembly; als tar mit xz -9 1 625 072 Bytes.
+
+**Größe insgesamt:** Syntax kostet +7 841 096 Bytes Programmgröße statt +37 684 408 Bytes mit gelinkten Grammatiken (Beispiele `syntax_size` und `syntax_size_baseline`, Linux x86_64). Mit Winch (siehe oben) kommen 507 392 Bytes dazu. Das Programm läge mit Syntax bei rund 21,9 MB (heute 13 552 016 Bytes); das Ziel „< 20 MB“ bleibt um rund 1,9 MB überschritten, Tim hat mit der Wahl von WebAssembly etwa 23 MB hingenommen. Ein kleiner Teil von wasmtime landet auch ohne Aufruf von `Syntax` im Programm (Teile der wasmtime-Laufzeit, die LTO nicht entfernt; Ursache nicht untersucht): +139 928 Bytes (13 412 088 → 13 552 016).
+
+**Auf Größe optimiert:** wasmtime, Cranelift und die Crates, die nur sie brauchen (cranelift-\*, gimli, object, pulley-interpreter, regalloc2, wasm-encoder, wasmparser, wasmprinter, wasmtime-\*), übersetzt das Release-Profil mit `opt-level = "s"` statt 3 (Liste im Workspace-`Cargo.toml`). Gemessen am 3. Dezember 2026 auf demselben Stand, je Variante eigener Build:
+
+| | `opt-level = 3` | `opt-level = "s"` |
+| --- | ---: | ---: |
+| Syntax (`syntax_size` − `syntax_size_baseline`, Bytes) | 11 104 704 | 7 841 096 |
+| `syntax_size` (Bytes) | 11 594 576 | 8 322 288 |
+| `strax` ohne Aufruf von `Syntax` (Bytes) | 13 570 000 | 13 552 016 |
+| Grammatik übersetzen, Shell / C# / Markdown / JSON (ms) | 152 / 123 / 111 / 4,0 | 190 / 148 / 131 / 4,7 |
+| Store erzeugen (ms) | 7,9 | 8,9 |
+| erstes Öffnen 100 KB, JSON / HTML / Markdown / C# (ms) | 28 / 152 / 362 / 194 | 30 / 178 / 418 / 226 |
+
+Das spart 3 263 608 Bytes Syntax (−29 %); Grammatiken übersetzen 18–25 % langsamer, das erste Öffnen einer Datei dauert 8–17 % länger. Parsen ist höchstens rund 8 % langsamer (Markdown 91,6 → 99,3 ms für 100 KB; der Maschinencode der Grammatiken ist derselbe, langsamer sind vermutlich die Aufrufe über wasmtimes Laufzeit), ein weiteres Dokument derselben Sprache kostet gleich viel. Methode und alle Werte: `docs/measurements/results-linux-syntax.md`.
+
+**Arbeitsspeicher:** Der Preis für die kleinere Binary. Grammatiken liegen nicht mehr als Konstanten in der Binary, sondern werden übersetzt und ihre Tabellen kopiert: einmalig ≈ 5,7 MB für Engine und Store, dazu je geladener Grammatik 0,7 MB (JSON) bis 47 MB (Shell, C#), etwa Rust 10,5 MB, Markdown 29 MB plus 37 MB für die Inline-Grammatik, SQL 37 MB. Alle Dokumente des Syntax-Threads teilen sich einen Store, ein weiteres Dokument derselben Sprache kostet nur seinen Baum (früher zusätzlich eine Kopie des Grammatik-Speichers je Dokument, SQL 12,8 MB). Eine 100-KB-Datei zum ersten Mal öffnen kostet dadurch z. B. bei HTML 41 statt 6 MB, bei Markdown 88 statt 21 MB. Messwerte und was davon bleibt: `docs/measurements/results-linux-syntax.md`.
 
 ## strax-app (Oberfläche)
 
 | Crate | Lizenz | Zweck | Größe / Startzeit |
 | --- | --- | --- | --- |
 | iced 0.14 | MIT | Fenster, Eingabe, Renderer (wgpu und tiny-skia) | der Löwenanteil der Programmgröße, siehe unten |
-| iced_graphics 0.14 (gepatcht) | MIT | Teil von iced; liegt als Kopie in `patches/iced_graphics` und wird per `[patch.crates-io]` eingebunden. Die Schriftdatenbank beginnt ohne Systemschriften, `FontSystem::add_faces` fügt Schriften später hinzu. Begründung und Pflege: `patches/iced_graphics/STRAX-PATCH.md` | spart vor dem ersten Frame das Einlesen der Systemschriften: warm 21 ms, kalt 381 ms (Spike) |
+| iced_graphics 0.14 (gepatcht) | MIT | Teil von iced; liegt als Kopie in `patches/iced_graphics` und wird per `[patch.crates-io]` eingebunden. Die Schriftdatenbank beginnt ohne Systemschriften, `FontSystem::add_faces` fügt Schriften später hinzu. Mehr als drei Schadensbereiche werden zu einem zusammengefasst. Begründung und Pflege: `patches/iced_graphics/STRAX-PATCH.md` | spart vor dem ersten Frame das Einlesen der Systemschriften: warm 21 ms, kalt 381 ms (Spike); Software-Renderer beim Scrollen und Zoomen 81–96 → 6–7 ms pro Bild (`docs/measurements/results-linux-m11.md`) |
 | sys-locale 0.3 (über den Patch) | MIT oder Apache-2.0 | Sprache des Systems für cosmic-text, die das Original über `FontSystem::new` selbst ermittelt | steckt über cosmic-text ohnehin im Programm |
 | log 0.4 | MIT oder Apache-2.0 | Ausgabe mit `--verbose` | winzig |
 | libc 0.2 (nur Unix) | MIT oder Apache-2.0 | Startzeitmessung (Z5): Prozessstart und Arbeitsspeicher unter Linux (`sysconf`, `clock_gettime`) und macOS (`proc_pidinfo`) | steckt über winit, wgpu und memmap2 ohnehin im Programm; reine Funktionsdeklarationen, keine Startkosten |
@@ -94,6 +103,7 @@ Die Oberflächenschrift wird nicht mitgeliefert: Strax liest genau eine Datei de
 | --- | --- | --- |
 | encoding_rs | s. o. | Windows-1252-Fixture erzeugen |
 | strax-testdata | MIT (eigene Crate) | `cargo xtask gen-testdata` schreibt dieselben Fixtures wie die Kern-Tests |
+| serde_json 1.0 | MIT oder Apache-2.0; mit serde_core, itoa, memchr und zmij (MIT oder Apache-2.0 bzw. MIT) | `cargo xtask build-grammars` liest die Ausgabe von `cargo metadata`, um die Quellen der Grammatik-Crates zu finden. Steckte als Build-Abhängigkeit von tree-sitter ohnehin im Lockfile |
 
 ## Werkzeuge (nicht im Programm)
 
@@ -101,6 +111,7 @@ Die Oberflächenschrift wird nicht mitgeliefert: Strax liest genau eine Datei de
 | --- | --- | --- |
 | cargo-deny | MIT oder Apache-2.0 | Lizenzen, verbotene Crates und Quellen in der CI prüfen |
 | cargo-about | MIT oder Apache-2.0 | `THIRD-PARTY-LICENSES.html` für Releases erzeugen (`cargo about generate about.hbs`) |
+| clang und wasm-ld (LLVM, Apache-2.0 WITH LLVM-exception) | – | `cargo xtask build-grammars` übersetzt die Grammatiken nach WebAssembly (`wasm32-unknown-unknown`, ohne C-Bibliothek). Die wenigen C-Header, die die Scanner brauchen, liegen in `xtask/wasm-include/` (eigene, MIT); was sie nur deklarieren, stellt tree-sitters Wasm-Laufzeit bereit. Nicht im Programm |
 
 ## Release-Profil
 
@@ -114,3 +125,17 @@ Gemessen am 3. Dezember 2026 unter Linux (x86_64) mit dem Platzhalter-Fenster au
 | getrimmt (wie oben) | 9 793 896 (−54 %) |
 
 Die Wirkung auf die Startzeit misst Z6 mit dem echten Editor.
+
+## Debug- und Test-Profil
+
+Abhängigkeiten werden auch im Debug-Build mit `opt-level = 2` übersetzt, damit der Editor beim Entwickeln flüssig bleibt, und nur mit Zeilentabellen als Debug-Information (`debug = "line-tables-only"` für `[profile.dev.package."*"]`; das Test-Profil erbt das). Backtraces nennen auch in Abhängigkeiten weiter Datei und Zeile; Variablen von Abhängigkeiten zeigt ein Debugger nicht mehr. Die eigenen Crates behalten die volle Debug-Information.
+
+Gemessen am 3. Dezember 2026 unter Linux (x86_64), Rust 1.100.1, am Test-Binary der Unit-Tests von strax-core (`cargo test -p strax-core --lib --no-run`, Branch `wasm-grammars`; es enthält wasmtime samt Cranelift und als Dev-Abhängigkeiten die 20 Grammatik-Crates):
+
+| Debug-Information der Abhängigkeiten | Größe (Bytes) |
+| --- | ---: |
+| voll (Cargo-Standard) | 329 866 088 |
+| nur Zeilentabellen (eingestellt) | 138 142 824 (−58 %) |
+| keine (`debug = false`, zum Vergleich) | 74 816 152 (−77 %) |
+
+Von den 138 MB sind 77 MB Debug-Information (vor allem aus strax-core selbst und dem Code, den es aus Abhängigkeiten erzeugt), 36 MB Konstanten (vor allem die Parse-Tabellen der gelinkten Grammatik-Crates) und 13 MB Code. Die 16 Integrationstests von strax-core sind mit der Einstellung je 83–104 MB groß; zusammen mit allen Abhängigkeiten belegt `cargo test -p strax-core --no-run` 3,4 GB in `target/debug`.

@@ -15,7 +15,7 @@ use notify::{RecursiveMode, Watcher};
 
 use strax_app::appearance;
 use strax_app::folders::Folders;
-use strax_core::{LoadedTheme, RemoteMode, Settings, Theme, ThemeProblem};
+use strax_core::{LoadedTheme, Settings, Theme, ThemeProblem};
 
 use super::background::after;
 use super::look::Look;
@@ -109,10 +109,14 @@ fn is_installed(family: &str) -> bool {
     })
 }
 
-/// Shadows go in the remote mode (DESIGN.md, "Bewegung und Remote-Modus").
-/// Detecting a remote session is not done here; `on` forces it.
-pub fn remote(settings: &Settings) -> bool {
-    settings.remote_mode == RemoteMode::On
+/// The editor look of `theme` in `font` at `zoom` percent, with the font
+/// size of the settings if they set one.
+pub fn editor_theme(settings: &Settings, theme: Arc<Theme>, font: Font, zoom: u16) -> EditorTheme {
+    let mut editor = EditorTheme::new(theme, font, zoom);
+    if let Some(size) = settings.font_size {
+        editor.font_size = size * f32::from(zoom) / 100.0;
+    }
+    editor
 }
 
 /// Whether tiny-skia draws, as chosen before the window opened (`main`
@@ -161,13 +165,12 @@ impl App {
         if self.themes.system_fonts {
             self.report_missing_font(&loaded.theme);
         }
-        let mut editor = EditorTheme::new(Arc::new(loaded.theme), font, self.theme.zoom);
-        if let Some(size) = self.settings.font_size {
-            let scale = f32::from(editor.zoom) / 100.0;
-            editor.font_size = size * scale;
-        }
-        self.theme = editor;
-        self.remote = remote(&self.settings);
+        self.theme = editor_theme(
+            &self.settings,
+            Arc::new(loaded.theme),
+            font,
+            self.theme.zoom,
+        );
         self.look = self.chrome_look();
         self.iced_theme = iced_theme(&self.look);
         self.themes.files = loaded.files;

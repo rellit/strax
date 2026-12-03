@@ -89,3 +89,11 @@ fn a_long_backlog_becomes_a_reset() {
     document.apply(Command::InsertText("y".into()));
     assert_replays(&mut document, &mut copy);
 }
+
+#[test]
+fn a_document_tells_whether_it_records_its_changes() {
+    let mut document = doc("a|");
+    assert!(!document.records_text_changes());
+    document.record_text_changes();
+    assert!(document.records_text_changes());
+}

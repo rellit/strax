@@ -18,6 +18,14 @@ toml.workspace = true
 unicode-segmentation.workspace = true
 
 tree-sitter.workspace = true
+wasmtime.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+strax-testdata.workspace = true
+
+# Grammars compiled into tests and benchmarks (tests/support/native_grammars.rs);
+# the program loads them at run time instead.
 tree-sitter-bash.workspace = true
 tree-sitter-c.workspace = true
 tree-sitter-c-sharp.workspace = true
@@ -38,10 +46,6 @@ tree-sitter-toml-ng.workspace = true
 tree-sitter-typescript.workspace = true
 tree-sitter-xml.workspace = true
 tree-sitter-yaml.workspace = true
-
-[dev-dependencies]
-tempfile.workspace = true
-strax-testdata.workspace = true
 
 [lints]
 workspace = true

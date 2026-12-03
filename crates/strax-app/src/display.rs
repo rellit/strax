@@ -2,11 +2,57 @@
 //!
 //! Only a window of each line is shaped: the cells that can be visible plus a
 //! margin. A line of one megabyte therefore costs as much as a short one.
-//! Tabs become spaces up to the next tab stop, control characters become
-//! visible symbols. Every document character maps to exactly one place in the
-//! drawn text, so cursor positions and mouse clicks can be translated both ways.
+//! Tabs become spaces up to the next tab stop; shown whitespace becomes `·`
+//! and `———→`; control and invisible Unicode characters reserve cells for a
+//! box the editor draws around them. Every document character maps to exactly
+//! one place in the drawn text, so cursor positions and mouse clicks can be
+//! translated both ways, and every byte of the drawn text has an [`Ink`].
 
 use std::ops::Range;
+
+use strax_core::{Highlight, HighlightSpan, InvisibleKind, InvisibleMarker, LineEnding, box_label};
+
+/// How a run of drawn text is coloured; the editor maps inks to the theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Ink {
+    /// The plain text colour.
+    Text,
+    /// A syntax category of the theme.
+    Syntax(Highlight),
+    /// Shown spaces and tabs.
+    Whitespace,
+    /// No-break and other special spaces, in the warning colour.
+    UnusualSpace,
+}
+
+/// The bytes of `text` up to `end` (from the end of the previous run) have
+/// one ink.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Run {
+    pub end: usize,
+    pub ink: Ink,
+}
+
+/// A character drawn as a box over the cells it reserves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BoxMark {
+    /// Document column of the character.
+    pub column: usize,
+    /// The abbreviation inside the box (`NUL`, `ESC`, `LSEP`); `None` for
+    /// the narrow, empty box of an invisible format character (`ZWSP`,
+    /// bidi controls), whose name only the tooltip tells.
+    pub label: Option<&'static str>,
+}
+
+/// What is drawn on top of the plain text of a line.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Decorations<'a> {
+    /// The line's markers from [`strax_core::invisible_markers`], in column
+    /// order. Boxes are drawn whether or not they are among them.
+    pub markers: &'a [InvisibleMarker],
+    /// Syntax spans in char columns of the line, sorted by start.
+    pub highlights: &'a [HighlightSpan],
+}
 
 /// The drawn text of one line, or of a window of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,58 +61,52 @@ pub struct DisplayLine {
     pub text: String,
     /// Character column of the document line where `text` begins.
     pub first_column: usize,
-    /// Cell (monospace column, tabs expanded) where `text` begins.
+    /// Cell (monospace column, tabs and boxes expanded) where `text` begins.
     pub first_cell: usize,
     /// Byte offset in `text` of each character from `first_column` on, plus
     /// the end of `text`.
     byte_of_column: Vec<u32>,
+    /// Inks of `text`, in order, covering all of it.
+    pub runs: Vec<Run>,
+    /// Boxed characters inside the window.
+    pub boxes: Vec<BoxMark>,
+    /// The line ending to name after the text: shown and inside the window.
+    pub ending: Option<LineEnding>,
+    /// The characters of the window are ASCII, so no complex shaping is
+    /// needed (the marker symbols are simple too).
+    pub ascii: bool,
 }
 
 impl DisplayLine {
-    /// Builds the window of `line` that covers `cells`. Characters that start
-    /// before `cells.start` are left out; the window ends after the first
-    /// character that reaches `cells.end`.
+    /// Builds the window of `line` that covers `cells`, without decorations.
     pub fn new(line: &str, tab_width: usize, cells: Range<usize>) -> Self {
-        let tab_width = tab_width.max(1);
-        let mut text = String::new();
-        let mut byte_of_column = Vec::new();
-        let mut first_column = None;
-        let mut first_cell = 0;
+        Self::decorated(line, tab_width, cells, Decorations::default())
+    }
+
+    /// Builds the window of `line` that covers `cells`. Characters that
+    /// start before `cells.start` are left out; the window ends after the
+    /// first character that reaches `cells.end`.
+    pub fn decorated(
+        line: &str,
+        tab_width: usize,
+        cells: Range<usize>,
+        decorations: Decorations<'_>,
+    ) -> Self {
+        let mut builder = Builder::new(decorations);
         let mut cell = 0;
+        let mut reached_end = true;
         for (column, ch) in line.chars().enumerate() {
             if cell >= cells.end {
+                reached_end = false;
                 break;
             }
-            let width = if ch == '\t' {
-                tab_width - cell % tab_width
-            } else {
-                1
-            };
+            let width = cell_width(ch, cell, tab_width);
             if cell >= cells.start {
-                if first_column.is_none() {
-                    first_column = Some(column);
-                    first_cell = cell;
-                }
-                byte_of_column.push(text.len() as u32);
-                if ch == '\t' {
-                    text.extend(std::iter::repeat_n(' ', width));
-                } else {
-                    text.push(visible(ch));
-                }
+                builder.push(column, cell, ch, width);
             }
             cell += width;
         }
-        let first_column = first_column.unwrap_or_else(|| line.chars().count());
-        if byte_of_column.is_empty() {
-            first_cell = cell;
-        }
-        byte_of_column.push(text.len() as u32);
-        Self {
-            text,
-            first_column,
-            first_cell,
-            byte_of_column,
-        }
+        builder.finish(line, cell, reached_end)
     }
 
     /// Columns of the document line covered by this window.
@@ -82,7 +122,7 @@ impl DisplayLine {
     }
 
     /// The document column nearest to a byte offset in `text` (for clicks).
-    /// Inside an expanded tab the nearer edge wins.
+    /// Inside an expanded tab or a box the nearer edge wins.
     pub fn column_of(&self, byte: usize) -> usize {
         let byte = byte as u32;
         let index = match self.byte_of_column.binary_search(&byte) {
@@ -100,39 +140,211 @@ impl DisplayLine {
         };
         self.first_column + index
     }
-}
 
-/// The cell where `column` starts (tabs expanded). Used to scroll to the
-/// cursor without shaping the line.
-pub fn cell_of(line: &str, column: usize, tab_width: usize) -> usize {
-    let tab_width = tab_width.max(1);
-    line.chars().take(column).fold(0, |cell, ch| {
-        if ch == '\t' {
-            cell + tab_width - cell % tab_width
-        } else {
-            cell + 1
-        }
-    })
-}
-
-/// Control characters are drawn as symbols so they neither vanish nor break
-/// the line.
-fn visible(ch: char) -> char {
-    match ch {
-        '\0'..='\u{1f}' => char::from_u32(0x2400 + ch as u32).unwrap_or('\u{fffd}'),
-        '\u{7f}' => '\u{2421}',
-        '\u{85}' | '\u{2028}' => '\u{2424}',
-        '\u{2029}' => '\u{b6}',
-        '\u{80}'..='\u{9f}' => '\u{fffd}',
-        other => other,
+    /// The runs as byte ranges of `text` with their inks.
+    pub fn ink_ranges(&self) -> impl Iterator<Item = (Range<usize>, Ink)> + '_ {
+        let starts = std::iter::once(0).chain(self.runs.iter().map(|run| run.end));
+        starts
+            .zip(&self.runs)
+            .map(|(start, run)| (start..run.end, run.ink))
     }
+}
+
+/// Collects the drawn text of a window character by character.
+struct Builder<'a> {
+    decorations: Decorations<'a>,
+    /// Index of the next marker and highlight that may apply.
+    next_marker: usize,
+    next_highlight: usize,
+    text: String,
+    byte_of_column: Vec<u32>,
+    runs: Vec<Run>,
+    boxes: Vec<BoxMark>,
+    first: Option<(usize, usize)>,
+    ascii: bool,
+}
+
+impl<'a> Builder<'a> {
+    fn new(decorations: Decorations<'a>) -> Self {
+        Self {
+            decorations,
+            next_marker: 0,
+            next_highlight: 0,
+            text: String::new(),
+            byte_of_column: Vec::new(),
+            runs: Vec::new(),
+            boxes: Vec::new(),
+            first: None,
+            ascii: true,
+        }
+    }
+
+    fn push(&mut self, column: usize, cell: usize, ch: char, width: usize) {
+        self.first.get_or_insert((column, cell));
+        self.byte_of_column.push(self.text.len() as u32);
+        self.ascii &= ch.is_ascii();
+        let marker = self.marker_at(column);
+        let ink = if let Some(label) = box_label(ch) {
+            self.boxes.push(BoxMark {
+                column,
+                label: is_labelled(ch).then_some(label),
+            });
+            // Blank cells; the box and its label are drawn over them.
+            self.text.extend(std::iter::repeat_n(' ', width));
+            Ink::Text
+        } else {
+            match (ch, marker) {
+                ('\t', Some(InvisibleKind::Tab)) => {
+                    // Em dashes and the arrow share their stroke in the
+                    // editor font, so together they read as one long arrow.
+                    self.text.extend(std::iter::repeat_n('—', width - 1));
+                    self.text.push('→');
+                    Ink::Whitespace
+                }
+                ('\t', _) => {
+                    self.text.extend(std::iter::repeat_n(' ', width));
+                    self.highlight_at(column)
+                }
+                (_, Some(InvisibleKind::Space)) => {
+                    self.text.push('·');
+                    Ink::Whitespace
+                }
+                (_, Some(InvisibleKind::UnusualSpace)) => {
+                    self.text.push('·');
+                    Ink::UnusualSpace
+                }
+                _ => {
+                    self.text.push(ch);
+                    self.highlight_at(column)
+                }
+            }
+        };
+        self.paint(ink);
+    }
+
+    /// Extends the last run or starts a new one up to the end of the text.
+    fn paint(&mut self, ink: Ink) {
+        let end = self.text.len();
+        match self.runs.last_mut() {
+            Some(run) if run.ink == ink => run.end = end,
+            _ => self.runs.push(Run { end, ink }),
+        }
+    }
+
+    fn marker_at(&mut self, column: usize) -> Option<InvisibleKind> {
+        let markers = self.decorations.markers;
+        while markers
+            .get(self.next_marker)
+            .is_some_and(|marker| marker.column < column)
+        {
+            self.next_marker += 1;
+        }
+        markers
+            .get(self.next_marker)
+            .filter(|marker| marker.column == column)
+            .map(|marker| marker.kind)
+    }
+
+    fn highlight_at(&mut self, column: usize) -> Ink {
+        let spans = self.decorations.highlights;
+        while spans
+            .get(self.next_highlight)
+            .is_some_and(|span| span.end <= column)
+        {
+            self.next_highlight += 1;
+        }
+        match spans.get(self.next_highlight) {
+            Some(span) if span.start <= column => Ink::Syntax(span.highlight),
+            _ => Ink::Text,
+        }
+    }
+
+    fn finish(self, line: &str, end_cell: usize, reached_end: bool) -> DisplayLine {
+        let (first_column, first_cell) = self
+            .first
+            .unwrap_or_else(|| (line.chars().count(), end_cell));
+        let ending = self
+            .decorations
+            .markers
+            .iter()
+            .find_map(|marker| match marker.kind {
+                InvisibleKind::LineEnding(ending) if reached_end => Some(ending),
+                _ => None,
+            });
+        let mut byte_of_column = self.byte_of_column;
+        byte_of_column.push(self.text.len() as u32);
+        DisplayLine {
+            text: self.text,
+            first_column,
+            first_cell,
+            byte_of_column,
+            runs: self.runs,
+            boxes: self.boxes,
+            ending,
+            ascii: self.ascii,
+        }
+    }
+}
+
+/// Control characters and line separators get their abbreviation in the
+/// box; invisible format characters a narrow empty one (docs/KONZEPT-LANG.md,
+/// "Unsichtbare Zeichen anzeigen").
+fn is_labelled(ch: char) -> bool {
+    ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}')
+}
+
+/// Cells a character takes at `cell`: tabs reach the next tab stop, a
+/// labelled box is as wide as its abbreviation, everything else one cell.
+fn cell_width(ch: char, cell: usize, tab_width: usize) -> usize {
+    let tab_width = tab_width.max(1);
+    if ch == '\t' {
+        return tab_width - cell % tab_width;
+    }
+    match box_label(ch) {
+        Some(label) if is_labelled(ch) => label.len(),
+        _ => 1,
+    }
+}
+
+/// The cell where `column` starts (tabs and boxes expanded). Used to scroll
+/// to the cursor without shaping the line.
+pub fn cell_of(line: &str, column: usize, tab_width: usize) -> usize {
+    line.chars()
+        .take(column)
+        .fold(0, |cell, ch| cell + cell_width(ch, cell, tab_width))
 }
 
 #[cfg(test)]
 mod tests {
+    use strax_core::{Invisibles, invisible_markers};
+
     use super::*;
 
     const ALL: Range<usize> = 0..usize::MAX;
+
+    fn span(start: usize, end: usize, highlight: Highlight) -> HighlightSpan {
+        HighlightSpan {
+            start,
+            end,
+            highlight,
+        }
+    }
+
+    /// The drawn text of each run with its ink.
+    fn inked(line: &DisplayLine) -> Vec<(&str, Ink)> {
+        line.ink_ranges()
+            .map(|(range, ink)| (&line.text[range], ink))
+            .collect()
+    }
+
+    fn shown(line: &str, ending: Option<LineEnding>, mode: Invisibles) -> DisplayLine {
+        let markers = invisible_markers(line, ending, mode, &[]);
+        let decorations = Decorations {
+            markers: &markers,
+            highlights: &[],
+        };
+        DisplayLine::decorated(line, 4, ALL, decorations)
+    }
 
     #[test]
     fn tabs_expand_to_the_next_tab_stop() {
@@ -156,12 +368,150 @@ mod tests {
     }
 
     #[test]
-    fn control_characters_become_visible_and_keep_one_place() {
+    fn control_characters_reserve_cells_for_their_labelled_box() {
         let line = DisplayLine::new("a\u{c}b\u{2028}c", 4, ALL);
-        assert_eq!(line.text, "a\u{240c}b\u{2424}c");
+        assert_eq!(line.text, "a  b    c", "FF takes two cells, LSEP four");
         assert!(!line.text.contains(['\n', '\r']));
         assert_eq!(line.columns(), 0..5);
-        assert_eq!(line.byte_of(2), Some(4), "U+240C takes three bytes");
+        assert_eq!(line.byte_of(2), Some(3));
+        assert_eq!(
+            line.boxes,
+            [
+                BoxMark {
+                    column: 1,
+                    label: Some("FF")
+                },
+                BoxMark {
+                    column: 3,
+                    label: Some("LSEP")
+                },
+            ]
+        );
+        assert_eq!(cell_of("a\u{c}b\u{2028}c", 4, 4), 8);
+    }
+
+    #[test]
+    fn invisible_format_characters_get_a_narrow_empty_box() {
+        let line = DisplayLine::new("a\u{200b}\u{202e}b", 4, ALL);
+        assert_eq!(line.text, "a  b");
+        assert_eq!(
+            line.boxes,
+            [
+                BoxMark {
+                    column: 1,
+                    label: None
+                },
+                BoxMark {
+                    column: 2,
+                    label: None
+                },
+            ]
+        );
+        assert_eq!(cell_of("a\u{200b}\u{202e}b", 3, 4), 3);
+    }
+
+    #[test]
+    fn boxes_stay_when_no_whitespace_is_shown() {
+        let line = shown("\0 x", None, Invisibles::None);
+        assert_eq!(line.text, "    x");
+        assert_eq!(line.boxes.len(), 1);
+    }
+
+    #[test]
+    fn shown_spaces_and_tabs_become_symbols_in_the_whitespace_ink() {
+        let line = shown("a \tb", None, Invisibles::All);
+        assert_eq!(line.text, "a·—→b");
+        assert_eq!(
+            inked(&line),
+            [("a", Ink::Text), ("·—→", Ink::Whitespace), ("b", Ink::Text)]
+        );
+        assert_eq!(line.byte_of(2), Some(3), "'·' takes two bytes");
+        assert_eq!(line.byte_of(3), Some(9), "the arrow covers the tab");
+        assert!(line.ascii, "the document characters are ASCII");
+    }
+
+    #[test]
+    fn a_tab_of_one_cell_is_just_the_arrow() {
+        let line = shown("abc\td", None, Invisibles::All);
+        assert_eq!(line.text, "abc→d");
+    }
+
+    #[test]
+    fn special_spaces_are_dots_in_the_warning_ink() {
+        let line = shown("a\u{a0}b", None, Invisibles::All);
+        assert_eq!(
+            inked(&line),
+            [("a", Ink::Text), ("·", Ink::UnusualSpace), ("b", Ink::Text)]
+        );
+        assert!(!line.ascii);
+    }
+
+    #[test]
+    fn the_line_ending_is_named_when_the_window_reaches_the_end() {
+        let line = shown("ab", Some(LineEnding::CrLf), Invisibles::All);
+        assert_eq!(line.ending, Some(LineEnding::CrLf));
+        let markers = invisible_markers("abcdef", Some(LineEnding::Lf), Invisibles::All, &[]);
+        let decorations = Decorations {
+            markers: &markers,
+            highlights: &[],
+        };
+        let window = DisplayLine::decorated("abcdef", 4, 0..3, decorations);
+        assert_eq!(window.ending, None);
+    }
+
+    #[test]
+    fn syntax_spans_colour_their_columns() {
+        let highlights = [
+            span(0, 2, Highlight::Keyword),
+            span(3, 8, Highlight::String),
+        ];
+        let decorations = Decorations {
+            markers: &[],
+            highlights: &highlights,
+        };
+        let line = DisplayLine::decorated("fn \"ä\tb\";", 4, ALL, decorations);
+        assert_eq!(
+            inked(&line),
+            [
+                ("fn", Ink::Syntax(Highlight::Keyword)),
+                (" ", Ink::Text),
+                ("\"ä   b\"", Ink::Syntax(Highlight::String)),
+                (";", Ink::Text),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shown_space_wins_over_the_syntax_colour() {
+        let markers = invisible_markers("\" a\"", None, Invisibles::All, &[]);
+        let highlights = [span(0, 4, Highlight::String)];
+        let decorations = Decorations {
+            markers: &markers,
+            highlights: &highlights,
+        };
+        let line = DisplayLine::decorated("\" a\"", 4, ALL, decorations);
+        assert_eq!(
+            inked(&line),
+            [
+                ("\"", Ink::Syntax(Highlight::String)),
+                ("·", Ink::Whitespace),
+                ("a\"", Ink::Syntax(Highlight::String)),
+            ]
+        );
+    }
+
+    #[test]
+    fn spans_are_cut_to_the_window() {
+        let highlights = [span(1, 6, Highlight::Keyword)];
+        let decorations = Decorations {
+            markers: &[],
+            highlights: &highlights,
+        };
+        let line = DisplayLine::decorated("abcdefgh", 4, 4..8, decorations);
+        assert_eq!(
+            inked(&line),
+            [("ef", Ink::Syntax(Highlight::Keyword)), ("gh", Ink::Text)]
+        );
     }
 
     #[test]
@@ -191,5 +541,6 @@ mod tests {
         assert_eq!(line.first_column, 3);
         assert_eq!(line.columns(), 3..3);
         assert_eq!(line.byte_of(3), Some(0));
+        assert!(line.runs.is_empty());
     }
 }

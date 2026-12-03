@@ -11,17 +11,21 @@ mod closing;
 mod commands;
 mod dialog;
 mod files;
+mod frame_bench;
 mod keys;
 mod look;
 mod menus;
 mod persistence;
 mod ribbon_view;
+mod search;
 mod status_bar;
+mod syntax;
 mod tab_bar;
 mod themes;
 mod view;
 mod workspace;
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use iced::futures::channel::oneshot;
@@ -33,21 +37,25 @@ use strax_app::instance;
 use strax_app::keymap::Action;
 use strax_app::loader::{LoadRequest, LoadResult, new_document};
 use strax_app::recovery;
+use strax_app::remote;
 use strax_app::restore::WindowPlan;
 use strax_app::tabs::TabId;
-use strax_core::{Command, Macro, MacroRecorder, Session, Settings};
+use strax_core::{Command, Invisibles, Macro, MacroRecorder, Session, Settings};
 
 use crate::editor::{EditorEvent, ViewState};
 use crate::fonts;
+use crate::search_bar::{Mode, SearchBar, SearchEvent};
 use crate::startup::{self, Opened, Startup};
 use crate::theme::EditorTheme;
 use crate::{BIN_NAME, app_name};
 
 use self::background::Background;
 use self::chrome::UiEvent;
+use self::frame_bench::FrameBench;
 use self::keys::KeyInput;
 use self::look::Look;
 use self::persistence::Persistence;
+use self::syntax::SyntaxState;
 use self::themes::Themes;
 use self::workspace::{Answer, Content, Tab, Window};
 
@@ -122,6 +130,10 @@ pub enum Message {
     /// Files in the themes folder changed.
     ThemeFilesChanged(Vec<std::path::PathBuf>),
     ReloadTheme,
+    /// Shift went down or up (Shift+Enter in the search field goes back).
+    Shift(bool),
+    /// The syntax thread parsed a document or has something to say.
+    Syntax(strax_app::syntax_thread::Report),
 }
 
 impl Message {
@@ -142,6 +154,13 @@ impl Message {
                 | Self::Appearance(_)
                 | Self::ThemeFilesChanged(_)
                 | Self::ReloadTheme
+                | Self::Shift(_)
+                | Self::Syntax(_)
+                | Self::Window(
+                    _,
+                    WindowEvent::Editor(EditorEvent::VisibleLines(_))
+                        | WindowEvent::Search(SearchEvent::Counted(_))
+                )
         )
     }
 }
@@ -155,6 +174,7 @@ pub enum WindowEvent {
     Answer(Answer),
     /// Header, ribbon, menus, tab bar and status bar.
     Ui(UiEvent),
+    Search(SearchEvent),
 }
 
 /// The application state.
@@ -179,9 +199,7 @@ pub struct App {
     /// The same theme for iced's own widgets (scroll bars).
     iced_theme: Theme,
     themes: Themes,
-    /// Remote mode: no shadows (DESIGN.md, "Bewegung und Remote-Modus").
-    remote: bool,
-    /// tiny-skia draws: no shadows either (see `themes::software_renderer`).
+    /// tiny-skia draws: no shadows (see `themes::software_renderer`).
     software: bool,
     macros: MacroRecorder,
     recorded_macro: Option<Macro>,
@@ -201,6 +219,17 @@ pub struct App {
     quitting: bool,
     /// The view of a window without tabs, which only exists for a moment.
     empty_view: ViewState,
+    /// The open search bars.
+    searches: HashMap<window::Id, SearchBar>,
+    shift_held: bool,
+    /// Why the session counts as remote (`remote_mode = "auto"`).
+    remote_detected: Option<&'static str>,
+    /// Ctrl+Shift+8 switched the invisible characters away from the setting.
+    invisibles_toggled: bool,
+    /// `STRAX_BENCH_FRAMES`: frame times are measured.
+    frame_bench: Option<FrameBench>,
+    /// The syntax thread, once started, and the documents open there.
+    syntax: SyntaxState,
 }
 
 impl App {
@@ -210,7 +239,6 @@ impl App {
         let loaded = themes::load(&boot.settings, themes_dir.as_deref(), None);
         let font = themes::editor_font(&boot.settings, &loaded.theme, false);
         let zoom = boot.session.zoom_percent;
-        let remote = themes::remote(&boot.settings);
         let software = themes::software_renderer();
         let mut app = Self {
             persistence: Persistence::new(
@@ -228,10 +256,11 @@ impl App {
             session: boot.session,
             background: Background::default(),
             theme: EditorTheme::new(std::sync::Arc::new(loaded.theme.clone()), font, zoom),
-            look: Look::new(&loaded.theme, font, !remote && !software),
+            // `show_theme` below sets the chrome look, with or without
+            // shadows.
+            look: Look::new(&loaded.theme, font, false),
             iced_theme: Theme::Dark,
             themes: Themes::default(),
-            remote,
             software,
             macros: MacroRecorder::default(),
             recorded_macro: None,
@@ -243,6 +272,12 @@ impl App {
             started: false,
             quitting: false,
             empty_view: ViewState::default(),
+            searches: HashMap::new(),
+            shift_held: false,
+            remote_detected: remote::detect(),
+            invisibles_toggled: false,
+            frame_bench: FrameBench::from_env(),
+            syntax: SyntaxState::default(),
         };
         let mut tasks = vec![
             Task::perform(boot.opened, |opened| Message::Started(opened.map(Box::new))),
@@ -288,6 +323,10 @@ impl App {
                 Task::none()
             }
             Message::Escape(id) => self.on_escape(id),
+            Message::Shift(held) => {
+                self.shift_held = held;
+                Task::none()
+            }
             Message::Loaded {
                 window,
                 tab,
@@ -308,6 +347,7 @@ impl App {
                 self.after_settings_reload()
             }
             Message::InstanceRequest(request) => self.on_instance_request(*request),
+            Message::Syntax(report) => self.on_syntax_report(report),
             Message::SystemFontsLoaded(duration) => {
                 if self.startup.verbose {
                     eprintln!(
@@ -342,6 +382,8 @@ impl App {
                 Task::none()
             }
         };
+        self.sync_syntax();
+        let task = Task::batch([task, self.refresh_searches()]);
         if persist {
             Task::batch([task, self.schedule_persist()])
         } else {
@@ -355,6 +397,7 @@ impl App {
             window::close_events().map(Message::WindowClosed),
             event::listen_with(window_event),
             iced::system::theme_changes().map(Message::SystemTheme),
+            event::listen_with(shift_event),
         ])
     }
 
@@ -430,6 +473,10 @@ impl App {
         match event {
             WindowEvent::Editor(EditorEvent::Action(action)) => self.on_action(id, action),
             WindowEvent::Editor(EditorEvent::Presented) => self.on_presented(id),
+            WindowEvent::Editor(EditorEvent::VisibleLines(lines)) => {
+                self.on_visible_lines(id, lines)
+            }
+            WindowEvent::Search(event) => self.on_search_event(id, event),
             WindowEvent::SelectTab(tab) => {
                 self.dismiss(id);
                 self.show(id, tab)
@@ -441,6 +488,7 @@ impl App {
     }
 
     fn on_action(&mut self, id: window::Id, action: Action) -> Task<Message> {
+        let search_has_focus = self.search_has_focus(id);
         let Some(window) = self.window_mut(id) else {
             return Task::none();
         };
@@ -449,7 +497,19 @@ impl App {
         }
         let active = window.tabs.active_id();
         match action {
+            Action::Edit(Command::Tab) if search_has_focus => {
+                // Tab in the search bar moves between its fields.
+                iced::widget::operation::focus_next()
+            }
             Action::Edit(command) => {
+                if matches!(
+                    command,
+                    Command::PlaceCursor { .. }
+                        | Command::ToggleCursor { .. }
+                        | Command::ColumnSelect { .. }
+                ) {
+                    self.search_lost_focus(id);
+                }
                 self.edit(id, command);
                 Task::none()
             }
@@ -474,6 +534,61 @@ impl App {
                 shown.map_or_else(Task::none, |tab| self.load_tab(id, tab))
             }
             Action::OpenSettings => self.open_settings(id),
+            Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
+                self.zoom(&action);
+                Task::none()
+            }
+            Action::ToggleInvisibles => {
+                self.invisibles_toggled = !self.invisibles_toggled;
+                Task::none()
+            }
+            Action::Find => self.open_search(id, Mode::Find),
+            Action::Replace => self.open_search(id, Mode::Replace),
+            Action::GoToLine => self.open_search(id, Mode::GoToLine),
+            Action::FindNext => self.find_from_keys(id, false),
+            Action::FindPrevious => self.find_from_keys(id, true),
+        }
+    }
+
+    /// The editor look at another zoom, in percent.
+    fn zoomed(&self, zoom: u16) -> EditorTheme {
+        themes::editor_theme(
+            &self.settings,
+            self.theme.source.clone(),
+            self.theme.font,
+            zoom,
+        )
+    }
+
+    /// Ctrl+Plus, Ctrl+Minus, Ctrl+0 and Ctrl+wheel: the editor text of all
+    /// tabs in steps of `zoom_step` between 50 and 400 %, kept in the session.
+    fn zoom(&mut self, action: &Action) {
+        let step = self.settings.zoom_step;
+        let zoom = self.theme.zoom;
+        let zoom = match action {
+            Action::ZoomIn => zoom.saturating_add(step).min(400),
+            Action::ZoomOut => zoom.saturating_sub(step).max(50),
+            _ => 100,
+        };
+        if zoom != self.theme.zoom {
+            self.theme = self.zoomed(zoom);
+            self.session.zoom_percent = zoom;
+        }
+    }
+
+    /// Remote mode: as set, or as detected for `auto`. The only place that
+    /// decides it; the chrome look (shadows) and the editor ask here.
+    fn remote(&self) -> bool {
+        remote::remote(self.settings.remote_mode, self.remote_detected.is_some())
+    }
+
+    /// The invisible characters to show: the setting, or after Ctrl+Shift+8
+    /// all of them (none if the setting already shows all).
+    fn invisibles(&self) -> Invisibles {
+        match (self.invisibles_toggled, self.settings.show_invisibles) {
+            (false, setting) => setting,
+            (true, Invisibles::All) => Invisibles::None,
+            (true, _) => Invisibles::All,
         }
     }
 
@@ -505,7 +620,7 @@ impl App {
     fn on_presented(&mut self, id: window::Id) -> Task<Message> {
         self.ack(id);
         if self.started {
-            return Task::none();
+            return self.bench_frame(id);
         }
         self.started = true;
         // A GPU that fails hands over to tiny-skia without asking.
@@ -537,10 +652,12 @@ impl App {
         let system_fonts = Task::perform(fonts::load_system_fonts_in_background(), |duration| {
             Message::SystemFontsLoaded(duration.unwrap_or_default())
         });
+        let bench = self.bench_frame(id);
         Task::batch([
             system_fonts,
             self.start_background(),
             self.start_theme_watch(),
+            bench,
         ])
     }
 
@@ -699,6 +816,16 @@ fn window_event(event: Event, status: event::Status, id: window::Id) -> Option<M
             Some(Message::ControlReleased(id))
         }
         Event::Window(window::Event::Focused) => Some(Message::Focused(id)),
+        _ => None,
+    }
+}
+
+/// Whether Shift is held, for Shift+Enter in the search field.
+fn shift_event(event: Event, _status: event::Status, _id: window::Id) -> Option<Message> {
+    match event {
+        Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+            Some(Message::Shift(modifiers.shift()))
+        }
         _ => None,
     }
 }

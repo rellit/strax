@@ -5,7 +5,8 @@ mod common;
 
 use common::doc;
 use strax_core::{
-    InvisibleKind, InvisibleMarker, Invisibles, LineEnding, describe_char, invisible_markers,
+    InvisibleKind, InvisibleMarker, Invisibles, LineEnding, box_label, describe_char,
+    invisible_markers,
 };
 
 fn kinds(line: &str, ending: Option<LineEnding>, mode: Invisibles) -> Vec<(usize, InvisibleKind)> {
@@ -124,4 +125,15 @@ fn special_characters_have_a_name_and_code_point_for_the_tooltip() {
 fn a_unicode_line_separator_does_not_break_the_line() {
     let document = doc("a\u{2028}b\u{85}c\u{c}d|");
     assert_eq!(document.len_lines(), 1);
+}
+
+#[test]
+fn boxed_characters_carry_their_abbreviation_without_a_line() {
+    assert_eq!(box_label('\0'), Some("NUL"));
+    assert_eq!(box_label('\u{1b}'), Some("ESC"));
+    assert_eq!(box_label('\u{200b}'), Some("ZWSP"));
+    assert_eq!(box_label('\u{2028}'), Some("LSEP"));
+    assert_eq!(box_label('\t'), None);
+    assert_eq!(box_label('\u{a0}'), None);
+    assert_eq!(box_label('a'), None);
 }

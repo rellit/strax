@@ -1,0 +1,188 @@
+//! Syntax colours in the windows: the syntax thread
+//! ([`strax_app::syntax_thread`]) starts after the first frame; after each
+//! update every loaded document is opened there and its text changes,
+//! language and visible lines follow; its reports become the highlights the
+//! editor draws and the tree the typing rules use.
+
+use std::collections::HashSet;
+use std::ops::Range;
+
+use iced::Task;
+use iced::futures::channel::mpsc;
+use iced::window;
+
+use strax_app::highlights::Highlights;
+use strax_app::paths;
+use strax_app::syntax_thread::{DocumentKey, Report, Request, SyntaxThread};
+use strax_core::{Grammars, Language};
+
+use super::workspace::{Content, Tab};
+use super::{App, Message};
+
+/// The syntax state of one tab.
+#[derive(Debug, Default)]
+pub struct TabSyntax {
+    /// The document's key on the syntax thread, once it is open there.
+    key: Option<DocumentKey>,
+    /// The language and text revision the thread has.
+    language: Option<Language>,
+    revision: u64,
+    /// The lines the editor shows.
+    visible: Range<usize>,
+    /// The latest spans; the editor draws them, mapped to newer text.
+    pub highlights: Option<Highlights>,
+}
+
+/// The syntax thread and the documents open there.
+#[derive(Debug, Default)]
+pub struct SyntaxState {
+    thread: Option<SyntaxThread>,
+    next_key: DocumentKey,
+    open: HashSet<DocumentKey>,
+}
+
+impl App {
+    /// After the first frame: starts the syntax thread with the grammar
+    /// folders and opens the loaded documents there.
+    pub(super) fn start_syntax(&mut self) -> Task<Message> {
+        let config = self.folders.as_ref().map(|folders| folders.config.clone());
+        let executable = std::env::current_exe().ok();
+        let roots = paths::grammar_roots(config.as_deref(), executable.as_deref());
+        let (sender, receiver) = mpsc::unbounded();
+        let started = SyntaxThread::start(Grammars::new(roots), move |report| {
+            sender.unbounded_send(report).is_ok()
+        });
+        match started {
+            Ok(thread) => self.syntax.thread = Some(thread),
+            Err(error) => {
+                self.log(&format!("no syntax thread: {error}"));
+                return Task::none();
+            }
+        }
+        self.sync_syntax();
+        Task::run(receiver, Message::Syntax)
+    }
+
+    /// After every update: opens new documents on the syntax thread, sends
+    /// text changes and new languages, and closes what is gone. Cheap when
+    /// nothing changed: one comparison per loaded tab.
+    pub(super) fn sync_syntax(&mut self) {
+        let Some(thread) = &self.syntax.thread else {
+            return;
+        };
+        let mut seen = HashSet::new();
+        for (_, window) in &mut self.windows {
+            for (_, tab) in window.tabs.iter_mut() {
+                if let Some(key) = sync_tab(thread, &mut self.syntax.next_key, tab) {
+                    seen.insert(key);
+                }
+            }
+        }
+        for gone in self.syntax.open.difference(&seen) {
+            thread.send(Request::Close { key: *gone });
+        }
+        self.syntax.open = seen;
+    }
+
+    /// The editor of window `id` shows `lines` of its active tab.
+    pub(super) fn on_visible_lines(
+        &mut self,
+        id: window::Id,
+        lines: Range<usize>,
+    ) -> Task<Message> {
+        let Some(tab) = self
+            .window_mut(id)
+            .and_then(|window| window.tabs.active_mut())
+        else {
+            return Task::none();
+        };
+        tab.syntax.visible = lines.clone();
+        if let (Some(key), Some(thread)) = (tab.syntax.key, &self.syntax.thread) {
+            thread.send(Request::Show { key, lines });
+        }
+        Task::none()
+    }
+
+    /// A report of the syntax thread.
+    pub(super) fn on_syntax_report(&mut self, report: Report) -> Task<Message> {
+        match report {
+            Report::Parsed(parsed) => {
+                if let Some(tab) = self.syntax_tab(parsed.key) {
+                    if let Some(document) = tab.document_mut() {
+                        document.set_syntax_tree(parsed.tree, parsed.text_revision);
+                    }
+                    tab.syntax.highlights = Some(parsed.highlights);
+                }
+            }
+            Report::Plain { key } => {
+                if let Some(tab) = self.syntax_tab(key) {
+                    tab.syntax.highlights = None;
+                }
+            }
+            Report::Problem { message, .. } => self.log(&format!("syntax: {message}")),
+        }
+        Task::none()
+    }
+
+    fn syntax_tab(&mut self, key: DocumentKey) -> Option<&mut Tab> {
+        self.windows
+            .iter_mut()
+            .flat_map(|(_, window)| window.tabs.iter_mut())
+            .map(|(_, tab)| tab)
+            .find(|tab| tab.syntax.key == Some(key))
+    }
+}
+
+/// Brings the syntax thread up to date with one tab; its key if the tab
+/// has a document there.
+fn sync_tab(
+    thread: &SyntaxThread,
+    next_key: &mut DocumentKey,
+    tab: &mut Tab,
+) -> Option<DocumentKey> {
+    let syntax = &mut tab.syntax;
+    let Content::Ready(document) = &mut tab.content else {
+        // Closed, unloaded or failed: the thread forgets it.
+        syntax.key = None;
+        syntax.highlights = None;
+        return None;
+    };
+    let language = document.language();
+    let key = match syntax.key {
+        // A document that does not record its changes is new to the thread
+        // (loaded or reloaded), as is one in another language.
+        Some(key) if document.records_text_changes() && syntax.language == Some(language) => key,
+        known => {
+            let key = known.unwrap_or_else(|| {
+                *next_key += 1;
+                *next_key
+            });
+            document.record_text_changes();
+            let _ = document.take_text_changes();
+            thread.send(Request::Open {
+                key,
+                language,
+                text: document.rope(),
+                text_revision: document.text_revision(),
+                visible: syntax.visible.clone(),
+            });
+            syntax.key = Some(key);
+            syntax.language = Some(language);
+            syntax.revision = document.text_revision();
+            if known.is_some() {
+                syntax.highlights = None;
+            }
+            return Some(key);
+        }
+    };
+    if syntax.revision != document.text_revision() {
+        thread.send(Request::Change {
+            key,
+            changes: document.take_text_changes(),
+            text: document.rope(),
+            text_revision: document.text_revision(),
+        });
+        syntax.revision = document.text_revision();
+    }
+    Some(key)
+}

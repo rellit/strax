@@ -1,0 +1,561 @@
+//! Drawing a frame. Quads of a layer are drawn before its text, so
+//! everything behind the text (current line, selections, search matches,
+//! brackets, boxes, carets) is filled first and syntax colours stay visible
+//! in a selection. The letter under a block caret, the tooltip and the
+//! notice get layers of their own on top.
+
+use std::ops::Range;
+use std::time::Instant;
+
+use iced::advanced::Renderer as _;
+use iced::advanced::graphics::text::Paragraph;
+use iced::advanced::renderer::Quad;
+use iced::advanced::text::{self, Paragraph as _, Renderer as _};
+use iced::{Border, Color, Pixels, Point, Rectangle, Shadow, Size, Vector, alignment};
+
+use strax_core::{CursorShape, Document, Selection};
+
+use super::geometry::Geometry;
+use super::input::Hover;
+use super::shaping::{Cache, LineSource, ShapedLine};
+use super::{Editor, State};
+use crate::theme::{EditorTheme, color};
+
+/// Tooltip text, logical pixels; it does not zoom with the editor text.
+const TOOLTIP_SIZE: f32 = 13.5;
+const TOOLTIP_PADDING: Vector = Vector::new(10.0, 6.0);
+/// Radius of search match areas (DESIGN.md, "Editor-Fläche").
+const MATCH_RADIUS: f32 = 4.0;
+const CURRENT_MATCH_BORDER: f32 = 1.5;
+const BOX_RADIUS: f32 = 3.0;
+
+impl Editor<'_> {
+    /// Draws the whole widget.
+    pub(super) fn draw_editor(
+        &self,
+        state: &State,
+        renderer: &mut iced::Renderer,
+        bounds: Rectangle,
+    ) {
+        let theme = self.theme;
+        fill(renderer, bounds, theme.background);
+        let Some(document) = self.document else {
+            if let Some(notice) = self.notice {
+                draw_notice(renderer, theme, bounds, notice);
+            }
+            return;
+        };
+        self.draw_document(state, renderer, bounds, document);
+        if let Some(notice) = self.notice {
+            draw_notice(renderer, theme, bounds, notice);
+        }
+        if let Some(probe) = self.probe
+            && probe.first_text_draw.get().is_none()
+        {
+            probe.first_text_draw.set(Some(Instant::now()));
+            probe.renderer.set(Some(match renderer {
+                iced::Renderer::Primary(_) => "wgpu",
+                iced::Renderer::Secondary(_) => "tiny-skia",
+            }));
+        }
+    }
+
+    fn draw_document(
+        &self,
+        state: &State,
+        renderer: &mut iced::Renderer,
+        bounds: Rectangle,
+        document: &Document,
+    ) {
+        let now = Instant::now();
+        let theme = self.theme;
+        let geometry = state.geometry(bounds, theme, document, self.top_inset);
+        let scroll_y = self.view.y(geometry.line_height);
+        let scroll_x = self.view.scroll_x();
+        let visible = geometry.visible_lines(scroll_y, document.len_lines());
+        let chars = document.line_to_char(visible.start)..document.line_to_char(visible.end);
+        let selections = document.selections().touching(chars);
+        let mut cache = state.cache.borrow_mut();
+        let source = LineSource {
+            document,
+            highlights: self.highlights,
+            invisibles: self.invisibles,
+            selections,
+            find: self.find,
+        };
+        cache.shape_visible(
+            source,
+            theme,
+            visible.clone(),
+            geometry.cell_window(scroll_x),
+        );
+        let bracket = bracket_pair(&mut cache, document);
+        let frame = Frame {
+            document,
+            theme,
+            geometry: &geometry,
+            cache: &cache,
+            scroll_y,
+            scroll_x,
+            visible,
+        };
+        let selection_color = if state.window_focused {
+            theme.selection
+        } else {
+            theme.selection_inactive
+        };
+        frame.current_line(renderer);
+        frame.selections(renderer, selections, selection_color);
+        frame.find_matches(renderer, document.selections().primary());
+        frame.brackets(renderer, bracket);
+        frame.boxes(renderer);
+        let carets = self.caret_visible(state, now);
+        if carets {
+            frame.carets(renderer, selections);
+        }
+        frame.text(renderer);
+        if carets && theme.cursor_shape == CursorShape::Block {
+            frame.block_letters(renderer, selections);
+        }
+        if let Some(hover) = state.hover.as_ref().filter(|hover| hover.shown(now)) {
+            self.draw_tooltip(renderer, &frame, hover);
+        }
+    }
+
+    /// The name and code point of the character under the mouse, below it
+    /// (above it at the bottom of the editor).
+    fn draw_tooltip(&self, renderer: &mut iced::Renderer, frame: &Frame<'_>, hover: &Hover) {
+        let Some((x, _)) = frame.cell(hover.line, hover.column) else {
+            return;
+        };
+        let ui = &self.theme.source.ui;
+        // Only to measure: the renderer keeps a weak reference to drawn
+        // paragraphs, so a paragraph dropped after `draw` is not drawn.
+        let size = Paragraph::with_text(tooltip_text(hover.text.as_str(), self.theme)).min_bounds();
+        let bounds = frame.geometry.bounds;
+        let line_top = frame.geometry.line_top(hover.line, frame.scroll_y);
+        let mut area = Rectangle {
+            x,
+            y: line_top + frame.geometry.line_height + 4.0,
+            width: size.width + 2.0 * TOOLTIP_PADDING.x,
+            height: size.height + 2.0 * TOOLTIP_PADDING.y,
+        };
+        if area.y + area.height > bounds.y + bounds.height {
+            area.y = line_top - 4.0 - area.height;
+        }
+        area.x = area
+            .x
+            .min(bounds.x + bounds.width - area.width - 4.0)
+            .max(bounds.x);
+        // Remote mode: a border only, no shadow (DESIGN.md).
+        let shadow = ui
+            .shadow
+            .filter(|_| !self.remote)
+            .map_or(Shadow::default(), |shadow| Shadow {
+                color: color(shadow.color),
+                offset: Vector::new(shadow.x, shadow.y),
+                blur_radius: shadow.blur,
+            });
+        renderer.with_layer(bounds, |renderer| {
+            let quad = Quad {
+                bounds: area,
+                border: Border::default()
+                    .rounded(6)
+                    .width(1)
+                    .color(color(ui.border)),
+                shadow,
+                ..Quad::default()
+            };
+            renderer.fill_quad(quad, color(ui.chrome));
+            renderer.fill_text(
+                text::Text {
+                    bounds: size,
+                    ..tooltip_text(hover.text.clone(), self.theme)
+                },
+                area.position() + TOOLTIP_PADDING,
+                color(ui.text),
+                area,
+            );
+        });
+    }
+}
+
+/// The tooltip text in the editor font at a fixed size.
+fn tooltip_text<T>(content: T, theme: &EditorTheme) -> text::Text<T> {
+    text::Text {
+        content,
+        bounds: Size::INFINITE,
+        size: Pixels(TOOLTIP_SIZE),
+        line_height: text::LineHeight::Relative(1.3),
+        font: theme.font,
+        align_x: text::Alignment::Left,
+        align_y: alignment::Vertical::Top,
+        shaping: text::Shaping::Basic,
+        wrapping: text::Wrapping::None,
+    }
+}
+
+/// The bracket matching the one at the primary cursor, worked out once per
+/// document revision.
+fn bracket_pair(cache: &mut Cache, document: &Document) -> Option<(usize, usize)> {
+    let revision = document.revision();
+    match cache.bracket {
+        Some((seen, pair)) if seen == revision => pair,
+        _ => {
+            let pair = document.bracket_pair(document.selections().primary().head);
+            cache.bracket = Some((revision, pair));
+            pair
+        }
+    }
+}
+
+/// One frame's view of the document: what is visible and where.
+struct Frame<'a> {
+    document: &'a Document,
+    theme: &'a EditorTheme,
+    geometry: &'a Geometry,
+    cache: &'a Cache,
+    scroll_y: f64,
+    scroll_x: f32,
+    visible: Range<usize>,
+}
+
+impl Frame<'_> {
+    fn origin(&self, shaped: &ShapedLine) -> f32 {
+        self.geometry.text_origin(&shaped.display, self.scroll_x)
+    }
+
+    /// Left and right edge of the character at a column of a visible line;
+    /// past the end of the line one cell wide.
+    fn cell(&self, line: usize, column: usize) -> Option<(f32, f32)> {
+        let shaped = self.cache.lines.get(&line)?;
+        let origin = self.origin(shaped);
+        let x0 = origin + shaped.x_of_column(column);
+        let x1 = if column < shaped.display.columns().end {
+            origin + shaped.x_of_column(column + 1)
+        } else {
+            x0 + self.geometry.char_width
+        };
+        Some((x0, x1))
+    }
+
+    /// The part of a line between two x positions that lies in the text area.
+    fn clipped(&self, line: usize, x0: f32, x1: f32) -> Option<Rectangle> {
+        self.geometry
+            .line_rectangle(line, self.scroll_y, x0, x1)
+            .intersection(&self.geometry.text_clip)
+    }
+
+    fn current_line(&self, renderer: &mut iced::Renderer) {
+        let (line, _) = self.document.cursor_line_col();
+        if self.visible.contains(&line) {
+            let bounds = self.geometry.bounds;
+            let row = self.geometry.line_rectangle(
+                line,
+                self.scroll_y,
+                bounds.x,
+                bounds.x + bounds.width,
+            );
+            fill(renderer, row, self.theme.current_line);
+        }
+    }
+
+    /// Search matches as rounded areas; the one the primary selection
+    /// covers is the current match and gets a border.
+    fn find_matches(&self, renderer: &mut iced::Renderer, primary: &Selection) {
+        for (&line, matches) in &self.cache.matches {
+            let Some(shaped) = self.cache.lines.get(&line) else {
+                continue;
+            };
+            let origin = self.origin(shaped);
+            let line_start = self.document.line_to_char(line);
+            for range in matches {
+                let x0 = origin + shaped.x_of_column(range.start);
+                let x1 = origin + shaped.x_of_column(range.end);
+                let Some(area) = self.clipped(line, x0, x1) else {
+                    continue;
+                };
+                let current = primary.range() == (line_start + range.start..line_start + range.end);
+                let border = Border::default().rounded(MATCH_RADIUS);
+                let border = if current {
+                    border.width(CURRENT_MATCH_BORDER).color(self.theme.cursor)
+                } else {
+                    border
+                };
+                quad(renderer, area, self.theme.find_match, border);
+            }
+        }
+    }
+
+    /// Selections line by line; a selected line break shows as one cell.
+    fn selections(&self, renderer: &mut iced::Renderer, selections: &[Selection], color: Color) {
+        let last_visible = self.visible.end.saturating_sub(1);
+        for selection in selections.iter().filter(|s| !s.is_empty()) {
+            let start = self.document.char_to_line_col(selection.start());
+            let end = self.document.char_to_line_col(selection.end());
+            for line in start.0.max(self.visible.start)..=end.0.min(last_visible) {
+                if let Some(area) = self.selection_on_line(line, start, end) {
+                    fill(renderer, area, color);
+                }
+            }
+        }
+    }
+
+    /// The selected part of `line` for a selection from `start` to `end`
+    /// (line and column each).
+    fn selection_on_line(
+        &self,
+        line: usize,
+        start: (usize, usize),
+        end: (usize, usize),
+    ) -> Option<Rectangle> {
+        let shaped = self.cache.lines.get(&line)?;
+        let origin = self.origin(shaped);
+        let x0 = if line == start.0 {
+            origin + shaped.x_of_column(start.1)
+        } else {
+            self.geometry.text_clip.x - self.scroll_x
+        };
+        let x1 = if line == end.0 {
+            origin + shaped.x_of_column(end.1)
+        } else {
+            origin + shaped.x_of_column(shaped.display.columns().end) + self.geometry.char_width
+        };
+        self.clipped(line, x0, x1)
+    }
+
+    /// Both brackets of the pair at the primary cursor.
+    fn brackets(&self, renderer: &mut iced::Renderer, pair: Option<(usize, usize)>) {
+        let Some((open, close)) = pair else {
+            return;
+        };
+        for position in [open, close] {
+            let (line, column) = self.document.char_to_line_col(position);
+            let Some((x0, x1)) = self.cell(line, column) else {
+                continue;
+            };
+            if let Some(area) = self.clipped(line, x0, x1) {
+                let border = Border::default()
+                    .rounded(BOX_RADIUS)
+                    .width(1)
+                    .color(self.theme.whitespace);
+                quad(renderer, area, self.theme.bracket_match, border);
+            }
+        }
+    }
+
+    /// Frames for control and invisible Unicode characters; their labels
+    /// follow with the text.
+    fn boxes(&self, renderer: &mut iced::Renderer) {
+        for (&line, shaped) in &self.cache.lines {
+            for mark in &shaped.display.boxes {
+                let Some((x0, x1)) = self.cell(line, mark.column) else {
+                    continue;
+                };
+                let inset = (self.geometry.line_height * 0.16).round();
+                let top = self.geometry.line_top(line, self.scroll_y);
+                let frame = Rectangle {
+                    x: x0 + 1.0,
+                    y: top + inset,
+                    width: (x1 - x0 - 2.0).max(2.0),
+                    height: self.geometry.line_height - 2.0 * inset,
+                };
+                if let Some(area) = frame.intersection(&self.geometry.text_clip) {
+                    let border = Border::default()
+                        .rounded(BOX_RADIUS)
+                        .width(1)
+                        .color(self.theme.control_char);
+                    quad(renderer, area, Color::TRANSPARENT, border);
+                }
+            }
+        }
+    }
+
+    /// Where the caret at a column of a line is drawn, by the theme's shape.
+    fn caret_area(&self, line: usize, column: usize) -> Option<Rectangle> {
+        let (x0, x1) = self.cell(line, column)?;
+        let top = self.geometry.line_top(line, self.scroll_y);
+        let line_height = self.geometry.line_height;
+        let width = self.theme.cursor_width;
+        let area = match self.theme.cursor_shape {
+            CursorShape::Bar => Rectangle::new(
+                Point::new(x0 - width / 2.0, top),
+                Size::new(width, line_height),
+            ),
+            CursorShape::Block => {
+                Rectangle::new(Point::new(x0, top), Size::new(x1 - x0, line_height))
+            }
+            CursorShape::Underline => Rectangle::new(
+                Point::new(x0, top + line_height - width - (line_height * 0.12).round()),
+                Size::new(x1 - x0, width),
+            ),
+        };
+        area.intersection(&self.geometry.text_clip)
+    }
+
+    fn carets(&self, renderer: &mut iced::Renderer, selections: &[Selection]) {
+        for selection in selections {
+            let (line, column) = self.document.char_to_line_col(selection.head);
+            if let Some(area) = self.caret_area(line, column) {
+                fill(renderer, area, self.theme.cursor);
+            }
+        }
+    }
+
+    /// The letters under block carets, in the background colour on the
+    /// caret, so they stay readable.
+    fn block_letters(&self, renderer: &mut iced::Renderer, selections: &[Selection]) {
+        for selection in selections {
+            let (line, column) = self.document.char_to_line_col(selection.head);
+            let Some(shaped) = self.cache.lines.get(&line) else {
+                continue;
+            };
+            let display = &shaped.display;
+            let (Some(start), Some(end)) = (display.byte_of(column), display.byte_of(column + 1))
+            else {
+                continue;
+            };
+            let letter = &display.text[start..end];
+            let Some(area) = self
+                .caret_area(line, column)
+                .filter(|_| !letter.trim().is_empty())
+            else {
+                continue;
+            };
+            let position = Point::new(
+                self.origin(shaped) + shaped.x_of_column(column),
+                self.geometry.line_top(line, self.scroll_y),
+            );
+            renderer.with_layer(area, |renderer| {
+                fill(renderer, area, self.theme.cursor);
+                renderer.fill_text(
+                    self.text_of(letter.to_string()),
+                    position,
+                    self.theme.background,
+                    area,
+                );
+            });
+        }
+    }
+
+    fn text_of(&self, content: String) -> text::Text<String> {
+        text::Text {
+            content,
+            bounds: Size::new(f32::INFINITY, self.geometry.line_height),
+            size: Pixels(self.theme.font_size),
+            line_height: text::LineHeight::Absolute(Pixels(self.geometry.line_height)),
+            font: self.theme.font,
+            align_x: text::Alignment::Left,
+            align_y: alignment::Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping: text::Wrapping::None,
+        }
+    }
+
+    /// Line numbers, lines and their labels.
+    fn text(&self, renderer: &mut iced::Renderer) {
+        let (cursor_line, _) = self.document.cursor_line_col();
+        for index in self.visible.clone() {
+            let top = self.geometry.line_top(index, self.scroll_y);
+            if let Some(number) = self.cache.numbers.get(&index) {
+                let color = if index == cursor_line {
+                    self.theme.foreground
+                } else {
+                    self.theme.line_number
+                };
+                renderer.fill_paragraph(
+                    number,
+                    Point::new(self.geometry.gutter_right - number.min_bounds().width, top),
+                    color,
+                    self.geometry.bounds,
+                );
+            }
+            let Some(shaped) = self.cache.lines.get(&index) else {
+                continue;
+            };
+            renderer.fill_paragraph(
+                &shaped.paragraph,
+                Point::new(self.origin(shaped), top),
+                self.theme.foreground,
+                self.geometry.text_clip,
+            );
+            self.labels(renderer, shaped, top);
+        }
+    }
+
+    /// Abbreviations in the boxes and the line ending after the text.
+    fn labels(&self, renderer: &mut iced::Renderer, shaped: &ShapedLine, top: f32) {
+        let origin = self.origin(shaped);
+        let clip = self.geometry.text_clip;
+        for mark in &shaped.display.boxes {
+            let Some(label) = mark.label.and_then(|label| self.cache.label(label)) else {
+                continue;
+            };
+            let x0 = origin + shaped.x_of_column(mark.column);
+            let x1 = origin + shaped.x_of_column(mark.column + 1);
+            let x = x0 + (x1 - x0 - label.min_bounds().width) / 2.0;
+            renderer.fill_paragraph(label, Point::new(x, top), self.theme.control_char, clip);
+        }
+        let ending = shaped.display.ending;
+        if let Some(label) = ending.and_then(|ending| self.cache.label(ending.name())) {
+            let end = shaped.x_of_column(shaped.display.columns().end);
+            let x = origin + end + self.geometry.char_width * 0.5;
+            renderer.fill_paragraph(label, Point::new(x, top), self.theme.whitespace, clip);
+        }
+    }
+}
+
+fn fill(renderer: &mut iced::Renderer, bounds: Rectangle, color: Color) {
+    quad(renderer, bounds, color, Border::default());
+}
+
+fn quad(renderer: &mut iced::Renderer, bounds: Rectangle, color: Color, border: Border) {
+    renderer.fill_quad(
+        Quad {
+            bounds,
+            border,
+            ..Quad::default()
+        },
+        color,
+    );
+}
+
+/// A single line of information at the bottom of the editor area.
+fn draw_notice(
+    renderer: &mut iced::Renderer,
+    theme: &EditorTheme,
+    bounds: Rectangle,
+    notice: &str,
+) {
+    let height = theme.line_height + theme.padding_bottom;
+    let area = Rectangle {
+        x: bounds.x,
+        y: bounds.y + bounds.height - height,
+        width: bounds.width,
+        height,
+    };
+    // A layer of its own: iced draws all text of a layer after its quads,
+    // so the band would not cover the lines under it otherwise.
+    renderer.with_layer(area, |renderer| {
+        fill(renderer, area, theme.current_line);
+        renderer.fill_text(
+            text::Text {
+                content: notice.to_string(),
+                bounds: Size::new(area.width - theme.padding_left * 2.0, theme.line_height),
+                size: Pixels(theme.font_size),
+                line_height: text::LineHeight::Absolute(Pixels(theme.line_height)),
+                font: theme.font,
+                align_x: text::Alignment::Left,
+                align_y: alignment::Vertical::Top,
+                shaping: text::Shaping::Auto,
+                wrapping: text::Wrapping::None,
+            },
+            Point::new(
+                area.x + theme.padding_left,
+                area.y + theme.padding_bottom / 2.0,
+            ),
+            theme.foreground,
+            area,
+        );
+    });
+}
