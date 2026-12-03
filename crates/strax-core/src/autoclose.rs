@@ -5,8 +5,6 @@
 //! press are applied as one transaction, so one undo step takes back the
 //! typed character together with what was added.
 
-use std::collections::HashMap;
-
 use crate::document::Document;
 use crate::grapheme::prev_boundary;
 use crate::history::EditKind;
@@ -59,6 +57,10 @@ const C_LIKE: Rules = Rules {
 };
 /// A closing character is only added before these (or blanks, or the end).
 const CLOSE_BEFORE: &str = ";:.,=}])>";
+/// Characters some typing rule reacts to: pairs, quotes, Markdown
+/// surrounding and tags. Others are inserted as typed (or rename a tag),
+/// without looking at the context.
+const RULE_CHARS: &str = "([{\"'`*_<>/=-";
 
 /// The typing rules for a language.
 pub(crate) fn rules(language: Language) -> Rules {
@@ -242,7 +244,7 @@ impl Document {
         let changed = self.transact(kind, ends_with_whitespace, changes, |applied, before| {
             let resolve = |plan_index: usize, spot: Spot| match spot {
                 Spot::Inserted(change, offset) => {
-                    applied.start_of(index_of[&(plan_index, change)]) + offset
+                    applied.start_of(index_of.get(plan_index, change)) + offset
                 }
                 Spot::Old(position) => applied.map(position),
             };
@@ -267,6 +269,14 @@ impl Document {
     }
 
     fn plan_char(&self, selection: &Selection, ch: char) -> Plan {
+        let position = selection.head;
+        let overtype =
+            selection.is_empty() && self.char_at(position) == Some(ch) && self.is_closer(position);
+        if !overtype && !RULE_CHARS.contains(ch) {
+            return self
+                .plan_linked(selection, ch.to_string())
+                .unwrap_or_else(|| Plan::plain(selection, ch.to_string()));
+        }
         let context = self.context_at(selection.start());
         let rules = rules(context.language);
         if !selection.is_empty() {
@@ -288,8 +298,6 @@ impl Document {
                 .plan_linked(selection, ch.to_string())
                 .unwrap_or_else(|| Plan::plain(selection, ch.to_string()));
         }
-        let position = selection.head;
-        let overtype = self.char_at(position) == Some(ch) && self.auto_closers.contains(&position);
         if self.auto_close_tags
             && let Some(plan) = self.plan_tag_char(position, ch, context, &rules, overtype)
         {
@@ -364,9 +372,7 @@ impl Document {
     ) -> Option<Plan> {
         let in_markup = matches!(context.language, Language::Html | Language::Xml);
         let html = context.language == Language::Html;
-        let auto_gt = usize::from(
-            self.char_at(position) == Some('>') && self.auto_closers.contains(&position),
-        );
+        let auto_gt = usize::from(self.char_at(position) == Some('>') && self.is_closer(position));
         match (rules.tags, ch) {
             (TagRules::None, _) => None,
             (_, '>') => self.plan_closing_tag(position, rules.tags, overtype),
@@ -529,7 +535,7 @@ impl Document {
             .any(|&(open, close)| before == Some(open) && after == Some(close))
             || (before == after && before.is_some_and(|ch| pair.quotes.contains(&ch) || ch == '"'))
             || (before == Some('<') && after == Some('>'));
-        if is_pair && self.auto_closers.contains(&position) {
+        if is_pair && self.is_closer(position) {
             return Plan::replace(position - 1, position + 1, String::new(), 0);
         }
         let start = prev_boundary(&self.text.slice(..), position);
@@ -540,6 +546,11 @@ impl Document {
         };
         self.plan_linked(&deletion, String::new())
             .unwrap_or_else(|| Plan::plain(&deletion, String::new()))
+    }
+
+    /// A typing rule added the character at `position`.
+    fn is_closer(&self, position: usize) -> bool {
+        self.auto_closers.binary_search(&position).is_ok()
     }
 
     pub(crate) fn char_at(&self, position: usize) -> Option<char> {
@@ -587,31 +598,48 @@ fn jsx_position(before: &str) -> bool {
 /// (plan, change) its index in that list. Identical changes (two cursors
 /// renaming the same tag) are kept once; a change overlapping another is
 /// dropped.
-fn merge_changes(plans: &[Plan]) -> (Vec<Change>, HashMap<(usize, usize), usize>) {
-    let mut all: Vec<(&Change, usize, usize)> = plans
-        .iter()
-        .enumerate()
-        .flat_map(|(plan, p)| {
-            p.changes
+fn merge_changes(plans: &[Plan]) -> (Vec<Change>, ChangeIndex) {
+    let mut offsets = Vec::with_capacity(plans.len());
+    let mut all: Vec<(&Change, usize)> = Vec::with_capacity(plans.len());
+    for plan in plans {
+        let first = all.len();
+        offsets.push(first);
+        all.extend(
+            plan.changes
                 .iter()
                 .enumerate()
-                .map(move |(index, change)| (change, plan, index))
-        })
-        .collect();
-    all.sort_by_key(|(change, plan, index)| (change.start, change.end, *plan, *index));
+                .map(|(index, change)| (change, first + index)),
+        );
+    }
+    // Sorting by the flat index too keeps plans and their changes in order.
+    all.sort_by_key(|(change, flat)| (change.start, change.end, *flat));
     let mut changes: Vec<Change> = Vec::with_capacity(all.len());
-    let mut index_of = HashMap::with_capacity(all.len());
-    for (change, plan, index) in all {
+    let mut merged = vec![0; all.len()];
+    for (change, flat) in all {
         if let Some(last) = changes.last()
             && (last == change || change.start < last.end)
         {
             // The same change from another cursor, or one that overlaps:
             // keep the first; this plan's spots refer to it.
-            index_of.insert((plan, index), changes.len() - 1);
+            merged[flat] = changes.len() - 1;
             continue;
         }
-        index_of.insert((plan, index), changes.len());
+        merged[flat] = changes.len();
         changes.push(change.clone());
     }
-    (changes, index_of)
+    (changes, ChangeIndex { offsets, merged })
+}
+
+/// Where the changes of each plan ended up in the merged list.
+struct ChangeIndex {
+    /// Per plan: the flat index of its first change.
+    offsets: Vec<usize>,
+    /// Per flat (plan, change) index: the index in the merged list.
+    merged: Vec<usize>,
+}
+
+impl ChangeIndex {
+    fn get(&self, plan: usize, change: usize) -> usize {
+        self.merged[self.offsets[plan] + change]
+    }
 }

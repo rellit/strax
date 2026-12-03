@@ -11,7 +11,16 @@ Erzeugt mit `cargo test --release -p strax-core --test multi_cursor -- --ignored
 
 | Schritt | Median | Maximum |
 | --- | ---: | ---: |
-| ein Zeichen an 10 000 Cursorn tippen (Kern, ohne Zeichnen) | 4,2 ms | 5,2 ms |
-| alle Vorkommen auswählen (ein Lauf) | 1,8 ms | – |
+| ein Zeichen an 10 000 Cursorn tippen (Kern, ohne Zeichnen) | 6,2 ms | 8,4 ms |
+| alle Vorkommen auswählen (ein Lauf) | 2,0 ms | – |
+
+Verlauf (je drei Aufrufe, Median des mittleren):
+
+| Stand | Tippen, Median |
+| --- | ---: |
+| M3, Tippen ohne Regeln | 4,2 ms |
+| nach M4 (automatisches Schließen, Commit 4f7a225): Kontext für jeden Cursor bei jedem Zeichen | 9,8 ms |
+| M5 ohne Gegenmaßnahme: Zeilenende-Zählung bei jeder Änderung | 11,7 ms |
+| M5 mit schnellem Pfad: Kontext nur für Zeichen, auf die eine Regel reagiert; Zählung nur, wenn CR/LF betroffen sein können; Änderungen ohne HashMap zusammengeführt | 6,2 ms |
 
 Gemessen ist nur der Kern: Text ändern, Undo-Schritt anlegen, Auswahlen neu berechnen. Das Ziel „unter 16 ms bis zum Bild im Software-Renderer“ prüft M11 mit dem Editor-Widget.
