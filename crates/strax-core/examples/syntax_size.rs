@@ -11,13 +11,17 @@
 //! Results: `docs/measurements/results-linux-syntax.md`.
 
 use ropey::Rope;
-use strax_core::{Language, Syntax};
+use strax_core::{Grammars, Language, NativeGrammar, Syntax};
+
+#[path = "../tests/support/native_grammars.rs"]
+mod native_grammars;
 
 fn main() {
+    let grammars = Grammars::with_native(native_grammars::native_grammars());
     let rope = Rope::from_str("x = \"y\" # z\n");
     let mut spans = 0;
     for &language in Language::ALL {
-        let Some(mut syntax) = Syntax::new(language) else {
+        let Ok(mut syntax) = Syntax::new(&grammars, language) else {
             continue;
         };
         if syntax.parse(&rope).is_ok() {

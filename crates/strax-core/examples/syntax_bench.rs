@@ -13,10 +13,14 @@
 //! (Linux only). Results: `docs/measurements/results-linux-syntax.md`.
 
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use ropey::Rope;
-use strax_core::{Language, Syntax, TextChange};
+use strax_core::{Grammars, Language, NativeGrammar, Syntax, TextChange};
+
+#[path = "../tests/support/native_grammars.rs"]
+mod native_grammars;
 
 const SMALL: usize = 100 * 1024;
 const LARGE: usize = 1024 * 1024;
@@ -38,6 +42,12 @@ fn main() {
     }
 }
 
+/// The grammars measured: those of the grammar crates, compiled in.
+fn grammars() -> &'static Grammars {
+    static GRAMMARS: OnceLock<Grammars> = OnceLock::new();
+    GRAMMARS.get_or_init(|| Grammars::with_native(native_grammars::native_grammars()))
+}
+
 /// Runs this program again with `args` and returns what it prints.
 fn child(args: &[&str]) -> String {
     let output = Command::new(std::env::current_exe().expect("own path"))
@@ -54,7 +64,7 @@ fn first_open_child(id: &str) {
     let language = Language::from_id(id).expect("known language");
     let rope = Rope::from_str(&sample(snippet(language).expect("snippet"), SMALL));
     let duration = time(|| {
-        let mut syntax = Syntax::new(language).expect("language has a grammar");
+        let mut syntax = Syntax::new(grammars(), language).expect("language has a grammar");
         syntax.parse(&rope).expect("parses");
         syntax.highlight_lines(&rope, 0..VISIBLE_LINES);
     });
@@ -78,7 +88,7 @@ fn small_table() -> String {
             Duration::from_secs_f64(millis / 1000.0)
         });
         let parse = median(11, || {
-            let mut syntax = Syntax::new(language).expect("language has a grammar");
+            let mut syntax = Syntax::new(grammars(), language).expect("language has a grammar");
             time(|| syntax.parse(&rope).expect("parses"))
         });
         let reparse = reparse_time(language, &rope);
@@ -101,7 +111,7 @@ fn small_table() -> String {
 /// alternately inserts and removes the char.
 fn reparse_time(language: Language, rope: &Rope) -> Duration {
     let mut rope = rope.clone();
-    let mut syntax = Syntax::new(language).expect("language has a grammar");
+    let mut syntax = Syntax::new(grammars(), language).expect("language has a grammar");
     syntax.parse(&rope).expect("parses");
     let text = rope.to_string();
     let middle = text.len() / 2;
@@ -135,7 +145,7 @@ fn reparse_time(language: Language, rope: &Rope) -> Duration {
 }
 
 fn highlight_time(language: Language, rope: &Rope) -> Duration {
-    let mut syntax = Syntax::new(language).expect("language has a grammar");
+    let mut syntax = Syntax::new(grammars(), language).expect("language has a grammar");
     syntax.parse(rope).expect("parses");
     let first = rope.len_lines() / 2;
     median(21, || {
@@ -168,7 +178,7 @@ fn large_table() -> String {
         };
         let large = Rope::from_str(&sample(snippet, LARGE));
         let parse_large = median(5, || {
-            let mut syntax = Syntax::new(language).expect("language has a grammar");
+            let mut syntax = Syntax::new(grammars(), language).expect("language has a grammar");
             time(|| syntax.parse(&large).expect("parses"))
         });
         let reparse_large = reparse_time(language, &large);

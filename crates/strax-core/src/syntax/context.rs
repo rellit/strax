@@ -4,7 +4,7 @@
 use ropey::Rope;
 use tree_sitter::Node;
 
-use super::grammar::Grammar;
+use super::grammar::GrammarConfig;
 use super::input::text_of;
 use super::layer::Layer;
 use crate::language::{Context, Language, Scope};
@@ -76,12 +76,12 @@ const CODE_KINDS: &[&str] = &[
 
 /// The context at the cursor position `byte` within `layer`.
 pub(crate) fn context_in(layer: &Layer, rope: &Rope, byte: usize) -> Context {
-    let language = layer.grammar.language();
+    let language = layer.grammar.context_language();
     // The smallest node around the char before the cursor and the cursor:
     // right after a closing quote this is the quote, not the string.
     let mut node = layer.node_at(byte.saturating_sub(1)..byte);
     while let Some(current) = node {
-        if let Some(context) = context_of_node(current, layer.grammar, rope, byte) {
+        if let Some(context) = context_of_node(current, &layer.grammar, rope, byte) {
             return context;
         }
         node = current.parent();
@@ -93,7 +93,12 @@ pub(crate) fn context_in(layer: &Layer, rope: &Rope, byte: usize) -> Context {
 }
 
 /// The context `node` gives the cursor, if the node decides it.
-fn context_of_node(node: Node, grammar: Grammar, rope: &Rope, byte: usize) -> Option<Context> {
+fn context_of_node(
+    node: Node,
+    grammar: &GrammarConfig,
+    rope: &Rope,
+    byte: usize,
+) -> Option<Context> {
     let kind = node.kind();
     let inside = node.start_byte() < byte && byte < node.end_byte();
     let at_open_end = byte == node.end_byte() && ends_unterminated(node);
@@ -113,7 +118,7 @@ fn context_of_node(node: Node, grammar: Grammar, rope: &Rope, byte: usize) -> Op
         });
     };
     Some(Context {
-        language: grammar.language(),
+        language: grammar.context_language(),
         scope,
     })
 }
@@ -151,8 +156,8 @@ fn is_line_comment_end(node: Node, rope: &Rope, byte: usize) -> bool {
 /// The language of an empty `<script>` or `<style>` element with the cursor
 /// between its tags: there is no embedded document yet, but typing there is
 /// JavaScript or CSS.
-fn empty_embedded_language(node: Node, grammar: Grammar, byte: usize) -> Option<Language> {
-    if grammar != Grammar::Html {
+fn empty_embedded_language(node: Node, grammar: &GrammarConfig, byte: usize) -> Option<Language> {
+    if grammar.language != Some(Language::Html) {
         return None;
     }
     let language = match node.kind() {

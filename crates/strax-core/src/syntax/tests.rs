@@ -1,8 +1,19 @@
+use std::sync::OnceLock;
+
 use super::*;
+
+#[path = "../../tests/support/native_grammars.rs"]
+mod native_grammars;
+
+/// The grammars all syntax tests share, so each is built once per run.
+pub(crate) fn grammars() -> &'static Grammars {
+    static GRAMMARS: OnceLock<Grammars> = OnceLock::new();
+    GRAMMARS.get_or_init(|| Grammars::with_native(native_grammars::native_grammars()))
+}
 
 fn parsed(language: Language, text: &str) -> (Syntax, Rope) {
     let rope = Rope::from_str(text);
-    let mut syntax = Syntax::new(language).expect("language has a grammar");
+    let mut syntax = Syntax::new(grammars(), language).expect("language has a grammar");
     syntax.parse(&rope).expect("small documents parse");
     (syntax, rope)
 }
@@ -280,7 +291,7 @@ fn html_around_php_is_highlighted() {
 /// backspace, re-parsing after every key and comparing with a fresh parse.
 fn type_and_delete(language: Language, text: &str, at: &str, snippet: &str) {
     let mut rope = Rope::from_str(text);
-    let mut syntax = Syntax::new(language).expect("language has a grammar");
+    let mut syntax = Syntax::new(grammars(), language).expect("language has a grammar");
     syntax.parse(&rope).expect("parses");
     let start = rope.byte_to_char(text.find(at).expect("insertion point"));
     for (offset, c) in snippet.chars().enumerate() {
@@ -322,7 +333,11 @@ fn assert_same_as_fresh_parse(syntax: &Syntax, rope: &Rope) {
                     .iter()
                     .map(|r| r.start_byte..r.end_byte)
                     .collect();
-                (layer.grammar, ranges, layer.tree.root_node().to_sexp())
+                (
+                    layer.grammar.serial,
+                    ranges,
+                    layer.tree.root_node().to_sexp(),
+                )
             })
             .collect::<Vec<_>>()
     };
@@ -391,7 +406,7 @@ fn changing_the_language_of_a_code_block_changes_its_grammar() {
 #[test]
 fn several_changes_can_be_recorded_before_a_parse() {
     let mut rope = Rope::from_str("fn a() {}\nfn b() {}\n");
-    let mut syntax = Syntax::new(Language::Rust).expect("Rust has a grammar");
+    let mut syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
     syntax.parse(&rope).expect("parses");
     for change in [
         TextChange {
@@ -561,7 +576,7 @@ fn context_in_a_markdown_code_block_is_its_language() {
 
 #[test]
 fn context_without_a_parse_is_the_document_language() {
-    let syntax = Syntax::new(Language::Rust).expect("Rust has a grammar");
+    let syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
     let rope = Rope::from_str("\"abc\"");
     assert_eq!(syntax.context_at(&rope, 2), code(Language::Rust));
 }
@@ -570,8 +585,12 @@ fn context_without_a_parse_is_the_document_language() {
 
 #[test]
 fn plain_text_and_ini_have_no_syntax() {
-    assert!(Syntax::new(Language::PlainText).is_none());
-    assert!(Syntax::new(Language::Ini).is_none());
+    for (language, id) in [(Language::PlainText, "text"), (Language::Ini, "ini")] {
+        assert_eq!(
+            Syntax::new(grammars(), language).err(),
+            Some(GrammarError::NotFound { id: id.into() })
+        );
+    }
 }
 
 #[test]
@@ -579,7 +598,7 @@ fn documents_above_the_size_limit_get_no_tree() {
     let line = "let x = 1; // filler line for the size limit test\n";
     let text = line.repeat(Syntax::MAX_BYTES / line.len() + 1);
     let rope = Rope::from_str(&text);
-    let mut syntax = Syntax::new(Language::Rust).expect("Rust has a grammar");
+    let mut syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
     assert_eq!(
         syntax.parse(&rope),
         Err(SyntaxError::TooLarge {
@@ -598,7 +617,7 @@ fn documents_above_the_size_limit_get_no_tree() {
 #[test]
 fn a_document_shrinking_below_the_size_limit_is_parsed_again() {
     let mut rope = Rope::from_str(&"x".repeat(Syntax::MAX_BYTES + 1));
-    let mut syntax = Syntax::new(Language::Rust).expect("Rust has a grammar");
+    let mut syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
     assert!(syntax.parse(&rope).is_err());
     let change = TextChange {
         at: 0,
@@ -619,7 +638,7 @@ fn a_document_shrinking_below_the_size_limit_is_parsed_again() {
 #[test]
 fn syntax_can_parse_on_a_background_thread() {
     let rope = Rope::from_str("fn a() {}\n");
-    let mut syntax = Syntax::new(Language::Rust).expect("Rust has a grammar");
+    let mut syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
     let worker_rope = rope.clone();
     let syntax = std::thread::spawn(move || {
         syntax.parse(&worker_rope).expect("parses");
@@ -634,7 +653,93 @@ fn syntax_can_parse_on_a_background_thread() {
 }
 
 #[test]
-fn a_parse_result_can_be_shared_between_threads() {
+fn a_parse_result_and_the_grammars_can_be_shared_between_threads() {
     fn shareable<T: Send + Sync + Clone>() {}
     shareable::<SyntaxTree>();
+    shareable::<Grammars>();
+}
+
+// Grammars
+
+#[test]
+fn every_grammar_compiles_its_queries() {
+    let ids = grammars().ids();
+    assert_eq!(ids.len(), 22);
+    for id in ids {
+        if let Err(error) = grammars().load(&id) {
+            panic!("{error}");
+        }
+    }
+}
+
+#[test]
+fn every_language_except_plain_text_and_ini_has_a_grammar() {
+    for &language in Language::ALL {
+        let expected = !matches!(language, Language::PlainText | Language::Ini);
+        assert_eq!(
+            Syntax::new(grammars(), language).is_ok(),
+            expected,
+            "{language:?}"
+        );
+    }
+}
+
+#[test]
+fn injection_names_resolve_ids_extensions_and_aliases() {
+    let resolve = |name: &str| grammars().injection_grammar(name).map(|id| id.to_string());
+    assert_eq!(resolve("rust").as_deref(), Some("rust"));
+    assert_eq!(resolve("rs").as_deref(), Some("rust"));
+    assert_eq!(resolve("JS").as_deref(), Some("javascript"));
+    assert_eq!(resolve("c++").as_deref(), Some("cpp"));
+    assert_eq!(resolve("sh").as_deref(), Some("shell"));
+    assert_eq!(resolve("SQL").as_deref(), Some("sql"));
+    assert_eq!(
+        resolve("markdown_inline").as_deref(),
+        Some("markdown_inline")
+    );
+    assert_eq!(resolve("regex"), None);
+    assert_eq!(resolve("../rust"), None);
+}
+
+#[test]
+fn a_query_error_names_the_file_line_and_column() {
+    let broken = NativeGrammar {
+        id: "broken".into(),
+        language: Language::Rust,
+        grammar: tree_sitter_rust::LANGUAGE.into(),
+        highlights: "(identifier) @variable\n\n  (no_such_node) @keyword\n".into(),
+        injections: String::new(),
+    };
+    let grammars = Grammars::with_native(vec![broken]);
+    let Err(GrammarError::Query {
+        path, line, column, ..
+    }) = grammars.load("broken")
+    else {
+        panic!("the query should not compile");
+    };
+    assert_eq!(path, std::path::Path::new("broken/highlights.scm"));
+    assert_eq!((line, column), (3, 4));
+}
+
+#[test]
+fn a_broken_embedded_grammar_is_reported_once_and_left_out() {
+    let mut native = native_grammars::native_grammars();
+    for grammar in &mut native {
+        if grammar.id == "javascript" {
+            grammar.highlights = "(no_such_node) @keyword".into();
+        }
+    }
+    let grammars = Grammars::with_native(native);
+    let mut syntax = Syntax::new(&grammars, Language::Html).expect("HTML has a grammar");
+    let text = "<script>let a;</script>\n<script>let b;</script>\n";
+    let rope = Rope::from_str(text);
+    syntax.parse(&rope).expect("the document still parses");
+    let errors = syntax.take_grammar_errors();
+    assert!(
+        matches!(errors.as_slice(), [GrammarError::Query { path, .. }] if path.starts_with("javascript")),
+        "{errors:?}"
+    );
+    assert_eq!(syntax.tree().layers.len(), 1);
+    syntax.parse(&rope).expect("parses again");
+    assert!(syntax.take_grammar_errors().is_empty());
 }
