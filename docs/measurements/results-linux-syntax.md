@@ -2,6 +2,8 @@
 
 Messungen zum Syntax-Kern in `crates/strax-core/src/syntax/` (tree-sitter 0.27.2 mit 20 Grammatiken, ohne Oberfläche).
 
+**Stand:** Die Grammatiken werden inzwischen nicht mehr ins Programm gelinkt, sondern als WebAssembly zur Laufzeit geladen (Abschnitt „WebAssembly-Grammatiken“ am Ende). Die Abschnitte davor messen die gelinkten, nativen Grammatiken; sie bleiben als Vergleich und als Begründung für Größengrenze und Wechsel stehen.
+
 | Angabe | Wert |
 | --- | --- |
 | Datum | 2026-12-03 |
@@ -96,7 +98,9 @@ Dokumente über 1 048 576 Bytes bekommen keinen Syntaxbaum (`SyntaxError::TooLar
 
 Bei 1 MiB bleibt der Baum für die meisten Sprachen unter 50 MB und das erste Parsen unter einer Viertelsekunde. Größere Dateien sind fast immer Logs, Datenexporte oder generierter Code, bei denen Färbung wenig bringt. Zwischen 1 und 10 MB wachsen Zeit und Speicher linear; eine Grenze von 2–3 MB würde 0,3–0,6 s und 80–140 MB kosten. Markdown liegt schon bei 1 MB über einer halben Sekunde; eine eigene, niedrigere Grenze dafür wäre möglich, ist aber nicht umgesetzt.
 
-## Programmgröße
+## Programmgröße mit gelinkten Grammatiken (überholt)
+
+Überholt durch das Laden der Grammatiken als WebAssembly (Abschnitt „WebAssembly-Grammatiken“). Bleibt als Begründung für den Wechsel stehen.
 
 | Binary | Bytes | xz -9 |
 | --- | ---: | ---: |
@@ -133,7 +137,9 @@ Aufteilung (Text + Daten der statischen Bibliotheken, nur die tatsächlich gelin
 | tree-sitter-Laufzeit | 251 212 |
 | Rest: Abfragen, regex, Strax-Code | ≈ 1 720 000 |
 
-### Vorschlag
+### Vorschlag (überholt)
+
+Nicht umgesetzt: Statt Grammatiken wegzulassen, lädt Strax jetzt alle als WebAssembly aus Grammatik-Ordnern.
 
 Allein SQL und C# machen 20,6 MB aus, zusammen mit C++, TypeScript/TSX, Ruby und PHP 30,1 MB. Vorschlag für den Kern:
 
@@ -146,3 +152,141 @@ Alternative, die Tim entscheiden muss: die großen Grammatiken als getrennt ausg
 Nebenbei: SQL und C# brauchen auch beim Übersetzen am längsten (`parser.c` hat 47 MB bzw. 38 MB, C++ 17 MB); jede weggelassene Grammatik verkürzt auch die CI.
 
 Solange die Oberfläche `Syntax` nicht benutzt, wächst das Programm nicht: Der Release-Build von `strax-app` auf diesem Branch ist 11 701 608 Bytes groß, die Grammatiken werden erst gelinkt, wenn sie aufgerufen werden.
+
+## WebAssembly-Grammatiken
+
+Seit dem Wechsel stecken die Grammatiken nicht mehr im Programm. `cargo xtask build-grammars` übersetzt sie mit clang nach WebAssembly; Strax lädt sie beim ersten Öffnen einer Sprache aus Grammatik-Ordnern, übersetzt sie mit wasmtime (Cranelift) in Maschinencode und führt Lexer und externe Scanner darin aus. Parse-Tabellen und Abfragen arbeiten weiter nativ in tree-sitter. Der Syntax-Thread parst alle Dokumente mit einem `SyntaxParser`; eine Grammatik wird einmal in dessen Store geladen und läuft dort für alle Dokumente.
+
+| Angabe | Wert |
+| --- | --- |
+| Datum | 2026-12-03 |
+| System | wie oben (Arch Linux, Ryzen 7 5800X, 32 GB) |
+| Rust | 1.100.1, Release-Profil des Workspace wie oben; wasmtime, Cranelift und die Crates, die nur sie brauchen, mit `opt-level = "s"` |
+| Grundlage | Branch `wasm-grammars`: Grammatiken als WebAssembly ab Commit 48b001a, gemeinsamer Store (Commit 4df71b3), `opt-level = "s"` (Commit 90952d1); tree-sitter 0.27.2 mit Feature `wasm`, wasmtime 48.0.10; Grammatiken mit `cargo xtask build-grammars` (clang und LLD 23.1.5) |
+| Vorher | gelinkt: dieselben Beispiele auf Commit 48b001a, eigener Worktree und Build-Ordner; ein Store je Dokument: Commit 7250739 (Werte aus der ersten Fassung dieses Abschnitts) bzw. `syntax_bench --documents` mit eigenem Parser für das zweite Dokument; `opt-level = 3`: derselbe Stand mit dem Release-Profil von Commit 4df71b3, eigener Build |
+
+### Messmethode
+
+```text
+cargo xtask build-grammars
+cargo build --release -p strax-core --example syntax_size --example syntax_size_baseline \
+    --example grammar_load --example syntax_bench
+cargo build --release -p strax-app
+wc -c target/release/examples/syntax_size target/release/examples/syntax_size_baseline target/release/strax
+./target/release/examples/grammar_load target/grammars
+./target/release/examples/syntax_bench --small
+STRAX_GRAMMARS=$PWD/target/grammars ./target/release/examples/syntax_bench --small
+STRAX_GRAMMARS=$PWD/target/grammars ./target/release/examples/syntax_bench --documents
+du -sb target/grammars
+tar -C target -cf - grammars | xz -9 | wc -c
+```
+
+- **Programmgröße:** wie oben über `syntax_size` und `syntax_size_baseline`; `syntax_size` lädt jetzt die Grammatiken aus `target/grammars`. xz-Werte mit `xz -9`.
+- **Laden je Grammatik** (`grammar_load`): jede Grammatik in eigenen, frischen Prozessen, Median aus 5. „Wasm übersetzen“ ist `WasmStore::load_language` allein; „erstes Laden gesamt“ ist `Grammars::load` (Engine, Store, Wasm übersetzen, Abfragen übersetzen), so viel kostet das erste Dokument der Sprache. „Speicher Laden“ ist der Zuwachs des Resident Set (`VmRSS`) durch `load_language`, nachdem der Store zum Laden wieder freigegeben ist; „Speicher je weiterem Store“ ist der Zuwachs durch einen weiteren Store, in dem ein Parser die Grammatik ausführt – den bräuchte ein zweiter Syntax-Thread, vor dem gemeinsamen Store hielt ihn jedes offene Dokument.
+- **100 KB, nativ gegen Wasm** (`syntax_bench --small`): Messung wie im Abschnitt „100 KB je Sprache“; „Parsen“ mit einem `SyntaxParser`, der die Grammatik schon geladen hat. „nativ“ sind die gelinkten Grammatik-Crates (seit dem Wechsel nur noch Dev-Abhängigkeiten für Tests und diesen Vergleich), Werte aus der ersten Messung; „Wasm“ die Ordner aus `build-grammars`, neu gemessen mit gemeinsamem Store und `opt-level = "s"`.
+- **Erstes und zweites Dokument** (`syntax_bench --documents`): in einem frischen Prozess eine 100-KB-Datei öffnen (Grammatik samt eingebetteter laden, parsen, erste 60 Zeilen hervorheben), dann eine zweite 100-KB-Datei derselben Sprache, während die erste offen bleibt: mit demselben `SyntaxParser` („gemeinsamer Store“) oder mit einem eigenen, wie vor Commit 4df71b3 jedes Dokument einen eigenen Store hatte („eigener Store“). Zeit und Zuwachs des Resident Set je Schritt, Median aus 5 Prozessen je Variante.
+- **`opt-level = 3` gegen `"s"`:** `grammar_load` und `syntax_bench --documents` aus beiden Builds unmittelbar nacheinander ausgeführt (Last auf dem Rechner durch parallele Builds anderer Worktrees, Load-Durchschnitt um 2,5).
+
+### Programmgröße
+
+| Binary | gelinkt (Bytes) | Wasm, `opt-level = 3` (Bytes) | Wasm, `"s"` (Bytes) | gelinkt, xz -9 | Wasm, `"s"`, xz -9 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `syntax_size_baseline` (ohne Syntax) | 348 160 | 489 872 | 481 192 | 146 836 | 194 376 |
+| `syntax_size` (alle Grammatiken) | 38 032 568 | 11 594 576 | 8 322 288 | 2 303 648 | 2 360 280 |
+| **Differenz: Syntax** | **37 684 408** | **11 104 704** | **7 841 096** | 2 156 812 | 2 165 904 |
+| `strax` (Oberfläche ruft `Syntax` noch nicht auf) | 13 412 088 | 13 570 000 | 13 552 016 | 4 012 572 | 4 059 676 |
+
+- Syntax kostet jetzt **7,8 MB** statt 37,7 MB, fast alles wasmtime mit Cranelift. Mit Syntax läge das Programm bei rund **21,4 MB**: Das Ziel „< 20 MB“ bleibt um 1,4 MB überschritten; Tim hat mit der Wahl von WebAssembly etwa 23 MB hingenommen.
+- **`opt-level = "s"`** für wasmtime, Cranelift und die Crates, die nur sie brauchen (Liste im Workspace-`Cargo.toml`), spart 3 263 608 Bytes (−29 %). Preis: Grammatiken übersetzen 18–25 % langsamer (Tabelle unten), das erste Öffnen einer Datei dauert 8–17 % länger, Parsen höchstens rund 8 % (siehe „100 KB“). Die erste Fassung dieses Abschnitts hatte das mit 18 Crates und eigenem Build-Ordner versucht und 3 271 456 Bytes Ersparnis gemessen.
+- Auch ohne Aufruf von `Syntax` wächst das Programm um 139 928 Bytes (`syntax_size_baseline` um 133 032 Bytes): Teile der wasmtime-Laufzeit bleiben trotz LTO gelinkt (ihre Quellpfade stehen in der Binary ohne Syntax). Ursache nicht untersucht.
+- Komprimiert kostet die Syntax mit WebAssembly so viel wie gelinkt (2,17 MB gegen 2,16 MB): Maschinencode komprimiert schlechter als Parse-Tabellen.
+
+### Grammatik-Ordner
+
+22 Grammatiken aus 20 Crates (tree-sitter-md liefert Block und Inline, tree-sitter-typescript TypeScript und TSX): **36 411 860 Bytes** auf der Platte, davon 36 330 166 Bytes `grammar.wasm`, der Rest Abfragen, `grammar.toml` und `LICENSE`. Als tar mit xz -9: **1 625 072 Bytes**. Größe je Grammatik: Spalte `grammar.wasm` unten; allein SQL (13,4 MB) und C# (7,3 MB) sind 57 %.
+
+Gesamtbild: Programm-Anteil plus Ordner belegen 44,3 MB auf der Platte (vorher 37,7 MB im Programm), der Download wächst von ≈ 2,2 auf ≈ 3,8 MB (xz). Das Größenziel gilt dem Programm; welche Ordner mitgeliefert und welche nachgeladen werden, lässt sich jetzt je Sprache entscheiden, ohne neu zu bauen.
+
+### Laden je Grammatik
+
+| Grammatik | grammar.wasm (Bytes) | Wasm übersetzen (ms) | erstes Laden gesamt (ms) | Speicher Laden (MB) | Speicher je weiterem Store (MB) | Wasm übersetzen, opt-level 3 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c | 644484 | 70.0 | 81.8 | 15.9 | 0.6 | 57.3 |
+| cpp | 3469481 | 121.8 | 154.1 | 30.0 | 3.2 | 100.2 |
+| csharp | 7285996 | 148.4 | 200.8 | 46.8 | 6.8 | 122.9 |
+| css | 149073 | 81.2 | 90.6 | 20.5 | 0.2 | 68.1 |
+| go | 229001 | 21.9 | 32.2 | 5.2 | 0.3 | 18.3 |
+| html | 20196 | 14.8 | 23.9 | 2.1 | 0.1 | 12.5 |
+| java | 429199 | 28.4 | 42.4 | 6.7 | 0.4 | 23.5 |
+| javascript | 431545 | 45.2 | 61.7 | 10.4 | 0.4 | 37.4 |
+| json | 7121 | 4.7 | 13.7 | 0.7 | 0.1 | 4.0 |
+| markdown | 430803 | 131.4 | 143.6 | 28.6 | 0.3 | 110.7 |
+| markdown_inline | 425701 | 136.1 | 149.5 | 36.5 | 0.3 | 110.1 |
+| php | 1087760 | 60.9 | 100.0 | 12.8 | 1.0 | 50.4 |
+| python | 462829 | 26.1 | 40.1 | 4.8 | 0.5 | 21.5 |
+| ruby | 2125216 | 78.2 | 107.8 | 16.5 | 2.0 | 63.7 |
+| rust | 1144450 | 44.0 | 69.7 | 10.5 | 1.1 | 36.6 |
+| shell | 1404538 | 189.9 | 210.5 | 45.9 | 1.2 | 151.9 |
+| sql | 13400353 | 96.0 | 137.6 | 36.9 | 12.8 | 81.4 |
+| toml | 29162 | 17.0 | 26.1 | 3.7 | 0.1 | 14.1 |
+| tsx | 1470103 | 51.5 | 79.7 | 12.0 | 1.4 | 42.6 |
+| typescript | 1434853 | 43.4 | 70.2 | 10.9 | 1.4 | 35.6 |
+| xml | 53679 | 26.1 | 35.2 | 4.3 | 0.1 | 21.5 |
+| yaml | 194623 | 34.1 | 48.0 | 5.3 | 0.2 | 28.4 |
+
+Engine erzeugen: 0.08 ms, Store erzeugen: 8.87 ms, Speicher für Engine und ersten Store: 5.7 MB (Median über alle 110 Prozesse); mit `opt-level = 3`: 0.07 ms, 7.87 ms, 7.3 MB.
+
+- Die **Engine** kostet praktisch nichts (0,08 ms). Ein **Store** kostet 8,9 ms und 5,7 MB. Der Syntax-Thread braucht einen, mit der ersten Grammatik angelegt; Grammatiken werden direkt in ihn geladen. Nur `Grammars::load` (zum Prüfen) nimmt einen eigenen. Ursache der 8,9 ms nicht untersucht.
+- **Übersetzen** hängt am Code der Grammatik (Lexer, externer Scanner), nicht an der Größe der Tabellen: SQL (13,4 MB) 96 ms, Shell (1,4 MB, großer Scanner) 190 ms, Markdown Block und Inline je ≈ 134 ms. Mit `opt-level = "s"` 18–25 % langsamer als mit 3 (letzte Spalte; „erstes Laden gesamt“ 13–29 %).
+- Das erste Laden einer Sprache dauert 14 ms (JSON) bis 211 ms (Shell), einmal je Prozess und Sprache, im Hintergrund-Thread. Der erste Frame ist nicht betroffen; die Farben erscheinen später als mit gelinkten Grammatiken (siehe unten).
+
+### 100 KB: WebAssembly gegen nativ
+
+| Sprache | erstes Öffnen nativ (ms) | erstes Öffnen Wasm (ms) | Parsen nativ (ms) | Parsen Wasm (ms) | neu Parsen nach 1 Zeichen nativ (ms) | neu Parsen nach 1 Zeichen Wasm (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shell | 27.11 | 217.90 | 20.90 | 17.45 | 1.37 | 1.34 |
+| C | 27.71 | 99.98 | 21.79 | 15.59 | 0.19 | 0.19 |
+| C++ | 49.87 | 172.35 | 25.54 | 15.20 | 0.23 | 0.23 |
+| C# | 59.80 | 225.25 | 16.02 | 23.37 | 0.18 | 0.18 |
+| CSS | 19.49 | 105.67 | 17.11 | 13.43 | 0.52 | 0.53 |
+| Go | 16.07 | 49.96 | 11.34 | 15.87 | 0.23 | 0.24 |
+| HTML | 25.73 | 179.79 | 15.43 | 23.53 | 0.22 | 0.22 |
+| Java | 15.72 | 55.27 | 8.52 | 13.04 | 0.19 | 0.19 |
+| JavaScript | 22.72 | 81.18 | 12.05 | 18.90 | 0.43 | 0.49 |
+| JSON | 12.99 | 30.08 | 9.51 | 13.53 | 0.51 | 0.51 |
+| Markdown | 104.55 | 442.49 | 69.88 | 99.29 | 3.27 | 3.54 |
+| PHP | 55.46 | 145.40 | 21.35 | 27.71 | 7.38 | 7.54 |
+| Python | 20.88 | 62.96 | 12.65 | 20.34 | 0.38 | 0.45 |
+| Ruby | 48.28 | 136.44 | 23.42 | 26.45 | 0.43 | 0.43 |
+| Rust | 29.63 | 85.79 | 10.76 | 15.59 | 0.49 | 0.51 |
+| SQL | 38.23 | 152.77 | 10.86 | 15.09 | 0.39 | 0.40 |
+| TOML | 11.34 | 39.61 | 8.69 | 12.30 | 1.10 | 1.12 |
+| TypeScript | 31.21 | 90.24 | 12.34 | 19.16 | 0.46 | 0.47 |
+| TSX | 32.47 | 99.68 | 11.92 | 19.07 | 0.47 | 0.48 |
+| XML | 15.99 | 56.33 | 12.17 | 18.17 | 1.00 | 0.99 |
+| YAML | 18.45 | 64.29 | 9.85 | 14.92 | 5.73 | 8.66 |
+
+60 Zeilen hervorheben dauert in beiden Varianten gleich lang (0,1–0,7 ms, Abweichung höchstens 0,01 ms): Abfragen laufen in beiden Fällen nativ.
+
+- **Erstes Öffnen** dauert 2,3- bis 8-mal so lang: 30 ms (JSON) bis 442 ms (Markdown mit Inline-Grammatik und eingebettetem Rust), HTML mit JavaScript und CSS 180 ms, Shell 218 ms. Darin stecken der Store (8,9 ms) und das Übersetzen jeder Grammatik. Bei Markdown, C#, Shell und HTML ist die Verzögerung bis zur Färbung damit spürbar (0,2–0,4 s), der Text ist vorher schon ungefärbt sichtbar und editierbar. Gegenüber der ersten Messung (ein Store zum Laden und einer je Dokument, `opt-level = 3`) spart der gemeinsame Store 8–23 ms, `opt-level = "s"` kostet 2–56 ms (siehe „Erstes und zweites Dokument“).
+- **Parsen** ist meist 1,1- bis 1,6-mal so langsam (z. B. Rust 15,6 statt 10,8 ms, Markdown 99,3 statt 69,9 ms); Shell, C, C++ und CSS parsen mit WebAssembly sogar schneller (Ursache nicht untersucht). Mit `opt-level = 3` parste Wasm bis zu 8 % schneller (Markdown 91,6 ms; Maschinencode der Grammatiken ist derselbe, langsamer sind vermutlich die Aufrufe über wasmtimes Laufzeit).
+- **Neu parsen nach einem Tastendruck** ist gleich schnell (Abweichung ≤ 0,3 ms), nur YAML braucht 8,7 statt 5,7 ms.
+
+### Erstes und zweites Dokument (100 KB)
+
+| Sprache (eingebettete Grammatiken) | erstes Öffnen (ms) | Speicher erstes Öffnen nativ (MB) | Speicher erstes Öffnen Wasm (MB) | zweites Dokument, eigener Store (ms) | Speicher (MB) | zweites Dokument, gemeinsamer Store (ms) | Speicher (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON | 30.1 | 5.7 | 9.9 | 25.3 | 4.2 | 16.3 | 4.1 |
+| Python | 61.9 | 7.5 | 14.3 | 31.4 | 5.0 | 23.2 | 4.5 |
+| Rust | 87.2 | 7.6 | 18.8 | 27.1 | 3.9 | 18.0 | 2.8 |
+| HTML (+ JavaScript, CSS) | 177.5 | 6.4 | 40.6 | 32.4 | 0.5 | 24.1 | 0.0 |
+| Markdown (+ Inline, Rust) | 417.7 | 20.5 | 87.6 | 105.6 | 4.2 | 96.8 | 3.6 |
+| C# | 225.8 | 13.5 | 56.4 | 33.3 | 7.1 | 23.2 | 0.2 |
+| SQL | 151.1 | 19.3 | 56.0 | 27.8 | 15.9 | 17.3 | 3.1 |
+
+„nativ“: Speicher beim ersten Öffnen mit gelinkten Grammatiken aus der ersten Messung. Erstes Öffnen im Vergleich (JSON / HTML / Markdown / C# / SQL, ms): ein Store je Dokument, `opt-level = 3` (Commit 7250739) 35,8 / 174,7 / 383,6 / 202,8 / 144,2; gemeinsamer Store, `opt-level = 3` 28,0 / 152,0 / 361,5 / 193,8 / 136,3; gemeinsamer Store, `"s"` (Tabelle) 30,1 / 177,5 / 417,7 / 225,8 / 151,1. Der Speicher beim ersten Öffnen lag mit `opt-level = 3` bei 11,4 / 42,3 / 89,0 / 58,9 / 57,6 MB, vor dem gemeinsamen Store bei 11,6 / 43,0 / 90,4 / 61,1 / 57,6 MB.
+
+- **Weitere Dokumente** einer geladenen Sprache kosten mit dem gemeinsamen Store nur Parsen, Hervorheben und ihren Baum: SQL 17 statt 28 ms und 3,1 statt 15,9 MB, C# 23 statt 33 ms und 0,2 statt 7,1 MB, JSON 16 statt 25 ms. Der Store (8,9 ms) und eine zweite Instanz jeder Grammatik entfallen. Mit `opt-level = 3` gemessen: Speicher ±0,5 MB gleich, Zeiten bis 2 ms kürzer.
+- Der Zuwachs des Resident Set unterschätzt die Bäume: Speicher, den das Übersetzen freigegeben, die C-Bibliothek aber behalten hat, nimmt sie auf. Daher bei HTML und C# 0,0–0,2 MB für das zweite Dokument; der Speicher eines Stores dagegen liegt in eigenen Seiten, die wasmtime vom System holt, und zeigt sich voll.
+- **Erstes Öffnen:** Der gemeinsame Store ändert den Speicher kaum (der Store zum Laden wurde schon vorher gleich wieder freigegeben), `opt-level = "s"` spart 1,5 MB (Engine und Store 5,7 statt 7,3 MB).
+- **Was bleibt** (Folge für das Ziel „RAM im Leerlauf, eine Datei offen < 60 MB“): Allein die Syntax einer Markdown-Datei kostet 88 MB, einer C#- oder SQL-Datei 56 MB, zusätzlich zum Speicher des Editors. Das ist fast ganz der Preis des Ladens je Grammatik (Spalte „Speicher Laden“, 0,7 MB JSON bis 47 MB Shell und C#): Speicher, den Cranelift beim Übersetzen belegt und wieder freigibt, den die C-Bibliothek aber nicht an das System zurückgibt; der übersetzte Maschinencode; die Kopie der Parse-Tabellen, die tree-sitter beim Laden aus dem Wasm-Speicher holt; die Daten der Grammatik im Speicher des Stores (einmal je Store). Den freigegebenen Übersetzer-Speicher gibt `malloc_trim` zurück (Versuch der ersten Fassung: Rust 3,7 MB, SQL 4,6 MB, Markdown 14,7 MB, C# 18,0 MB), das ist aber `unsafe` und gibt es nur in glibc; Strax ruft es nicht auf. Nicht untersucht: wasmtime-Einstellungen für das Übersetzen der Grammatiken (z. B. Cranelift-Optimierung), ein anderer Allokator.

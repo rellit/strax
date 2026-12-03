@@ -3,19 +3,20 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::Arc;
 
 use tree_sitter::{InputEdit, Node, Tree};
 
-use super::grammar::Grammar;
+use super::grammar::GrammarConfig;
 
-/// Identifies an embedded layer across parses: its grammar, depth and
-/// where it starts.
-pub(crate) type LayerKey = (Grammar, usize, usize);
+/// Identifies an embedded layer across parses: its grammar (serial), depth
+/// and where it starts.
+pub(crate) type LayerKey = (u32, usize, usize);
 
 /// One syntax tree and the part of the file it covers.
 #[derive(Clone)]
 pub(crate) struct Layer {
-    pub grammar: Grammar,
+    pub grammar: Arc<GrammarConfig>,
     pub tree: Tree,
     /// The byte ranges this layer was parsed from, sorted; empty for the
     /// whole file.
@@ -32,7 +33,7 @@ pub(crate) struct Layer {
 
 impl Layer {
     pub fn new(
-        grammar: Grammar,
+        grammar: Arc<GrammarConfig>,
         tree: Tree,
         ranges: Vec<tree_sitter::Range>,
         depth: usize,
@@ -50,7 +51,7 @@ impl Layer {
     /// The key of an embedded layer; `None` for the whole file.
     pub fn key(&self) -> Option<LayerKey> {
         let start = self.ranges.first()?.start_byte;
-        Some((self.grammar, self.depth, start))
+        Some((self.grammar.serial, self.depth, start))
     }
 
     /// Whether an edit touched the layer since it was parsed.

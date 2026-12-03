@@ -1,31 +1,29 @@
 //! Finding embedded languages with a grammar's injection query.
 
+use std::sync::Arc;
+
 use ropey::Rope;
 use tree_sitter::{Node, Point, QueryCursor, Range, StreamingIterator};
 
-use super::grammar::{Grammar, GrammarConfig, InjectionPattern};
+use super::grammar::{GrammarConfig, InjectionPattern};
 use super::input::{RopeText, text_of};
-use super::layer::{Layer, LayerKey};
+use super::layer::Layer;
+use super::registry::Grammars;
 
 /// An embedded language and the byte ranges it covers, sorted.
 pub(crate) struct Injection {
-    pub grammar: Grammar,
+    /// The id of the grammar; not necessarily built yet.
+    pub grammar: Arc<str>,
     pub ranges: Vec<Range>,
 }
 
-impl Injection {
-    /// The key of the layer this injection becomes at `depth`.
-    pub fn key(&self, depth: usize) -> Option<LayerKey> {
-        Some((self.grammar, depth, self.ranges.first()?.start_byte))
-    }
-}
-
-/// The embedded languages of a layer that Strax has a grammar for; only
-/// those whose nodes meet the byte range `search`, if given.
+/// The embedded languages of a layer that have a grammar in `grammars`;
+/// only those whose nodes meet the byte range `search`, if given.
 pub(crate) fn injections_in(
     rope: &Rope,
     layer: &Layer,
     config: &GrammarConfig,
+    grammars: &Grammars,
     search: Option<std::ops::Range<usize>>,
 ) -> Vec<Injection> {
     let Some(injections) = &config.injections else {
@@ -37,7 +35,7 @@ pub(crate) fn injections_in(
     let mut found = Vec::new();
     // Combined patterns (all HTML around PHP code) form one injection per
     // pattern and language.
-    let mut combined: Vec<(usize, Grammar, Vec<Node>)> = Vec::new();
+    let mut combined: Vec<(usize, Arc<str>, Vec<Node>)> = Vec::new();
     let mut cursor = QueryCursor::new();
     if let Some(search) = search {
         cursor.set_byte_range(search);
@@ -51,12 +49,12 @@ pub(crate) fn injections_in(
         let pattern = injections
             .patterns
             .get(found_match.pattern_index)
-            .copied()
+            .cloned()
             .unwrap_or_default();
-        let grammar = pattern.language.or_else(|| {
+        let grammar = pattern.grammar.clone().or_else(|| {
             let capture = injections.language_capture?;
             let node = found_match.nodes_for_capture_index(capture).next()?;
-            Grammar::from_injection_name(&text_of(rope, node.byte_range()))
+            grammars.injection_grammar(&text_of(rope, node.byte_range()))
         });
         let Some(grammar) = grammar else { continue };
         let nodes: Vec<Node> = found_match
@@ -70,7 +68,7 @@ pub(crate) fn injections_in(
                 None => combined.push((found_match.pattern_index, grammar, nodes)),
             }
         } else {
-            found.push(injection(layer, grammar, &nodes, pattern));
+            found.push(injection(layer, grammar, &nodes, &pattern));
         }
     }
     for (pattern_index, grammar, mut nodes) in combined {
@@ -78,9 +76,9 @@ pub(crate) fn injections_in(
         let pattern = injections
             .patterns
             .get(pattern_index)
-            .copied()
+            .cloned()
             .unwrap_or_default();
-        found.push(injection(layer, grammar, &nodes, pattern));
+        found.push(injection(layer, grammar, &nodes, &pattern));
     }
     found.retain(|injection| !injection.ranges.is_empty());
     found
@@ -88,9 +86,9 @@ pub(crate) fn injections_in(
 
 fn injection(
     layer: &Layer,
-    grammar: Grammar,
+    grammar: Arc<str>,
     nodes: &[Node],
-    pattern: InjectionPattern,
+    pattern: &InjectionPattern,
 ) -> Injection {
     let own = own_ranges(nodes, pattern.include_children);
     Injection {
