@@ -12,6 +12,7 @@ pub mod keymap;
 pub mod loader;
 pub mod paths;
 pub mod persist;
+pub mod quick_open;
 pub mod random;
 pub mod recovery;
 pub mod remote;
