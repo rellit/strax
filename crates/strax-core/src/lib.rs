@@ -9,6 +9,7 @@ mod command;
 mod config;
 mod context;
 mod cursors;
+mod diff;
 mod document;
 mod encoding;
 mod enter;
@@ -28,6 +29,10 @@ mod word;
 
 pub use command::{ClipboardText, Command, Motion, Paste};
 pub use config::{Problem, Severity};
+pub use diff::{
+    BlockEdit, Cancelled, DiffOptions, Direction, Hunk, InlineDiff, LineBoundary, LineDiff,
+    Whitespace, diff_inline, diff_lines, take_block,
+};
 pub use document::{Document, Line, Loaded};
 pub use encoding::{
     BINARY_SNIFF_LEN, Detection, EncodingInfo, EncodingOrigin, TextEncoding, detect,
