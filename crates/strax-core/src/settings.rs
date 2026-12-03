@@ -1,0 +1,485 @@
+//! The settings file (`settings.toml` in the configuration folder).
+//!
+//! Every key is optional. A bad value is reported with its line and replaced
+//! by the default; a file that is not valid TOML yields all defaults.
+
+use std::collections::HashMap;
+
+use crate::config::{Problem, Reader, Table};
+use crate::language::Language;
+use crate::line_ending::LineEnding;
+
+/// Which renderer to use (`renderer`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RendererChoice {
+    /// Software on Linux and in remote sessions, otherwise the GPU with a
+    /// software fallback.
+    #[default]
+    Auto,
+    Gpu,
+    Software,
+}
+
+/// Where the tabs are (`tab_position`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TabPosition {
+    #[default]
+    Top,
+    Left,
+    Right,
+}
+
+/// Which whitespace is drawn as symbols (`show_invisibles`). Control and
+/// invisible Unicode characters are always shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Invisibles {
+    None,
+    /// Only inside a selection, like VS Code.
+    #[default]
+    Selection,
+    /// Only whitespace at the end of a line.
+    Trailing,
+    All,
+}
+
+/// Line ending of new files (`default_eol`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DefaultEol {
+    /// CRLF on Windows, LF elsewhere.
+    #[default]
+    Auto,
+    Lf,
+    CrLf,
+    Cr,
+}
+
+impl DefaultEol {
+    /// The line ending this choice means on the running system.
+    pub fn line_ending(self) -> LineEnding {
+        match self {
+            DefaultEol::Auto => LineEnding::native(),
+            DefaultEol::Lf => LineEnding::Lf,
+            DefaultEol::CrLf => LineEnding::CrLf,
+            DefaultEol::Cr => LineEnding::Cr,
+        }
+    }
+}
+
+/// Whether to draw sparingly for VMs and remote desktops (`remote_mode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RemoteMode {
+    /// On when a remote session or an emulated GPU is detected.
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+/// Per-language overrides (`[language.rust]`); `None` keeps the global value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LanguageSettings {
+    pub auto_close: Option<bool>,
+    pub auto_close_tags: Option<bool>,
+    pub tab_width: Option<usize>,
+    pub insert_spaces: Option<bool>,
+}
+
+/// The values that apply to one language after the overrides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EffectiveSettings {
+    pub auto_close: bool,
+    pub auto_close_tags: bool,
+    pub tab_width: usize,
+    pub insert_spaces: bool,
+}
+
+/// All settings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Settings {
+    pub renderer: RendererChoice,
+    /// Theme name: a built-in one (`dark`, `light`, `high-contrast`) or a file
+    /// in the `themes` folder without `.toml`.
+    pub theme: String,
+    /// If both are set, Strax follows the light/dark setting of the system.
+    pub theme_light: Option<String>,
+    pub theme_dark: Option<String>,
+    pub tab_position: TabPosition,
+    pub show_invisibles: Invisibles,
+    pub auto_close: bool,
+    pub auto_close_tags: bool,
+    pub default_eol: DefaultEol,
+    /// Width of a tab and of one indentation level in columns.
+    pub tab_width: usize,
+    /// Indent with spaces (true) or tabs, for files without indentation.
+    pub insert_spaces: bool,
+    /// Use the indentation found in a file instead of the two above.
+    pub detect_indentation: bool,
+    /// Editor font family; `None` uses the theme's (bundled JetBrains Mono).
+    pub font_family: Option<String>,
+    /// Editor font size in pixels at 100 % zoom; `None` uses the theme's.
+    pub font_size: Option<f32>,
+    /// Zoom step in percent.
+    pub zoom_step: u16,
+    pub remote_mode: RemoteMode,
+    /// Reopen the tabs of the last session.
+    pub restore_session: bool,
+    /// A second start hands its files to the running instance.
+    pub single_instance: bool,
+    pub languages: HashMap<Language, LanguageSettings>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            renderer: RendererChoice::Auto,
+            theme: "dark".into(),
+            theme_light: None,
+            theme_dark: None,
+            tab_position: TabPosition::Top,
+            show_invisibles: Invisibles::Selection,
+            auto_close: true,
+            auto_close_tags: true,
+            default_eol: DefaultEol::Auto,
+            tab_width: 4,
+            insert_spaces: true,
+            detect_indentation: true,
+            font_family: None,
+            font_size: None,
+            zoom_step: 10,
+            remote_mode: RemoteMode::Auto,
+            restore_session: true,
+            single_instance: true,
+            languages: HashMap::new(),
+        }
+    }
+}
+
+const KEYS: &[&str] = &[
+    "renderer",
+    "theme",
+    "theme_light",
+    "theme_dark",
+    "tab_position",
+    "show_invisibles",
+    "auto_close",
+    "auto_close_tags",
+    "default_eol",
+    "tab_width",
+    "insert_spaces",
+    "detect_indentation",
+    "font_family",
+    "font_size",
+    "zoom_step",
+    "remote_mode",
+    "restore_session",
+    "single_instance",
+    "language",
+];
+
+const LANGUAGE_KEYS: &[&str] = &[
+    "auto_close",
+    "auto_close_tags",
+    "tab_width",
+    "insert_spaces",
+];
+
+/// The file Strax writes when the user opens the settings for the first
+/// time: every setting with its default, commented out.
+pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front of a line to change a value.
+# Changes apply as soon as the file is saved.
+
+# Renderer: "auto" (software on Linux and in remote sessions, else GPU),
+# "gpu" or "software". Takes effect at the next start.
+# renderer = "auto"
+
+# Theme: "dark", "light", "high-contrast" or the name of a file in the
+# themes folder (without .toml). With theme_light and theme_dark set,
+# Strax follows the light/dark setting of the system.
+# theme = "dark"
+# theme_light = "light"
+# theme_dark = "dark"
+
+# Tabs: "top", "left" or "right".
+# tab_position = "top"
+
+# Whitespace symbols: "none", "selection", "trailing" or "all".
+# show_invisibles = "selection"
+
+# Close brackets, quotes and tags automatically.
+# auto_close = true
+# auto_close_tags = true
+
+# Line ending of new files: "auto" (CRLF on Windows, else LF), "lf",
+# "crlf" or "cr". Existing files keep theirs.
+# default_eol = "auto"
+
+# Indentation for new files; detect_indentation uses what a file has.
+# tab_width = 4
+# insert_spaces = true
+# detect_indentation = true
+
+# Editor font. Empty means the theme's font (JetBrains Mono).
+# font_family = "JetBrains Mono"
+# font_size = 15.5
+
+# Zoom step in percent (Ctrl+Plus, Ctrl+Minus).
+# zoom_step = 10
+
+# Remote mode (no animations, no cursor blinking): "auto", "on", "off".
+# remote_mode = "auto"
+
+# Reopen the tabs of the last session; hand files to a running Strax.
+# restore_session = true
+# single_instance = true
+
+# Per-language overrides, by language id (rust, python, markdown, ...):
+# [language.markdown]
+# auto_close = false
+# tab_width = 2
+"#;
+
+impl Settings {
+    /// Reads a settings file. Problems come with their line; whatever could
+    /// not be read keeps its default.
+    pub fn parse(text: &str) -> (Self, Vec<Problem>) {
+        let mut settings = Settings::default();
+        let (mut reader, document) = match Reader::parse(text) {
+            Ok(parsed) => parsed,
+            Err(problem) => return (settings, vec![problem]),
+        };
+        let mut table = reader.table(&document);
+        settings.read(&mut table);
+        (settings, reader.problems)
+    }
+
+    fn read(&mut self, table: &mut Table<'_, '_>) {
+        table.warn_unknown(KEYS);
+        if let Some(value) = table.choice(
+            "renderer",
+            &[
+                ("auto", RendererChoice::Auto),
+                ("gpu", RendererChoice::Gpu),
+                ("software", RendererChoice::Software),
+            ],
+        ) {
+            self.renderer = value;
+        }
+        if let Some(value) = table.string("theme").filter(|name| !name.is_empty()) {
+            self.theme = value;
+        }
+        self.theme_light = table.string("theme_light").filter(|name| !name.is_empty());
+        self.theme_dark = table.string("theme_dark").filter(|name| !name.is_empty());
+        if let Some(value) = table.choice(
+            "tab_position",
+            &[
+                ("top", TabPosition::Top),
+                ("left", TabPosition::Left),
+                ("right", TabPosition::Right),
+            ],
+        ) {
+            self.tab_position = value;
+        }
+        if let Some(value) = table.choice(
+            "show_invisibles",
+            &[
+                ("none", Invisibles::None),
+                ("selection", Invisibles::Selection),
+                ("trailing", Invisibles::Trailing),
+                ("all", Invisibles::All),
+            ],
+        ) {
+            self.show_invisibles = value;
+        }
+        read_bool(table, "auto_close", &mut self.auto_close);
+        read_bool(table, "auto_close_tags", &mut self.auto_close_tags);
+        if let Some(value) = table.choice(
+            "default_eol",
+            &[
+                ("auto", DefaultEol::Auto),
+                ("lf", DefaultEol::Lf),
+                ("crlf", DefaultEol::CrLf),
+                ("cr", DefaultEol::Cr),
+            ],
+        ) {
+            self.default_eol = value;
+        }
+        if let Some(value) = table.integer("tab_width", 1..=16) {
+            self.tab_width = value as usize;
+        }
+        read_bool(table, "insert_spaces", &mut self.insert_spaces);
+        read_bool(table, "detect_indentation", &mut self.detect_indentation);
+        self.font_family = table.string("font_family").filter(|name| !name.is_empty());
+        self.font_size = table
+            .number("font_size", 6.0..=72.0)
+            .map(|size| size as f32);
+        if let Some(value) = table.integer("zoom_step", 1..=100) {
+            self.zoom_step = value as u16;
+        }
+        if let Some(value) = table.choice(
+            "remote_mode",
+            &[
+                ("auto", RemoteMode::Auto),
+                ("on", RemoteMode::On),
+                ("off", RemoteMode::Off),
+            ],
+        ) {
+            self.remote_mode = value;
+        }
+        read_bool(table, "restore_session", &mut self.restore_session);
+        read_bool(table, "single_instance", &mut self.single_instance);
+        if let Some(mut languages) = table.table("language") {
+            self.read_languages(&mut languages);
+        }
+    }
+
+    fn read_languages(&mut self, languages: &mut Table<'_, '_>) {
+        for (id, _) in languages.keys() {
+            let Some(mut table) = languages.table(&id) else {
+                continue;
+            };
+            let Some(language) = Language::from_id(&id) else {
+                table.warn(format!("unknown language '{id}' is ignored"));
+                continue;
+            };
+            table.warn_unknown(LANGUAGE_KEYS);
+            let overrides = LanguageSettings {
+                auto_close: table.bool("auto_close"),
+                auto_close_tags: table.bool("auto_close_tags"),
+                tab_width: table
+                    .integer("tab_width", 1..=16)
+                    .map(|width| width as usize),
+                insert_spaces: table.bool("insert_spaces"),
+            };
+            self.languages.insert(language, overrides);
+        }
+    }
+
+    /// The settings for one language: its overrides, else the global values.
+    pub fn for_language(&self, language: Language) -> EffectiveSettings {
+        let overrides = self.languages.get(&language).copied().unwrap_or_default();
+        EffectiveSettings {
+            auto_close: overrides.auto_close.unwrap_or(self.auto_close),
+            auto_close_tags: overrides.auto_close_tags.unwrap_or(self.auto_close_tags),
+            tab_width: overrides.tab_width.unwrap_or(self.tab_width),
+            insert_spaces: overrides.insert_spaces.unwrap_or(self.insert_spaces),
+        }
+    }
+}
+
+fn read_bool(table: &mut Table<'_, '_>, key: &str, target: &mut bool) {
+    if let Some(value) = table.bool(key) {
+        *target = value;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Severity;
+
+    #[test]
+    fn an_empty_file_means_all_defaults() {
+        let (settings, problems) = Settings::parse("");
+        assert_eq!(settings, Settings::default());
+        assert!(problems.is_empty());
+    }
+
+    #[test]
+    fn the_template_changes_nothing() {
+        let (settings, problems) = Settings::parse(SETTINGS_TEMPLATE);
+        assert_eq!(settings, Settings::default());
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    #[test]
+    fn the_template_mentions_every_setting() {
+        for key in KEYS.iter().filter(|&&key| key != "language") {
+            assert!(
+                SETTINGS_TEMPLATE.contains(&format!("# {key} = ")),
+                "{key} missing in the template"
+            );
+        }
+    }
+
+    #[test]
+    fn values_are_read() {
+        let text = "theme = \"light\"\ntab_position = \"left\"\nshow_invisibles = \"all\"\n\
+                    tab_width = 2\ninsert_spaces = false\nfont_size = 14\nzoom_step = 25\n\
+                    default_eol = \"crlf\"\nrenderer = \"gpu\"\n";
+        let (settings, problems) = Settings::parse(text);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(settings.theme, "light");
+        assert_eq!(settings.tab_position, TabPosition::Left);
+        assert_eq!(settings.show_invisibles, Invisibles::All);
+        assert_eq!(settings.tab_width, 2);
+        assert!(!settings.insert_spaces);
+        assert_eq!(settings.font_size, Some(14.0));
+        assert_eq!(settings.zoom_step, 25);
+        assert_eq!(settings.default_eol.line_ending(), LineEnding::CrLf);
+        assert_eq!(settings.renderer, RendererChoice::Gpu);
+    }
+
+    #[test]
+    fn a_syntax_error_gives_defaults_and_its_line() {
+        let (settings, problems) = Settings::parse("theme = \"light\"\n\ntab_width = = 3\n");
+        assert_eq!(settings, Settings::default());
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].line, 3);
+        assert_eq!(problems[0].severity, Severity::Error);
+    }
+
+    #[test]
+    fn a_bad_value_keeps_its_default_and_the_others_apply() {
+        let (settings, problems) =
+            Settings::parse("theme = \"light\"\ntab_position = \"bottom\"\n");
+        assert_eq!(settings.theme, "light");
+        assert_eq!(settings.tab_position, TabPosition::Top);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].line, 2);
+        assert!(problems[0].message.contains("\"top\""), "{}", problems[0]);
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_type_is_reported_with_its_line() {
+        let (settings, problems) = Settings::parse("\n\nauto_close = \"yes\"\n");
+        assert!(settings.auto_close);
+        assert_eq!(problems[0].line, 3);
+        assert_eq!(problems[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn a_number_out_of_range_is_reported() {
+        let (settings, problems) = Settings::parse("tab_width = 0\n");
+        assert_eq!(settings.tab_width, 4);
+        assert_eq!(problems[0].line, 1);
+    }
+
+    #[test]
+    fn unknown_keys_give_a_warning_with_line() {
+        let (settings, problems) = Settings::parse("theme = \"light\"\nfont_colour = 3\n");
+        assert_eq!(settings.theme, "light");
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].line, 2);
+        assert!(problems[0].message.contains("font_colour"));
+    }
+
+    #[test]
+    fn language_overrides_apply_only_to_their_language() {
+        let text = "auto_close = true\n[language.markdown]\nauto_close = false\ntab_width = 2\n";
+        let (settings, problems) = Settings::parse(text);
+        assert!(problems.is_empty(), "{problems:?}");
+        let markdown = settings.for_language(Language::Markdown);
+        assert!(!markdown.auto_close);
+        assert_eq!(markdown.tab_width, 2);
+        let rust = settings.for_language(Language::Rust);
+        assert!(rust.auto_close);
+        assert_eq!(rust.tab_width, 4);
+    }
+
+    #[test]
+    fn an_unknown_language_is_reported() {
+        let (_, problems) = Settings::parse("[language.klingon]\nauto_close = false\n");
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].message.contains("klingon"));
+    }
+}

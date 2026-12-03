@@ -131,6 +131,15 @@ impl Document {
     }
 }
 
+/// Writes `bytes` to `path` so that readers see either the old or the new
+/// file, never a partial one (session, recovery copies, settings template).
+pub fn write_file_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_atomically(path, |out| Ok(out.write_all(bytes)?)).map_err(|error| match error {
+        SaveError::Io(error) => error,
+        other => io::Error::other(other.to_string()),
+    })
+}
+
 /// Saving through a symbolic link writes the file it points to and keeps the link.
 fn resolve_symlink(path: &Path) -> PathBuf {
     let is_link = fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
