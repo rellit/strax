@@ -1,7 +1,8 @@
 //! The look of the window chrome from the core theme (docs/DESIGN.md,
 //! "Farben", "Schrift", "Maße und Formen"): colours, fonts, sizes, and the
 //! styles of buttons, cards and menus built from them. Shadows are decided
-//! here and nowhere else, so the remote mode can turn them off in one place.
+//! here and nowhere else, so the remote mode and the software renderer can
+//! turn them off in one place.
 
 use iced::font::Weight;
 use iced::widget::{button, container};
@@ -43,18 +44,19 @@ pub struct Look {
     /// Gemischt (mixed line endings) and other things that must stand out.
     pub warning: Color,
     pub editor_background: Color,
-    /// The theme's shadow, unless the remote mode turned shadows off.
+    /// The theme's shadow, unless shadows are off.
     shadow: Option<Shadow>,
     /// High contrast: surfaces without a colour of their own get a border.
     pub outlined: bool,
 }
 
 impl Look {
-    /// The chrome of `theme` in the interface `font`. With `remote`, no
-    /// shadows: a 1-pixel border stands in (DESIGN.md, "Remote-Modus").
-    pub fn new(theme: &Theme, font: Font, remote: bool) -> Self {
+    /// The chrome of `theme` in the interface `font`. Without `shadows`
+    /// (remote mode, software renderer) a 1-pixel border stands in
+    /// (DESIGN.md, "Bewegung und Remote-Modus").
+    pub fn new(theme: &Theme, font: Font, shadows: bool) -> Self {
         let ui = &theme.ui;
-        let shadow = ui.shadow.filter(|_| !remote).map(|shadow| Shadow {
+        let shadow = ui.shadow.filter(|_| shadows).map(|shadow| Shadow {
             color: color(shadow.color),
             offset: Vector::new(shadow.x, shadow.y),
             blur_radius: shadow.blur,

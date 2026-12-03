@@ -90,6 +90,15 @@ pub fn remote(settings: &Settings) -> bool {
     settings.remote_mode == RemoteMode::On
 }
 
+/// Whether tiny-skia draws, as chosen before the window opened (`main`
+/// sets `ICED_BACKEND`). It gets no shadows: iced_tiny_skia 0.14.1 draws a
+/// shadow without the clip of the redrawn region, so every partial redraw
+/// darkens the card under it a little more. A GPU that fails and hands
+/// over to tiny-skia is noticed after the first frame.
+pub fn software_renderer() -> bool {
+    std::env::var_os("ICED_BACKEND").is_some_and(|backend| backend == "tiny-skia")
+}
+
 /// iced's own widgets (scroll bars, text inputs) in the theme's colours.
 fn iced_theme(look: &Look) -> iced::Theme {
     iced::Theme::custom(

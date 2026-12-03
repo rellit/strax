@@ -181,6 +181,8 @@ pub struct App {
     themes: Themes,
     /// Remote mode: no shadows (DESIGN.md, "Bewegung und Remote-Modus").
     remote: bool,
+    /// tiny-skia draws: no shadows either (see `themes::software_renderer`).
+    software: bool,
     /// The ribbon is drawn; false only while it waits for the first frame.
     ribbon_ready: bool,
     macros: MacroRecorder,
@@ -211,6 +213,7 @@ impl App {
         let font = themes::editor_font(&boot.settings, &loaded.theme);
         let zoom = boot.session.zoom_percent;
         let remote = themes::remote(&boot.settings);
+        let software = themes::software_renderer();
         let mut app = Self {
             persistence: Persistence::new(
                 boot.folders.as_ref(),
@@ -227,10 +230,11 @@ impl App {
             session: boot.session,
             background: Background::default(),
             theme: EditorTheme::new(std::sync::Arc::new(loaded.theme.clone()), font, zoom),
-            look: Look::new(&loaded.theme, font, remote),
+            look: Look::new(&loaded.theme, font, !remote && !software),
             iced_theme: Theme::Dark,
             themes: Themes::default(),
             remote,
+            software,
             ribbon_ready: true,
             macros: MacroRecorder::default(),
             recorded_macro: None,
@@ -506,6 +510,14 @@ impl App {
             return Task::none();
         }
         self.started = true;
+        // A GPU that fails hands over to tiny-skia without asking.
+        let drawn_by = self
+            .window(id)
+            .and_then(|window| window.probe.renderer.get());
+        if drawn_by == Some("tiny-skia") && !self.software {
+            self.software = true;
+            self.look = self.chrome_look();
+        }
         if self.startup.measuring()
             && let Some(window) = self.window(id)
         {

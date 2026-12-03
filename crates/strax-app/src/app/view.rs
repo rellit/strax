@@ -114,6 +114,7 @@ impl App {
 
     /// The chrome look for the current theme.
     pub(super) fn chrome_look(&self) -> Look {
-        Look::new(&self.theme.source, self.interface_font(), self.remote)
+        let shadows = !self.remote && !self.software;
+        Look::new(&self.theme.source, self.interface_font(), shadows)
     }
 }

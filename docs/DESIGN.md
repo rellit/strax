@@ -278,6 +278,7 @@ Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare n
 - Animationen nur für Menüband auf/zu, Suchleiste und Aufklappmenüs: höchstens 120 ms, nur Deckkraft und Position. Nichts wartet auf eine Animation.
 - **Remote-Modus** (VM, RDP, VNC, siehe Konzept): keine Animationen, keine Schatten (stattdessen 1-px-Rand), kein Cursorblinken, kein weiches Scrollen. Abgerundete Ecken bleiben.
 - Schatten und Rundungen müssen im Software-Renderer (tiny-skia) billig sein. Ist ein Schatten messbar teuer, entfällt er dort ganz.
+- **Stand M10:** Im Software-Renderer gibt es vorerst gar keine Schatten (1-px-Rand wie im Remote-Modus). Grund ist ein Fehler in iced_tiny_skia 0.14.1, nicht die Kosten: Der Schatten wird ohne den Ausschnitt des neu gezeichneten Bereichs gemalt, die Fläche darüber aber nur in diesem Ausschnitt. Jedes Teil-Neuzeichnen (etwa beim Überfahren eines Knopfs) dunkelt deshalb die ganze Karte ein Stück nach; nach ein paar Mausbewegungen war das helle Menüband grau. Behebbar mit einer Zeile im Renderer (Ausschnitt-Maske auch beim Schatten übergeben); dafür müsste iced_tiny_skia wie iced_graphics als Kopie gepatcht werden. Mit der GPU (wgpu) bleiben die Schatten.
 
 ## Startzeit
 
