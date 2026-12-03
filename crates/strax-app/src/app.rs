@@ -123,6 +123,9 @@ pub enum Message {
     SystemFontsLoaded(Duration),
     /// A key the editor did not take, or a key while Alt is held.
     Key(window::Id, KeyInput),
+    /// A mouse button went down somewhere in a window (Alt+click is no
+    /// tap on Alt).
+    MousePressed(window::Id),
     /// The left mouse button went up somewhere in a window.
     MouseReleased(window::Id),
     /// The clipboard for Paste.
@@ -153,6 +156,7 @@ impl Message {
                 | Self::ReloadSettings
                 | Self::SystemFontsLoaded(_)
                 | Self::Key(..)
+                | Self::MousePressed(_)
                 | Self::MouseReleased(_)
                 | Self::SystemTheme(_)
                 | Self::Appearance(_)
@@ -363,6 +367,12 @@ impl App {
                 Task::none()
             }
             Message::Key(id, input) => self.on_key(id, input),
+            Message::MousePressed(id) => {
+                if let Some(window) = self.window_mut(id) {
+                    window.chrome.alt_down = false;
+                }
+                Task::none()
+            }
             Message::MouseReleased(id) => {
                 self.on_mouse_released(id);
                 Task::none()
@@ -783,15 +793,17 @@ fn window_event(event: Event, status: event::Status, id: window::Id) -> Option<M
             key: keyboard::Key::Named(Named::Escape),
             ..
         }) => Some(Message::Escape(id)),
-        // Keys the editor did not take go to the chrome (key tips, Ctrl+F1);
-        // with Alt held every key counts, so Alt+key does not show key tips.
+        // Keys the editor did not take go to the chrome (key tips, Ctrl+F1).
+        // With Alt held every key counts, Shift and Ctrl too, so Alt+key,
+        // Shift+Alt+drag and Shift+Alt+I do not show key tips. Otherwise
         // Shift, Ctrl and the logo key alone matter to nobody.
         Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
-            if (status == event::Status::Ignored || modifiers.alt())
-                && !matches!(
-                    key,
-                    keyboard::Key::Named(Named::Shift | Named::Control | Named::Super)
-                ) =>
+            if modifiers.alt()
+                || (status == event::Status::Ignored
+                    && !matches!(
+                        key,
+                        keyboard::Key::Named(Named::Shift | Named::Control | Named::Super)
+                    )) =>
         {
             Some(Message::Key(
                 id,
@@ -816,6 +828,7 @@ fn window_event(event: Event, status: event::Status, id: window::Id) -> Option<M
                 captured: false,
             },
         )),
+        Event::Mouse(mouse::Event::ButtonPressed(_)) => Some(Message::MousePressed(id)),
         Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
             Some(Message::MouseReleased(id))
         }

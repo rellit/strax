@@ -40,8 +40,12 @@ impl App {
         }
         let alone =
             !input.modifiers.control() && !input.modifiers.shift() && !input.modifiers.logo();
-        chrome.alt_down = input.key == alt && alone && !input.captured;
-        if input.captured {
+        // Alt tapped alone shows key tips; any other key in between (Shift
+        // for Shift+Alt+drag, AltGr, a key the editor took) cancels that.
+        // Not on macOS, where Option types characters (Ctrl+F2 there).
+        chrome.alt_down =
+            input.key == alt && alone && !input.captured && !cfg!(target_os = "macos");
+        if input.captured || is_modifier(&input.key) {
             return Task::none();
         }
         match &input.key {
@@ -206,6 +210,21 @@ impl App {
         }
         self.answer(id, super::workspace::Answer::Cancel)
     }
+}
+
+/// Modifier keys reach `on_key` only to cancel a tap on Alt.
+fn is_modifier(key: &Key) -> bool {
+    matches!(
+        key,
+        Key::Named(
+            Named::Alt
+                | Named::AltGraph
+                | Named::Shift
+                | Named::Control
+                | Named::Super
+                | Named::Meta
+        )
+    )
 }
 
 /// The first button of the next group (or the previous with Shift).
