@@ -2337,8 +2337,10 @@ name = "suni-app"
 version = "0.0.1"
 dependencies = [
  "iced",
+ "libc",
  "log",
  "suni-core",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

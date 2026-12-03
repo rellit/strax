@@ -24,6 +24,13 @@ unicode-segmentation = "1.12"
 
 iced = { version = "0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "thread-pool", "x11", "wayland", "advanced"] }
 log = "0.4.22"
+libc = "0.2.191"
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
 
 tempfile = "3.20"
 

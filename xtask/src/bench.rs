@@ -1,0 +1,564 @@
+//! `cargo xtask bench-startup`: starts the release binary several times with
+//! `--bench-startup`, collects its JSON lines and writes median and p95 of
+//! every measure to `docs/spike/results-<os>-<renderer>[-<file>].md`.
+//! Method: docs/spike/MESSMETHODE.md.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::fs;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::{testdata_dir, workspace_root};
+
+/// The file measured unless `--file` says otherwise (GOAL.md: the 100 KB file).
+const DEFAULT_FILE: &str = "utf8-100k.txt";
+/// How long one start may take before it counts as hung.
+const TIMEOUT: Duration = Duration::from_secs(60);
+/// Pause between runs, so the desktop has settled after the last window.
+const PAUSE: Duration = Duration::from_millis(300);
+/// The measures in the order of the start-up phases.
+const MEASURES: &[(&str, &str)] = &[
+    ("t_main_ms", "Prozessstart → `main`"),
+    ("t_document_ms", "Datei geladen (eigener Thread)"),
+    ("t_fonts_ms", "Schriftdatenbank fertig (eigener Thread)"),
+    ("t_first_redraw_ms", "erstes Neuzeichnen des Fensters"),
+    ("t_window_ms", "Fenster offen (Ereignis `Opened`)"),
+    ("t_loaded_ms", "Dokument in der Oberfläche"),
+    ("t_first_draw_ms", "erster Frame mit Text gezeichnet"),
+    ("t_first_frame_ms", "erster Frame mit Text präsentiert"),
+    ("t_editable_ms", "editierbar"),
+    ("fonts_ms", "Dauer Schriftsuche (Systemschriften einlesen)"),
+    ("open_ms", "Dauer Datei laden und dekodieren"),
+    ("rss_mb", "Arbeitsspeicher (RSS) in MiB"),
+];
+
+struct Options {
+    renderer: String,
+    runs: usize,
+    file: PathBuf,
+    build: bool,
+    /// Appended to the result file name, for variants such as another
+    /// `WGPU_BACKEND` (the child process inherits the environment).
+    label: Option<String>,
+}
+
+fn parse(args: &[String]) -> Result<Options, String> {
+    let mut options = Options {
+        renderer: "auto".into(),
+        runs: 20,
+        file: testdata_dir().join(DEFAULT_FILE),
+        build: true,
+        label: None,
+    };
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let mut value = || {
+            args.next()
+                .cloned()
+                .ok_or_else(|| format!("{arg} needs a value"))
+        };
+        match arg.as_str() {
+            "--renderer" => {
+                options.renderer = value()?;
+                if !["auto", "gpu", "software"].contains(&options.renderer.as_str()) {
+                    return Err("--renderer needs auto, gpu or software".into());
+                }
+            }
+            "--runs" => {
+                options.runs = value()?
+                    .parse()
+                    .ok()
+                    .filter(|&runs| runs > 0)
+                    .ok_or("--runs needs a positive number")?;
+            }
+            "--file" => options.file = PathBuf::from(value()?),
+            "--no-build" => options.build = false,
+            "--label" => options.label = Some(value()?),
+            other => return Err(format!("unknown option {other}")),
+        }
+    }
+    Ok(options)
+}
+
+pub fn bench_startup(args: &[String]) -> Result<(), String> {
+    let options = parse(args)?;
+    if !options.file.exists() {
+        return Err(format!(
+            "{} is missing: run `cargo xtask gen-testdata` first",
+            options.file.display()
+        ));
+    }
+    if options.build {
+        let status = Command::new(env!("CARGO"))
+            .args(["build", "--release", "--package", "suni-app"])
+            .current_dir(workspace_root())
+            .status()
+            .map_err(|error| format!("cannot run cargo build: {error}"))?;
+        if !status.success() {
+            return Err("cargo build --release failed".into());
+        }
+    }
+    let binary = binary_path()?;
+
+    let mut runs = Vec::new();
+    for run in 1..=options.runs {
+        std::thread::sleep(PAUSE);
+        let line = run_once(&binary, &options)?;
+        eprintln!("run {run}/{}: {line}", options.runs);
+        runs.push((line.clone(), parse_flat_json(&line)?));
+    }
+
+    let report = report(&options, &binary, &runs);
+    let path = results_path(&options);
+    fs::write(&path, report).map_err(|error| format!("{}: {error}", path.display()))?;
+    println!("{}", path.display());
+    Ok(())
+}
+
+/// The program name from `[[bin]] name` in crates/suni-app/Cargo.toml, the
+/// one place it is defined.
+fn binary_path() -> Result<PathBuf, String> {
+    let manifest_path = workspace_root().join("crates/suni-app/Cargo.toml");
+    let manifest = fs::read_to_string(&manifest_path)
+        .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
+    let after_bin = manifest
+        .split("[[bin]]")
+        .nth(1)
+        .ok_or("no [[bin]] section in crates/suni-app/Cargo.toml")?;
+    let name = after_bin
+        .lines()
+        .map(str::trim)
+        .find_map(|line| line.strip_prefix("name"))
+        .and_then(|rest| rest.split('"').nth(1))
+        .ok_or("no name in the [[bin]] section")?;
+    Ok(workspace_root()
+        .join("target/release")
+        .join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
+}
+
+fn run_once(binary: &Path, options: &Options) -> Result<String, String> {
+    let t0 = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_nanos();
+    let mut child = Command::new(binary)
+        .args(["--renderer", &options.renderer, "--bench-startup"])
+        .arg(&options.file)
+        .env("SUNI_BENCH_T0_NS", t0.to_string())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("cannot start {}: {error}", binary.display()))?;
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+            break status;
+        }
+        if started.elapsed() > TIMEOUT {
+            let _ = child.kill();
+            return Err(format!("no result after {TIMEOUT:?}"));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+    if let Some(mut out) = child.stdout.take() {
+        let _ = out.read_to_string(&mut stdout);
+    }
+    if let Some(mut err) = child.stderr.take() {
+        let _ = err.read_to_string(&mut stderr);
+    }
+    let line = stdout.lines().find(|line| line.starts_with('{'));
+    match line {
+        Some(line) if status.success() => Ok(line.to_string()),
+        _ => Err(format!("run failed ({status}): {}", stderr.trim())),
+    }
+}
+
+/// Values of one flat JSON object: numbers, strings or null.
+#[derive(Debug, Clone, PartialEq)]
+enum Value {
+    Number(f64),
+    Text(String),
+    Null,
+}
+
+fn parse_flat_json(line: &str) -> Result<BTreeMap<String, Value>, String> {
+    let error = || format!("not a flat JSON object: {line}");
+    let body = line
+        .trim()
+        .strip_prefix('{')
+        .and_then(|rest| rest.strip_suffix('}'))
+        .ok_or_else(error)?;
+    let mut values = BTreeMap::new();
+    let mut chars = body.chars().peekable();
+    let read_string = |chars: &mut std::iter::Peekable<std::str::Chars<'_>>| {
+        let mut text = String::new();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '"' => return Some(text),
+                '\\' => match chars.next()? {
+                    'u' => {
+                        let hex: String = chars.by_ref().take(4).collect();
+                        text.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+                    }
+                    other => text.push(other),
+                },
+                ch => text.push(ch),
+            }
+        }
+        None
+    };
+    loop {
+        match chars.next() {
+            None => break,
+            Some('"') => {}
+            Some(_) => return Err(error()),
+        }
+        let key = read_string(&mut chars).ok_or_else(error)?;
+        if chars.next() != Some(':') {
+            return Err(error());
+        }
+        let value = if chars.peek() == Some(&'"') {
+            chars.next();
+            Value::Text(read_string(&mut chars).ok_or_else(error)?)
+        } else {
+            let raw: String = std::iter::from_fn(|| chars.next_if(|&ch| ch != ',')).collect();
+            match raw.as_str() {
+                "null" => Value::Null,
+                number => Value::Number(number.parse().map_err(|_| error())?),
+            }
+        };
+        values.insert(key, value);
+        match chars.next() {
+            None => break,
+            Some(',') => {}
+            Some(_) => return Err(error()),
+        }
+    }
+    Ok(values)
+}
+
+fn results_path(options: &Options) -> PathBuf {
+    let stem = options
+        .file
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let suffix = if options
+        .file
+        .file_name()
+        .is_some_and(|name| name == DEFAULT_FILE)
+    {
+        String::new()
+    } else {
+        format!("-{stem}")
+    };
+    let label = options
+        .label
+        .as_ref()
+        .map(|label| format!("-{label}"))
+        .unwrap_or_default();
+    workspace_root().join("docs/spike").join(format!(
+        "results-{}-{}{suffix}{label}.md",
+        std::env::consts::OS,
+        options.renderer
+    ))
+}
+
+/// Median and 95th percentile (nearest rank).
+fn statistics(mut values: Vec<f64>) -> Option<(f64, f64, f64, f64)> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(f64::total_cmp);
+    let rank =
+        |p: f64| values[((p * values.len() as f64).ceil() as usize).clamp(1, values.len()) - 1];
+    let median = if values.len() % 2 == 1 {
+        values[values.len() / 2]
+    } else {
+        (values[values.len() / 2 - 1] + values[values.len() / 2]) / 2.0
+    };
+    Some((median, rank(0.95), values[0], values[values.len() - 1]))
+}
+
+fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Value>)]) -> String {
+    let first = &runs[0].1;
+    let text = |key: &str| match first.get(key) {
+        Some(Value::Text(text)) if !text.is_empty() => text.clone(),
+        _ => "–".into(),
+    };
+    let number = |values: &BTreeMap<String, Value>, key: &str| match values.get(key) {
+        Some(Value::Number(number)) => Some(*number),
+        _ => None,
+    };
+    let size = fs::metadata(binary).map(|meta| meta.len()).unwrap_or(0);
+    let file_size = fs::metadata(&options.file)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "# Startzeit: {} / {}\n",
+        std::env::consts::OS,
+        options.renderer
+    );
+    let _ = writeln!(
+        out,
+        "Erzeugt mit `cargo xtask bench-startup --renderer {} --runs {}{}`. Messmethode: `docs/spike/MESSMETHODE.md`. Alle Zeiten in Millisekunden ab Prozessstart (t0).\n",
+        options.renderer,
+        options.runs,
+        file_option(options)
+    );
+    let _ = writeln!(out, "| Angabe | Wert |\n| --- | --- |");
+    let rows = [
+        ("Datum (UTC)", today()),
+        ("System", system_description()),
+        ("Prozessor", cpu_description()),
+        ("Anzeige", display_description()),
+        (
+            "Renderer",
+            format!("{} (angefordert: {})", text("renderer"), options.renderer),
+        ),
+        (
+            "wgpu-Backend",
+            match std::env::var("WGPU_BACKEND") {
+                Ok(allowed) => format!("{} (erlaubt: `WGPU_BACKEND={allowed}`)", text("backend")),
+                Err(_) => text("backend"),
+            },
+        ),
+        (
+            "Adapter",
+            format!("{} (Quelle: {})", text("adapter"), text("adapter_source")),
+        ),
+        ("Schrift", text("font")),
+        ("t0-Quelle", text("t0")),
+        (
+            "Datei",
+            format!(
+                "`{}` ({} Bytes, {} Zeilen)",
+                options
+                    .file
+                    .strip_prefix(workspace_root())
+                    .unwrap_or(&options.file)
+                    .display(),
+                file_size,
+                number(first, "lines").map_or("–".into(), |lines| format!("{lines:.0}"))
+            ),
+        ),
+        ("Läufe", runs.len().to_string()),
+        (
+            "Programm",
+            format!("{} Bytes, Commit {}", size, git_commit()),
+        ),
+    ];
+    for (name, value) in rows {
+        let _ = writeln!(out, "| {name} | {value} |");
+    }
+
+    let _ = writeln!(
+        out,
+        "\n| Messgröße | Bedeutung | Median | p95 | Min | Max | 1. Lauf |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |"
+    );
+    for (key, meaning) in MEASURES {
+        let values: Vec<f64> = runs
+            .iter()
+            .filter_map(|(_, run)| number(run, key))
+            .collect();
+        let first_run = number(first, key).map_or("–".into(), |value| format!("{value:.1}"));
+        match statistics(values) {
+            Some((median, p95, min, max)) => {
+                let _ = writeln!(
+                    out,
+                    "| `{key}` | {meaning} | {median:.1} | {p95:.1} | {min:.1} | {max:.1} | {first_run} |"
+                );
+            }
+            None => {
+                let _ = writeln!(out, "| `{key}` | {meaning} | – | – | – | – | – |");
+            }
+        }
+    }
+
+    let editable: Vec<f64> = runs
+        .iter()
+        .filter_map(|(_, run)| number(run, "t_editable_ms"))
+        .collect();
+    if let Some((median, p95, _, _)) = statistics(editable) {
+        let verdict = |value: f64| {
+            if value < 150.0 {
+                "erreicht"
+            } else {
+                "verfehlt"
+            }
+        };
+        let _ = writeln!(
+            out,
+            "\nZiel „Kaltstart bis editierbar < 150 ms“: Median {median:.1} ms – {}; p95 {p95:.1} ms – {}. Die Läufe sind Warmstarts (Programm und Datei im Dateicache).",
+            verdict(median),
+            verdict(p95)
+        );
+    }
+
+    let _ = writeln!(
+        out,
+        "\n<details><summary>Rohdaten (JSON je Lauf)</summary>\n\n```json"
+    );
+    for (line, _) in runs {
+        let _ = writeln!(out, "{line}");
+    }
+    let _ = writeln!(out, "```\n\n</details>");
+    out
+}
+
+/// The optional parts of the command line, so the run can be repeated.
+fn file_option(options: &Options) -> String {
+    let mut text = String::new();
+    if options
+        .file
+        .file_name()
+        .is_none_or(|name| name != DEFAULT_FILE)
+    {
+        let file = options
+            .file
+            .strip_prefix(workspace_root())
+            .unwrap_or(&options.file);
+        text.push_str(&format!(" --file {}", file.display()));
+    }
+    if let Some(label) = &options.label {
+        text.push_str(&format!(" --label {label}"));
+    }
+    if let Ok(backend) = std::env::var("WGPU_BACKEND") {
+        text = format!("{text}` mit `WGPU_BACKEND={backend}");
+    }
+    text
+}
+
+fn today() -> String {
+    let days = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|since| since.as_secs() / 86_400)
+        .unwrap_or(0) as i64;
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+fn command_output(program: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new(program).args(args).output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (output.status.success() && !text.is_empty()).then_some(text)
+}
+
+fn system_description() -> String {
+    let description = if cfg!(target_os = "linux") {
+        let name = fs::read_to_string("/etc/os-release")
+            .ok()
+            .and_then(|release| {
+                release
+                    .lines()
+                    .find_map(|line| line.strip_prefix("PRETTY_NAME="))
+                    .map(|name| name.trim_matches('"').to_string())
+            });
+        let kernel = command_output("uname", &["-r"]);
+        match (name, kernel) {
+            (Some(name), Some(kernel)) => Some(format!("{name}, Kernel {kernel}")),
+            (name, kernel) => name.or(kernel),
+        }
+    } else if cfg!(target_os = "macos") {
+        command_output("sw_vers", &["-productVersion"]).map(|version| format!("macOS {version}"))
+    } else if cfg!(windows) {
+        command_output("cmd", &["/C", "ver"])
+    } else {
+        None
+    };
+    description.unwrap_or_else(|| std::env::consts::OS.into())
+}
+
+fn cpu_description() -> String {
+    let description = if cfg!(target_os = "linux") {
+        fs::read_to_string("/proc/cpuinfo").ok().and_then(|info| {
+            info.lines()
+                .find(|line| line.starts_with("model name"))
+                .and_then(|line| line.split(':').nth(1))
+                .map(|name| name.trim().to_string())
+        })
+    } else if cfg!(target_os = "macos") {
+        command_output("sysctl", &["-n", "machdep.cpu.brand_string"])
+    } else {
+        std::env::var("PROCESSOR_IDENTIFIER").ok()
+    };
+    let threads = std::thread::available_parallelism().map_or(0, usize::from);
+    format!(
+        "{}, {threads} Threads",
+        description.unwrap_or_else(|| "unbekannt".into())
+    )
+}
+
+fn display_description() -> String {
+    if cfg!(target_os = "linux") {
+        let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+        format!(
+            "{} ({}), Fenster über {}",
+            if session.is_empty() { "?" } else { &session },
+            if desktop.is_empty() { "?" } else { &desktop },
+            if wayland { "Wayland" } else { "X11" }
+        )
+    } else {
+        "Desktop des Systems".into()
+    }
+}
+
+fn git_commit() -> String {
+    let commit = command_output("git", &["rev-parse", "--short", "HEAD"]).unwrap_or("?".into());
+    let dirty = command_output("git", &["status", "--porcelain", "--untracked-files=no"])
+        .is_some_and(|status| !status.is_empty());
+    if dirty {
+        format!("{commit} (mit lokalen Änderungen)")
+    } else {
+        commit
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flat_json_lines_are_parsed() {
+        let values =
+            parse_flat_json(r#"{"renderer":"wgpu","adapter":"A \"B\" ä","t_ms":12.5,"x":null}"#)
+                .unwrap();
+        assert_eq!(values["renderer"], Value::Text("wgpu".into()));
+        assert_eq!(values["adapter"], Value::Text("A \"B\" ä".into()));
+        assert_eq!(values["t_ms"], Value::Number(12.5));
+        assert_eq!(values["x"], Value::Null);
+        assert!(parse_flat_json("not json").is_err());
+    }
+
+    #[test]
+    fn median_and_p95_use_nearest_rank() {
+        let values: Vec<f64> = (1..=20).map(f64::from).collect();
+        let (median, p95, min, max) = statistics(values).unwrap();
+        assert_eq!((median, p95, min, max), (10.5, 19.0, 1.0, 20.0));
+        assert_eq!(statistics(vec![7.0]).unwrap(), (7.0, 7.0, 7.0, 7.0));
+    }
+
+    #[test]
+    fn dates_are_civil() {
+        assert_eq!(today().len(), 10);
+    }
+}

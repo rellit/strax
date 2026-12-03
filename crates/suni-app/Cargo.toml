@@ -17,5 +17,12 @@ suni-core.workspace = true
 iced.workspace = true
 log.workspace = true
 
+# Process start time and memory for --bench-startup (src/measure.rs).
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [lints]
 workspace = true

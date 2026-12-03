@@ -1,35 +1,65 @@
 //! Suni: a lean text editor that starts in under 150 ms.
 
 mod editor;
+mod measure;
 mod theme;
 
 use std::cell::Cell;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use iced::futures::channel::oneshot;
-use iced::{Element, Font, Size, Task, Theme};
+use iced::{Element, Font, Size, Subscription, Task, Theme, window};
 
 use suni_app::keymap::Action;
 use suni_core::{Document, Loaded, SaveError};
 
 use crate::editor::Editor;
+use crate::measure::{Clock, FrameProbe, Json};
 use crate::theme::{EDITOR_FONT_CANDIDATES, EditorTheme};
 
 /// The program name; defined once in crates/suni-app/Cargo.toml (`[[bin]]`).
 const BIN_NAME: &str = env!("CARGO_BIN_NAME");
 
 const USAGE: &str = "\
-Usage: {bin} [FILE]
+Usage: {bin} [OPTIONS] [FILE]
 
 Opens FILE, or an empty document without one.
 
 Options:
-  -h, --help       Show this help
-  -V, --version    Show the version";
+      --renderer <auto|gpu|software>
+                             gpu: wgpu only; software: tiny-skia only;
+                             auto: wgpu, falling back to tiny-skia (default)
+      --verbose              Print renderer, graphics backend, adapter and
+                             start-up times to stderr
+      --bench-startup <FILE> Open FILE, print one JSON line with start-up
+                             times to stdout and quit
+  -h, --help                 Show this help
+  -V, --version              Show the version";
+
+/// The wgpu backends per platform: DirectX 12 only on Windows (a Vulkan
+/// instance costs several hundred milliseconds there), Metal on macOS, Vulkan
+/// elsewhere. Without Vulkan, `auto` falls back to the software renderer.
+///
+/// "vulkan,gl" would add OpenGL as a fallback, but wgpu then creates both
+/// instances on every start, even when Vulkan works: measured on Linux (RX 480,
+/// RADV, 5 runs each) the window came ~20 ms later and the process used
+/// ~26 MB more (docs/spike/results-linux-gpu-log-100k-vulkan-gl.md). OpenGL is
+/// still available with `WGPU_BACKEND=gl`.
+const WGPU_BACKENDS: &str = if cfg!(windows) {
+    "dx12"
+} else if cfg!(target_os = "macos") {
+    "metal"
+} else {
+    "vulkan"
+};
 
 fn main() -> iced::Result {
+    let clock = Clock::start();
+    let t_main = Instant::now();
     let args = match Args::parse(std::env::args_os().skip(1)) {
         Ok(args) => args,
         Err(Exit { message, code }) => {
@@ -41,30 +71,67 @@ fn main() -> iced::Result {
             std::process::exit(code);
         }
     };
+    configure_renderer(args.renderer);
+    if args.verbose {
+        AdapterLog::install();
+    }
 
     // Fonts and file are loaded on their own threads while the main thread
     // creates the window and the renderer.
     let opened = open_in_background(args.file.clone());
-    let boot = Cell::new(Some((args, opened)));
+    let startup = Startup {
+        clock,
+        t_main,
+        t_window: None,
+        t_loaded: None,
+        fonts: None,
+        document: None,
+        probe: FrameProbe::default(),
+        renderer_requested: args.renderer.map_or("default", Renderer::name),
+        bench: args.bench,
+        verbose: args.verbose,
+    };
+    let boot = Cell::new(Some((args, opened, startup)));
 
     iced::application(
         move || {
-            let (args, opened) = boot.take().expect("the application boots once");
-            App::boot(args, opened)
+            let (args, opened, startup) = boot.take().expect("the application boots once");
+            App::boot(args, opened, startup)
         },
         App::update,
         App::view,
     )
     .title(App::title)
     .style(App::style)
+    .subscription(App::subscription)
     .window_size(Size::new(1200.0, 800.0))
     .run()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Renderer {
+    Auto,
+    Gpu,
+    Software,
+}
+
+impl Renderer {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Gpu => "gpu",
+            Self::Software => "software",
+        }
+    }
 }
 
 /// Command line.
 #[derive(Debug, Default)]
 struct Args {
     file: Option<PathBuf>,
+    renderer: Option<Renderer>,
+    verbose: bool,
+    bench: bool,
 }
 
 /// Leave without starting: help, version or a usage error.
@@ -81,22 +148,47 @@ impl Args {
         };
         let mut parsed = Args::default();
         let mut only_files = false;
-        for arg in args {
-            match arg.to_str() {
-                Some("-h" | "--help") if !only_files => {
+        let mut args = args.peekable();
+        while let Some(arg) = args.next() {
+            let option = if only_files { None } else { arg.to_str() };
+            match option {
+                Some("-h" | "--help") => {
                     return Err(Exit {
                         message: USAGE.replace("{bin}", BIN_NAME),
                         code: 0,
                     });
                 }
-                Some("-V" | "--version") if !only_files => {
+                Some("-V" | "--version") => {
                     return Err(Exit {
                         message: format!("{BIN_NAME} {}", env!("CARGO_PKG_VERSION")),
                         code: 0,
                     });
                 }
-                Some("--") if !only_files => only_files = true,
-                Some(option) if option.starts_with('-') && !only_files => {
+                Some("--") => only_files = true,
+                Some("--verbose") => parsed.verbose = true,
+                Some("--renderer") => {
+                    let value = args.next().and_then(|value| value.into_string().ok());
+                    parsed.renderer = Some(match value.as_deref() {
+                        Some("auto") => Renderer::Auto,
+                        Some("gpu") => Renderer::Gpu,
+                        Some("software") => Renderer::Software,
+                        _ => {
+                            return Err(usage_error(
+                                "--renderer needs auto, gpu or software".into(),
+                            ));
+                        }
+                    });
+                }
+                Some("--bench-startup") => {
+                    let Some(file) = args.next() else {
+                        return Err(usage_error("--bench-startup needs a file".into()));
+                    };
+                    parsed.bench = true;
+                    if parsed.file.replace(PathBuf::from(file)).is_some() {
+                        return Err(usage_error("only one file can be opened".into()));
+                    }
+                }
+                Some(option) if option.starts_with('-') => {
                     return Err(usage_error(format!("unknown option '{option}'")));
                 }
                 _ if parsed.file.is_some() => {
@@ -109,12 +201,119 @@ impl Args {
     }
 }
 
+/// Sets the environment variables iced and wgpu read when they create the
+/// renderer (checked in the sources of iced 0.14 and wgpu 27).
+fn configure_renderer(renderer: Option<Renderer>) {
+    use std::env;
+    let wgpu_backends = if cfg!(any(windows, target_os = "macos")) {
+        // Fixed: never Vulkan or OpenGL on Windows, Metal on macOS.
+        Some(WGPU_BACKENDS)
+    } else {
+        // Elsewhere an explicit choice is kept for experiments.
+        env::var_os("WGPU_BACKEND")
+            .is_none()
+            .then_some(WGPU_BACKENDS)
+    };
+    // SAFETY: this runs at the start of `main`, before any other thread is
+    // started, so nothing can read the environment at the same time.
+    unsafe {
+        match renderer {
+            // iced tries wgpu first and falls back to tiny-skia.
+            Some(Renderer::Auto) => env::remove_var("ICED_BACKEND"),
+            Some(Renderer::Gpu) => env::set_var("ICED_BACKEND", "wgpu"),
+            Some(Renderer::Software) => env::set_var("ICED_BACKEND", "tiny-skia"),
+            None => {}
+        }
+        if let Some(backends) = wgpu_backends {
+            env::set_var("WGPU_BACKEND", backends);
+        }
+        // A text editor does not need the discrete GPU of a laptop; waking it
+        // up costs start-up time and battery.
+        if env::var_os("WGPU_POWER_PREF").is_none() {
+            env::set_var("WGPU_POWER_PREF", "low");
+        }
+    }
+}
+
+/// The wgpu adapter as iced_wgpu reports it at info level ("Selected: …").
+/// Only installed with `--verbose`: at info level iced_wgpu also enumerates
+/// every adapter, which would distort `--bench-startup`.
+struct AdapterLog;
+
+static SELECTED_ADAPTER: OnceLock<(String, String)> = OnceLock::new();
+
+impl AdapterLog {
+    fn install() {
+        static LOGGER: AdapterLog = AdapterLog;
+        if log::set_logger(&LOGGER).is_ok() {
+            log::set_max_level(log::LevelFilter::Info);
+        }
+    }
+}
+
+impl log::Log for AdapterLog {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.level() <= log::Level::Warn
+            || (metadata.level() <= log::Level::Info && metadata.target().starts_with("iced_wgpu"))
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let message = record.args().to_string();
+        if let Some(info) = message.strip_prefix("Selected: ") {
+            // The adapter info in Debug format: `name: "…",` and `backend: …,`.
+            let field = |key: &str, quoted: bool| {
+                let start = info.find(key)? + key.len();
+                let rest = &info[start..];
+                let end = rest.find(if quoted { '"' } else { ',' })?;
+                Some(rest[..end].trim().to_string())
+            };
+            if let (Some(name), Some(backend)) =
+                (field("name: \"", true), field("backend: ", false))
+            {
+                let _ = SELECTED_ADAPTER.set((backend.to_lowercase(), name));
+            }
+        } else if record.level() <= log::Level::Warn {
+            eprintln!("{BIN_NAME}: {}: {message}", record.target());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+/// Asks wgpu which adapter it picks with the same settings. Runs after the
+/// measurement, so its cost does not count.
+fn probe_wgpu_adapter() -> Option<(String, String)> {
+    use iced::wgpu;
+    let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
+    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        backends,
+        ..Default::default()
+    });
+    let adapter =
+        iced::futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference:
+                wgpu::PowerPreference::from_env().unwrap_or(wgpu::PowerPreference::HighPerformance),
+            compatible_surface: None,
+            force_fallback_adapter: false,
+        }))
+        .ok()?;
+    let info = adapter.get_info();
+    Some((format!("{:?}", info.backend).to_lowercase(), info.name))
+}
+
 /// What the background threads deliver.
 #[derive(Debug)]
 struct Opened {
     content: Content,
     /// The editor font family found on the system.
     font_family: Option<&'static str>,
+    /// When the font database was ready and how long building it took.
+    fonts: (Instant, Duration),
+    /// When the document was ready and how long loading it took.
+    document: (Instant, Duration),
 }
 
 #[derive(Debug)]
@@ -129,17 +328,27 @@ fn open_in_background(file: Option<PathBuf>) -> oneshot::Receiver<Opened> {
     let (sender, receiver) = oneshot::channel();
     let fonts = thread::Builder::new()
         .name("fonts".into())
-        .spawn(load_fonts)
+        .spawn(|| {
+            let start = Instant::now();
+            let family = load_fonts();
+            (family, (Instant::now(), start.elapsed()))
+        })
         .expect("spawn font thread");
     thread::Builder::new()
         .name("open".into())
         .spawn(move || {
+            let start = Instant::now();
             let content = open(file.as_deref());
-            let font_family = fonts.join().ok().flatten();
+            let document = (Instant::now(), start.elapsed());
+            let (font_family, fonts) = fonts
+                .join()
+                .unwrap_or((None, (Instant::now(), Duration::ZERO)));
             // The receiver is gone only if the window was already closed.
             let _ = sender.send(Opened {
                 content,
                 font_family,
+                fonts,
+                document,
             });
         })
         .expect("spawn open thread");
@@ -174,33 +383,121 @@ fn open(file: Option<&Path>) -> Content {
     }
 }
 
+/// Start-up milestones (GOAL.md, Z5). Collected only with `--bench-startup`
+/// or `--verbose`.
+struct Startup {
+    clock: Clock,
+    t_main: Instant,
+    t_window: Option<Instant>,
+    /// When the loaded document reached the user interface.
+    t_loaded: Option<Instant>,
+    fonts: Option<(Instant, Duration)>,
+    document: Option<(Instant, Duration)>,
+    probe: FrameProbe,
+    renderer_requested: &'static str,
+    bench: bool,
+    verbose: bool,
+}
+
+impl Startup {
+    fn measuring(&self) -> bool {
+        self.bench || self.verbose
+    }
+
+    fn report(&self, content: &Content, font: Option<&str>) -> String {
+        let ms = |at: Option<Instant>| at.map(|at| self.clock.ms(at));
+        let duration = |d: Option<Duration>| d.map(|d| d.as_secs_f64() * 1000.0);
+        let renderer = self.probe.renderer.get().unwrap_or("none");
+        let adapter = if renderer == "wgpu" {
+            SELECTED_ADAPTER
+                .get()
+                .cloned()
+                .map(|adapter| (adapter, "log"))
+                .or_else(|| probe_wgpu_adapter().map(|adapter| (adapter, "probe")))
+        } else {
+            None
+        };
+        let ((backend, adapter_name), adapter_source) =
+            adapter.unwrap_or(((String::new(), String::new()), ""));
+        let (bytes, lines) = match content {
+            Content::Ready(document) => (
+                document
+                    .path()
+                    .and_then(|path| std::fs::metadata(path).ok())
+                    .map(|meta| meta.len() as f64),
+                Some(document.len_lines() as f64),
+            ),
+            _ => (None, None),
+        };
+        let first_frame = self.probe.presented.get();
+        Json::default()
+            .text("renderer", renderer)
+            .text("renderer_requested", self.renderer_requested)
+            .text("backend", &backend)
+            .text("adapter", &adapter_name)
+            .text("adapter_source", adapter_source)
+            .text("t0", self.clock.source)
+            .number("t_main_ms", ms(Some(self.t_main)))
+            .number("t_window_ms", ms(self.t_window))
+            .number("t_first_redraw_ms", ms(self.probe.first_redraw.get()))
+            .number("t_fonts_ms", ms(self.fonts.map(|f| f.0)))
+            .number("fonts_ms", duration(self.fonts.map(|f| f.1)))
+            .number("t_document_ms", ms(self.document.map(|d| d.0)))
+            .number("open_ms", duration(self.document.map(|d| d.1)))
+            .number("t_loaded_ms", ms(self.t_loaded))
+            .number("t_first_draw_ms", ms(self.probe.first_text_draw.get()))
+            .number("t_first_frame_ms", ms(first_frame))
+            .number("t_editable_ms", ms(first_frame))
+            .number("rss_mb", measure::rss_mb())
+            .number("file_bytes", bytes)
+            .number("lines", lines)
+            .text("font", font.unwrap_or("default monospace"))
+            .text("os", std::env::consts::OS)
+            .text("version", env!("CARGO_PKG_VERSION"))
+            .finish()
+    }
+}
+
 struct App {
     /// File name for the title while the file is still loading.
     file_name: Option<String>,
     content: Content,
     theme: EditorTheme,
+    /// The editor font found on the system, if any.
+    font_family: Option<&'static str>,
     /// A message for the user, e.g. why saving failed. Cleared by the next edit.
     notice: Option<String>,
+    startup: Startup,
 }
 
 #[derive(Debug)]
 enum Message {
     Opened(Box<Opened>),
     Action(Action),
+    WindowOpened,
+    FirstFramePresented,
 }
 
 impl App {
-    fn boot(args: Args, opened: oneshot::Receiver<Opened>) -> (Self, Task<Message>) {
+    fn boot(
+        args: Args,
+        opened: oneshot::Receiver<Opened>,
+        startup: Startup,
+    ) -> (Self, Task<Message>) {
         let app = Self {
             file_name: args.file.as_deref().map(file_name),
             content: Content::Loading,
             theme: EditorTheme::dark(Font::MONOSPACE),
+            font_family: None,
             notice: None,
+            startup,
         };
         let task = Task::perform(opened, |opened| {
-            Message::Opened(Box::new(opened.unwrap_or(Opened {
+            Message::Opened(Box::new(opened.unwrap_or_else(|_| Opened {
                 content: Content::Unavailable("loading stopped unexpectedly".into()),
                 font_family: None,
+                fonts: (Instant::now(), Duration::ZERO),
+                document: (Instant::now(), Duration::ZERO),
             })))
         });
         (app, task)
@@ -209,10 +506,32 @@ impl App {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Opened(opened) => {
+                let opened = *opened;
+                self.startup.t_loaded = Some(Instant::now());
                 if let Some(family) = opened.font_family {
                     self.theme.font = Font::with_name(family);
                 }
+                self.font_family = opened.font_family;
+                self.startup.fonts = Some(opened.fonts);
+                self.startup.document = Some(opened.document);
                 self.content = opened.content;
+                if self.startup.bench
+                    && let Content::Unavailable(reason) = &self.content
+                {
+                    eprintln!("{BIN_NAME}: cannot measure: {reason}");
+                    std::process::exit(1);
+                }
+            }
+            Message::WindowOpened => {
+                self.startup.t_window.get_or_insert_with(Instant::now);
+            }
+            Message::FirstFramePresented => {
+                let report = self.startup.report(&self.content, self.font_family);
+                if self.startup.bench {
+                    println!("{report}");
+                    return iced::exit();
+                }
+                eprintln!("{BIN_NAME}: {report}");
             }
             Message::Action(action) => {
                 let Content::Ready(document) = &mut self.content else {
@@ -246,7 +565,22 @@ impl App {
             Content::Ready(document) => (Some(document), self.notice.as_deref()),
             Content::Unavailable(message) => (None, Some(message.as_str())),
         };
-        Editor::new(document, notice, &self.theme, Message::Action).into()
+        let editor = Editor::new(document, notice, &self.theme, Message::Action);
+        if self.startup.measuring() {
+            editor
+                .probe(&self.startup.probe, || Message::FirstFramePresented)
+                .into()
+        } else {
+            editor.into()
+        }
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        if self.startup.measuring() && self.startup.t_window.is_none() {
+            window::open_events().map(|_| Message::WindowOpened)
+        } else {
+            Subscription::none()
+        }
     }
 
     fn title(&self) -> String {

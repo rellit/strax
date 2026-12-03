@@ -1,5 +1,7 @@
 //! Development helpers for Suni. Run with `cargo xtask <command>`.
 
+mod bench;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -9,10 +11,16 @@ usage: cargo xtask <command>
 
 commands:
   check-core-deps   fail if suni-core depends on a GUI, window or graphics crate
-  gen-testdata      write the test files to testdata/generated/";
+  gen-testdata      write the test files to testdata/generated/
+  bench-startup     start the release build repeatedly and write median and p95
+                    of the start-up times to docs/spike/results-<os>-<renderer>.md
+                    [--renderer auto|gpu|software] [--runs 20] [--file PATH]
+                    [--no-build] [--label NAME]";
 
 /// Size of the large log file (Leistungsziel: 100 MB bis erste Ansicht < 1 s).
 const LOG_SIZE: u64 = 100 * 1024 * 1024;
+/// Size of the ASCII-only log, the same as the 100 KB UTF-8 fixture.
+const SMALL_LOG_SIZE: u64 = suni_testdata::SMALL_SIZE as u64;
 /// Size of the file that is one long line.
 const LONG_LINE_SIZE: usize = 1024 * 1024;
 
@@ -31,6 +39,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("check-core-deps") => check_core_deps(),
         Some("gen-testdata") => gen_testdata(),
+        Some("bench-startup") => bench::bench_startup(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -104,6 +113,11 @@ fn gen_testdata() -> Result<(), String> {
         fs::write(&path, &fixture.bytes).map_err(|error| io(&path, error))?;
         println!("{:>12} bytes  {}", fixture.bytes.len(), path.display());
     }
+    // Same size as utf8-100k.txt, but ASCII only: shows what the font
+    // fallback for other scripts costs.
+    let small_log = dir.join("log-100k.log");
+    suni_testdata::write_log(&small_log, SMALL_LOG_SIZE).map_err(|error| io(&small_log, error))?;
+    println!("{SMALL_LOG_SIZE:>12} bytes  {}", small_log.display());
     let log = dir.join("log-100mb.log");
     suni_testdata::write_log(&log, LOG_SIZE).map_err(|error| io(&log, error))?;
     println!("{LOG_SIZE:>12} bytes  {}", log.display());

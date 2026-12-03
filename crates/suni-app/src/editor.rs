@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Instant;
 
 use iced::advanced::graphics::text::Paragraph;
 use iced::advanced::input_method::{self, InputMethod};
@@ -27,6 +28,7 @@ use suni_app::display::{DisplayLine, cell_of};
 use suni_app::keymap::{self, Action, KeyPress, NamedKey};
 use suni_core::{Command, Document, Motion};
 
+use crate::measure::FrameProbe;
 use crate::theme::EditorTheme;
 
 /// Cells shaped beyond the visible part of a line, on each side. Windows are
@@ -35,12 +37,18 @@ const CELL_MARGIN: usize = 32;
 /// Lines scrolled per notch of the mouse wheel.
 const WHEEL_LINES: f64 = 3.0;
 
+/// The start-up probe and the message that reports the presented frame.
+type Probe<'a, Message> = (&'a FrameProbe, fn() -> Message);
+
 /// Draws a document, or a notice if there is none, and turns input into actions.
 pub struct Editor<'a, Message> {
     document: Option<&'a Document>,
     notice: Option<&'a str>,
     theme: &'a EditorTheme,
     on_action: fn(Action) -> Message,
+    /// Start-up measurement: notes the first frame with text and reports
+    /// when it has been presented.
+    probe: Option<Probe<'a, Message>>,
 }
 
 impl<'a, Message> Editor<'a, Message> {
@@ -55,7 +63,13 @@ impl<'a, Message> Editor<'a, Message> {
             notice,
             theme,
             on_action,
+            probe: None,
         }
+    }
+
+    pub fn probe(mut self, probe: &'a FrameProbe, on_presented: fn() -> Message) -> Self {
+        self.probe = Some((probe, on_presented));
+        self
     }
 }
 
@@ -469,6 +483,13 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 state.modifiers = *modifiers;
             }
+            Event::Window(window::Event::RedrawRequested(_)) => {
+                if let Some((probe, _)) = self.probe
+                    && probe.first_redraw.get().is_none()
+                {
+                    probe.first_redraw.set(Some(Instant::now()));
+                }
+            }
             Event::Window(window::Event::Focused) => state.window_focused = true,
             Event::Window(window::Event::Unfocused) => state.window_focused = false,
             _ => {}
@@ -492,6 +513,16 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
                     state.seen_revision = Some(revision);
                     state.reveal_cursor(document, &geometry, theme);
                     state.clamp_scroll(document, &geometry);
+                }
+                if let Some((probe, on_presented)) = self.probe {
+                    if probe.first_text_draw.get().is_none() {
+                        // This frame shows text; one more frame tells when
+                        // it has been presented.
+                        shell.request_redraw();
+                    } else if probe.presented.get().is_none() {
+                        probe.presented.set(Some(Instant::now()));
+                        shell.publish(on_presented());
+                    }
                 }
                 if state.window_focused {
                     shell.request_input_method(&InputMethod::Enabled {
@@ -731,6 +762,16 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
 
         if let Some(notice) = self.notice {
             draw_notice(renderer, theme, bounds, notice);
+        }
+
+        if let Some((probe, _)) = self.probe
+            && probe.first_text_draw.get().is_none()
+        {
+            probe.first_text_draw.set(Some(Instant::now()));
+            probe.renderer.set(Some(match renderer {
+                iced::Renderer::Primary(_) => "wgpu",
+                iced::Renderer::Secondary(_) => "tiny-skia",
+            }));
         }
     }
 
