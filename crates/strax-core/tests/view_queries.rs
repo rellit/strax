@@ -40,3 +40,17 @@ fn a_selection_reaching_into_a_range_touches_it() {
     assert_eq!(heads(selections.touching(2..5)), [3]);
     assert_eq!(heads(selections.touching(5..8)), [11]);
 }
+
+#[test]
+fn the_char_at_an_index_is_the_original_character() {
+    let document = doc("a\u{a0}\u{1b}\nb|");
+    assert_eq!(document.char_at(1), Some('\u{a0}'));
+    assert_eq!(document.char_at(2), Some('\u{1b}'));
+    assert_eq!(document.char_at(3), Some('\n'));
+}
+
+#[test]
+fn there_is_no_char_at_the_end_of_the_text() {
+    let document = doc("ab|");
+    assert_eq!(document.char_at(2), None);
+}

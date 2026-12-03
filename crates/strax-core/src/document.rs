@@ -250,6 +250,11 @@ impl Document {
         self.text.line_to_char(line)
     }
 
+    /// The character at a char index; `None` at or past the end of the text.
+    pub fn char_at(&self, position: usize) -> Option<char> {
+        (position < self.len_chars()).then(|| self.text.char(position))
+    }
+
     /// Line and character column of a char index.
     pub fn char_to_line_col(&self, char_idx: usize) -> (usize, usize) {
         let line = self.text.char_to_line(char_idx);

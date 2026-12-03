@@ -553,10 +553,6 @@ impl Document {
         self.auto_closers.binary_search(&position).is_ok()
     }
 
-    pub(crate) fn char_at(&self, position: usize) -> Option<char> {
-        (position < self.len_chars()).then(|| self.text.char(position))
-    }
-
     /// The element that is open before `position` (what `</` would close).
     fn open_element_before(&self, position: usize, html: bool) -> Option<String> {
         let start = position.saturating_sub(WINDOW);
