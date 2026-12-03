@@ -1,6 +1,7 @@
 //! Parts of Strax that do not depend on the window toolkit, so they can be
 //! tested without a window.
 
+pub mod appearance;
 pub mod display;
 pub mod folders;
 pub mod icons;
