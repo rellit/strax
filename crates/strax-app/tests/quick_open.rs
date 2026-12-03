@@ -1,7 +1,9 @@
 //! Quick open: files offered by a few letters of their path, best first,
 //! with the matched letters marked; the selection and stale results.
 
-use strax_app::quick_open::{Choice, QuickOpen, choices, indices_of, marked_runs};
+use std::path::PathBuf;
+
+use strax_app::quick_open::{Choice, QuickOpen, choices, indices_of, marked_runs, paths_below};
 
 fn files(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|path| (*path).to_string()).collect()
@@ -73,6 +75,17 @@ fn preferred_files_are_found_by_their_path() {
     let list = files(&["a.txt", "src/b.rs", "c.txt"]);
     let wanted = files(&["src/b.rs", "gone.txt", "a.txt"]);
     assert_eq!(indices_of(&list, &wanted), [1, 0]);
+}
+
+#[test]
+fn recent_files_below_the_folder_are_named_as_the_folder_list_names_them() {
+    let root = PathBuf::from("/work/project");
+    let recent = [
+        root.join("src").join("main.rs"),
+        PathBuf::from("/elsewhere/notes.txt"),
+        root.join("README.md"),
+    ];
+    assert_eq!(paths_below(&root, &recent), ["src/main.rs", "README.md"]);
 }
 
 #[test]

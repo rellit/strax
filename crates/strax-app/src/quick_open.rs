@@ -4,6 +4,7 @@
 //! of a query that was typed over are dropped.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use strax_core::rank_matches;
 
@@ -108,6 +109,22 @@ pub fn indices_of(candidates: &[String], wanted: &[String]) -> Vec<usize> {
     wanted
         .iter()
         .filter_map(|path| index.get(path.as_str()).copied())
+        .collect()
+}
+
+/// The `paths` below `root`, written as the file list of the folder
+/// writes them (relative, `/` between folders); others are left out.
+pub fn paths_below(root: &Path, paths: &[PathBuf]) -> Vec<String> {
+    paths
+        .iter()
+        .filter_map(|path| path.strip_prefix(root).ok())
+        .map(|relative| {
+            relative
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/")
+        })
         .collect()
 }
 
