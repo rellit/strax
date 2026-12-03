@@ -4,6 +4,7 @@
 //! sends [`Command`]s and asks a [`Document`] only for the visible lines.
 
 mod autoclose;
+mod brackets;
 mod clipboard;
 mod command;
 mod comment;
