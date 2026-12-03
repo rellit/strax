@@ -11,6 +11,7 @@ pub mod paths;
 pub mod persist;
 pub mod random;
 pub mod recovery;
+pub mod remote;
 pub mod restore;
 pub mod settings_file;
 pub mod tabs;
