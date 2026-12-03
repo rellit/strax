@@ -55,7 +55,7 @@ pub use folder::{FileList, FolderEntry, folder_entries, list_files};
 pub use folder_search::{FileMatch, FolderSearchSummary, search_folder};
 pub use fuzzy::{FuzzyMatch, fuzzy_match, rank_matches};
 pub use indent::Indentation;
-pub use invisibles::{InvisibleKind, InvisibleMarker, describe_char, invisible_markers};
+pub use invisibles::{InvisibleKind, InvisibleMarker, box_label, describe_char, invisible_markers};
 pub use io::{SaveError, UnmappableChar, write_file_atomically};
 pub use language::{CommentTokens, Context, Language, Scope};
 pub use line_ending::{LineEnding, LineEndingStats};

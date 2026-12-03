@@ -101,6 +101,14 @@ pub fn describe_char(ch: char) -> Option<String> {
     Some(format!("U+{:04X} {name}", u32::from(ch)))
 }
 
+/// The abbreviation a character is drawn with inside a box, such as `NUL`
+/// or `ZWSP`; `None` for characters that are not boxed. Boxes do not depend
+/// on `show_invisibles`, so the width of a line on screen follows from its
+/// characters alone.
+pub fn box_label(ch: char) -> Option<&'static str> {
+    special(ch).map(|special| special.abbreviation)
+}
+
 struct Special {
     abbreviation: &'static str,
     name: &'static str,

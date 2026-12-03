@@ -241,6 +241,15 @@ impl Document {
         self.revision += 1;
     }
 
+    /// The char index where `line` starts; the end of the text for lines
+    /// past the end.
+    pub fn line_to_char(&self, line: usize) -> usize {
+        if line >= self.len_lines() {
+            return self.len_chars();
+        }
+        self.text.line_to_char(line)
+    }
+
     /// Line and character column of a char index.
     pub fn char_to_line_col(&self, char_idx: usize) -> (usize, usize) {
         let line = self.text.char_to_line(char_idx);
