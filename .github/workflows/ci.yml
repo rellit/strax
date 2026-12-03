@@ -42,6 +42,29 @@ jobs:
           f=target/release/strax; [ -f "$f.exe" ] && f="$f.exe"
           echo "Release binary: $(wc -c < "$f") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  grammars:
+    name: WebAssembly grammars
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install clang and wasm-ld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Build the grammars
+        run: cargo xtask build-grammars
+      - name: Syntax tests on the built grammars
+        env:
+          STRAX_GRAMMARS: ${{ github.workspace }}/target/grammars
+        run: |
+          cargo test -p strax-core --lib syntax
+          cargo test -p strax-core --test built_grammars -- --ignored
+      - name: Grammar folder size
+        run: |
+          raw=$(du -sb target/grammars | cut -f1)
+          packed=$(tar -C target -cf - grammars | xz -9 | wc -c)
+          echo "Grammars: $raw bytes, $packed bytes with xz -9" | tee -a "$GITHUB_STEP_SUMMARY"
+
   licenses:
     name: Licenses and sources
     runs-on: ubuntu-latest
