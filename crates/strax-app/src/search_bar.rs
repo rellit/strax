@@ -351,12 +351,14 @@ impl Look {
     }
 }
 
-/// A text field with the accent border, and the counter inside on the right.
-fn field<'a>(
-    input: text_input::TextInput<'a, SearchEvent>,
+/// A text field with the accent border, and the counter inside on the right;
+/// 300 pixels wide unless the caller sets another width. Quick open and
+/// find in files use it too.
+pub(crate) fn field<'a, Message: Clone + 'a>(
+    input: text_input::TextInput<'a, Message>,
     counter: Option<String>,
     look: Look,
-) -> Element<'a, SearchEvent> {
+) -> container::Container<'a, Message> {
     let input = input
         .font(look.font)
         .size(TEXT_SIZE)
@@ -392,16 +394,16 @@ fn field<'a>(
                 .color(color(look.ui.accent)),
             ..container::Style::default()
         })
-        .into()
 }
 
-/// A square button with a short label; `on` marks an active option.
-fn icon_button(
+/// A square button with a short label; `on` marks an active option. Find
+/// in files shows its options with it too.
+pub(crate) fn icon_button<Message: Clone + 'static>(
     label: &'static str,
-    event: SearchEvent,
+    event: Message,
     on: bool,
     look: Look,
-) -> Element<'static, SearchEvent> {
+) -> Element<'static, Message> {
     let foreground = if on {
         color(look.ui.accent_strong)
     } else {

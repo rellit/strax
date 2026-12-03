@@ -22,7 +22,7 @@ commands:
                     of the start-up times to docs/measurements/results-<os>-<renderer>.md
                     [--renderer auto|gpu|software] [--runs 20] [--file PATH]
                     [--no-build] [--label NAME] [--before COMMAND]
-                    [--session-tabs N]
+                    [--session-tabs N] [--session-folder DIR]
   bench-single-instance
                     start Strax, then time second starts that hand a file
                     over, and write docs/measurements/results-<os>-single-instance.md

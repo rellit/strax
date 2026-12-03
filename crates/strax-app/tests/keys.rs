@@ -220,6 +220,18 @@ fn file_and_window_shortcuts() {
     }
 }
 
+#[test]
+fn folder_shortcuts_open_quick_open_the_file_tree_and_find_in_files() {
+    let cases = [
+        (shortcut('p'), Action::QuickOpen),
+        (shortcut('b'), Action::ToggleFileTree),
+        (shift(shortcut('f')), Action::FindInFiles),
+    ];
+    for (press, expected) in cases {
+        assert_eq!(action(&press, PAGE), Some(expected.clone()), "{expected:?}");
+    }
+}
+
 /// Ctrl on every system, also on macOS (Cmd+Tab belongs to the system).
 fn control(mut press: KeyPress<'_>) -> KeyPress<'_> {
     press.modifiers.control = true;

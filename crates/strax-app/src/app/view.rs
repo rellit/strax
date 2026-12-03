@@ -8,10 +8,13 @@ use iced::{Element, Font, Length, window};
 
 use strax_core::TabPosition;
 
+use super::find_in_files::FindView;
+use super::folder_view::{Focus, FolderEvent};
 use super::look::{self, Look};
 use super::workspace::{Content, Tab};
 use super::{App, Message, WindowEvent};
 use crate::editor::Editor;
+use crate::focus_area::FocusArea;
 use crate::fonts;
 use crate::search_bar::{self, SearchBar};
 
@@ -32,9 +35,12 @@ impl App {
             .or(self.settings_notice.as_deref());
         let view = active.map_or(&self.empty_view, |tab| &tab.view);
         let search = self.searches.get(&id);
-        // The cursor line stays below the search bar.
-        let inset = search.map_or(0.0, |bar| {
-            (bar.bottom() + 4.0 - self.theme.padding_top).max(0.0)
+        // The cursor line stays below the search bar or find in files.
+        let card_bottom = search
+            .map(SearchBar::bottom)
+            .or_else(|| window.folder_view.find.as_ref().map(|_| FindView::bottom()));
+        let inset = card_bottom.map_or(0.0, |bottom| {
+            (bottom + 4.0 - self.theme.padding_top).max(0.0)
         });
         let interactive = window.prompt.is_none() && !window.chrome.takes_keys();
         let editor = Editor::new(active.and_then(Tab::document), view, notice, &self.theme)
@@ -47,10 +53,21 @@ impl App {
             .find(search.and_then(SearchBar::find_marks))
             .highlights(active.and_then(|tab| tab.syntax.highlights.as_ref()))
             .top_inset(inset);
+        // While the file tree or find in files has the keyboard, the text
+        // gets no keys; a click into it takes the keyboard back.
+        let folder_view = &window.folder_view;
+        let editor = FocusArea::new(Element::from(editor).map(WindowEvent::Editor))
+            .keys(folder_view.editor_takes_keys())
+            .on_press(
+                (folder_view.focus != Focus::Text)
+                    .then_some(WindowEvent::Folder(FolderEvent::Focus(Focus::Text))),
+            );
         // The editor stays the first child whether or not the bar is open,
         // so its state survives.
-        let mut editor = Stack::new().push(Element::from(editor).map(WindowEvent::Editor));
-        if let Some(bar) = search {
+        let mut editor = Stack::new().push(editor);
+        if let Some(card) = self.find_in_files_card(window, look) {
+            editor = editor.push(card);
+        } else if let Some(bar) = search {
             let bar_look = search_bar::Look {
                 ui: self.theme.source.ui,
                 font: look.font,
@@ -107,9 +124,11 @@ impl App {
         };
         let middle = Row::new()
             .height(Length::Fill)
+            .push(self.file_tree_column(window, TabPosition::Left, look))
             .push(column(TabPosition::Left))
             .push(editor)
-            .push(column(TabPosition::Right));
+            .push(column(TabPosition::Right))
+            .push(self.file_tree_column(window, TabPosition::Right, look));
         page = page.push(line).push(middle);
         page = page.push(if shaped {
             self.status_bar(window, look)
@@ -123,6 +142,9 @@ impl App {
         // The editor keeps its place in the tree whether or not a dialog is
         // open, so its shaped lines survive.
         let mut layers = Stack::new().push(page);
+        if let Some(quick_open) = self.quick_open_layer(window, look) {
+            layers = layers.push(quick_open);
+        }
         if let Some(prompt) = &window.prompt {
             layers = layers.push(super::dialog::dialog(prompt, look));
         }

@@ -157,7 +157,7 @@ impl App {
         })
     }
 
-    /// Open Folder: the folder of this window (the file tree shows it later).
+    /// Open Folder: the folder of this window, shown in the file tree.
     pub(super) fn folder_dialog(&mut self, id: window::Id) -> Task<Message> {
         let mut dialog = AsyncFileDialog::new().set_title("Open Folder");
         if let Some(directory) = self.dialog_folder(id) {
@@ -176,11 +176,14 @@ impl App {
         id: window::Id,
         folder: Option<PathBuf>,
     ) -> Task<Message> {
-        if let (Some(folder), Some(window)) = (folder, self.window_mut(id)) {
-            window.folder = Some(paths::identity(&folder));
-            window.file_tree_open = true;
-        }
-        Task::none()
+        let Some(folder) = folder else {
+            return Task::none();
+        };
+        let Some(window) = self.window_mut(id) else {
+            return Task::none();
+        };
+        window.folder = Some(paths::identity(&folder));
+        self.folder_changed(id)
     }
 
     /// Opens files as tabs of a window. A file that is open anywhere is

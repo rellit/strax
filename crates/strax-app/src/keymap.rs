@@ -109,6 +109,12 @@ pub enum Action {
     Cut,
     /// Ctrl+V: the clipboard at every cursor.
     Paste,
+    /// Ctrl+P: a file of the folder, or a recent file, by a few letters.
+    QuickOpen,
+    /// Ctrl+B: the file tree of the folder shown or hidden.
+    ToggleFileTree,
+    /// Ctrl+Shift+F: a search through the files of the folder.
+    FindInFiles,
 }
 
 /// The action for a key press. `page_lines` is how many lines Page Up and
@@ -198,6 +204,9 @@ fn shortcut_action(latin: Option<char>, shift: bool) -> Option<Action> {
         ('-', false) => Action::ZoomOut,
         ('0', false) => Action::ZoomReset,
         ('f', false) => Action::Find,
+        ('f', true) => Action::FindInFiles,
+        ('p', false) => Action::QuickOpen,
+        ('b', false) => Action::ToggleFileTree,
         ('h', false) => Action::Replace,
         ('g', false) => Action::GoToLine,
         ('8', true) => Action::ToggleInvisibles,

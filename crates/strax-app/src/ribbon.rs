@@ -87,6 +87,7 @@ pub enum UiAction {
     Open,
     OpenRecent,
     OpenFolder,
+    QuickOpen,
     Save,
     SaveAs,
     SaveWithEncoding,
@@ -116,6 +117,7 @@ pub enum UiAction {
     TabsTop,
     TabsLeft,
     TabsRight,
+    FileTree,
     Whitespace,
     LineEndingMarks,
     ZoomIn,
@@ -157,12 +159,12 @@ pub enum UiAction {
 
 impl UiAction {
     /// Whether the target of the action is built in another milestone and
-    /// not connected yet: comparison (M13) and search in files (M14). Their
-    /// buttons are shown, but disabled.
+    /// not connected yet: comparison (M13). Its buttons are shown, but
+    /// disabled.
     pub fn awaits_wiring(self) -> bool {
         matches!(
             self,
-            UiAction::FindInFiles | UiAction::CompareWithFile | UiAction::CompareWithActiveTab
+            UiAction::CompareWithFile | UiAction::CompareWithActiveTab
         )
     }
 }
@@ -515,6 +517,14 @@ const VIEW: &[Group] = &[
     Group {
         name: "Show",
         items: &[
+            small(
+                UiAction::FileTree,
+                "File tree",
+                Icon::Folder,
+                "F",
+                Some(Shortcut::command("B")),
+                "Shows the opened folder in a column beside the text; without a folder it asks for one.",
+            ),
             small(
                 UiAction::Whitespace,
                 "Whitespace",
@@ -884,6 +894,14 @@ pub const FILE_MENU: &[Option<Item>] = &[
         Some(Shortcut::command_shift("O")),
         "Opens a folder for this window.",
     )),
+    Some(small(
+        UiAction::QuickOpen,
+        "Quick open …",
+        Icon::Search,
+        "P",
+        Some(Shortcut::command("P")),
+        "Finds a file of the folder, or a recent file, by a few letters of its name.",
+    )),
     None,
     Some(small(
         UiAction::Save,
@@ -1087,7 +1105,7 @@ mod tests {
     }
 
     #[test]
-    fn only_comparison_and_search_in_files_wait_for_their_milestones() {
+    fn only_comparison_waits_for_its_milestone() {
         let waiting: Vec<UiAction> = RibbonTab::ALL
             .iter()
             .flat_map(|tab| tab.items())
@@ -1096,11 +1114,7 @@ mod tests {
             .collect();
         assert_eq!(
             waiting,
-            [
-                UiAction::FindInFiles,
-                UiAction::CompareWithFile,
-                UiAction::CompareWithActiveTab
-            ]
+            [UiAction::CompareWithFile, UiAction::CompareWithActiveTab]
         );
     }
 
