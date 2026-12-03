@@ -1,0 +1,73 @@
+name: Bench
+
+# Start-up measurements on all three systems (GOAL.md, Z6). The runners have no
+# real GPU, so the software renderer is measured; the GPU step is an attempt
+# (Windows: DirectX 12 on WARP, macOS: Metal on the virtual GPU) and may fail.
+# Method: docs/spike/MESSMETHODE.md. Results: artifact "bench-<os>".
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Starts per measurement
+        default: "20"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUNS: ${{ inputs.runs || '20' }}
+
+jobs:
+  bench:
+    name: Start-up (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Virtual display and fonts (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 fonts-dejavu-core
+          Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+      - name: Test data
+        shell: bash
+        run: |
+          # The checked-in results are from the development machine.
+          rm -f docs/spike/results-*.md
+          cargo xtask gen-testdata
+      - name: Release build
+        run: cargo build --release -p suni-app
+      - name: Software, 100 KB with many scripts
+        run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }}
+      - name: Software, 100 KB ASCII
+        run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }} --file testdata/generated/log-100k.log
+      - name: Software, 100 MB log
+        run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }} --file testdata/generated/log-100mb.log
+      - name: GPU, 100 KB ASCII (attempt)
+        if: runner.os != 'Linux'
+        continue-on-error: true
+        run: cargo xtask bench-startup --no-build --renderer gpu --runs ${{ env.RUNS }} --file testdata/generated/log-100k.log
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          for f in docs/spike/results-*.md; do
+            [ -f "$f" ] || continue
+            echo "### $f" >> "$GITHUB_STEP_SUMMARY"
+            sed -n '/^| Angabe/,/^Ziel/p' "$f" >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.os }}
+          path: docs/spike/results-*.md

@@ -46,7 +46,8 @@ Options:
 ///
 /// "vulkan,gl" would add OpenGL as a fallback, but wgpu then creates both
 /// instances on every start, even when Vulkan works: measured on Linux (RX 480,
-/// RADV) the window came ~25 ms later and the process used ~26 MB more
+/// RADV, 20 runs each) the window came after 131.8 instead of 66.5 ms (median)
+/// and the process used 108.4 instead of 82.1 MB
 /// (docs/spike/results-linux-gpu-log-100k*.md). OpenGL is still available with
 /// `WGPU_BACKEND=gl`.
 const WGPU_BACKENDS: &str = if cfg!(windows) {

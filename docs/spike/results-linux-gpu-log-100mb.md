@@ -1,0 +1,62 @@
+# Startzeit: linux / gpu
+
+Erzeugt mit `cargo xtask bench-startup --renderer gpu --runs 20 --file testdata/generated/log-100mb.log`. Messmethode: `docs/spike/MESSMETHODE.md`. Alle Zeiten in Millisekunden ab Prozessstart (t0).
+
+| Angabe | Wert |
+| --- | --- |
+| Datum (UTC) | 2026-12-03 |
+| System | Arch Linux, Kernel 7.3.6-arch1-1 |
+| Prozessor | AMD Ryzen 7 5800X 8-Core Processor, 16 Threads |
+| Anzeige | wayland (GNOME), Fenster über Wayland |
+| Renderer | wgpu (angefordert: gpu) |
+| wgpu-Backend | vulkan |
+| Adapter | AMD Radeon RX 480 Graphics (RADV POLARIS10) (Quelle: probe) |
+| Schrift | JetBrains Mono |
+| t0-Quelle | harness |
+| Datei | `testdata/generated/log-100mb.log` (104857644 Bytes, 1023828 Zeilen) |
+| Läufe | 20 |
+| Programm | 10582264 Bytes, Commit b250f38 |
+
+| Messgröße | Bedeutung | Median | p95 | Min | Max | 1. Lauf |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `t_main_ms` | Prozessstart → `main` | 2.0 | 2.4 | 1.6 | 2.4 | 1.6 |
+| `t_document_ms` | Datei geladen (eigener Thread) | 256.2 | 277.9 | 207.2 | 285.9 | 265.3 |
+| `t_fonts_ms` | Schriftdatenbank fertig (eigener Thread) | 30.9 | 36.4 | 24.4 | 36.6 | 30.6 |
+| `t_first_redraw_ms` | erstes Neuzeichnen des Fensters | 93.1 | 116.5 | 67.5 | 119.2 | 96.4 |
+| `t_window_ms` | Fenster offen (Ereignis `Opened`) | 96.1 | 118.7 | 69.3 | 121.2 | 99.3 |
+| `t_loaded_ms` | Dokument in der Oberfläche | 257.5 | 278.0 | 207.2 | 285.9 | 265.4 |
+| `t_first_draw_ms` | erster Frame mit Text gezeichnet | 259.2 | 279.1 | 208.4 | 287.3 | 266.7 |
+| `t_first_frame_ms` | erster Frame mit Text präsentiert | 277.2 | 299.0 | 217.2 | 300.8 | 278.0 |
+| `t_editable_ms` | editierbar | 277.2 | 299.0 | 217.2 | 300.8 | 278.0 |
+| `fonts_ms` | Dauer Schriftsuche (Systemschriften einlesen) | 29.0 | 34.5 | 22.5 | 34.5 | 28.9 |
+| `open_ms` | Dauer Datei laden und dekodieren | 253.9 | 274.1 | 205.3 | 280.2 | 263.5 |
+| `rss_mb` | Arbeitsspeicher (RSS) in MiB | 196.2 | 196.4 | 196.1 | 196.4 | 196.2 |
+
+Ziel „Kaltstart bis editierbar < 150 ms“: Median 277.2 ms – verfehlt; p95 299.0 ms – verfehlt. Die Läufe sind Warmstarts (Programm und Datei im Dateicache).
+
+<details><summary>Rohdaten (JSON je Lauf)</summary>
+
+```json
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.56,"t_window_ms":99.26,"t_first_redraw_ms":96.44,"t_fonts_ms":30.62,"fonts_ms":28.95,"t_document_ms":265.32,"open_ms":263.49,"t_loaded_ms":265.37,"t_first_draw_ms":266.74,"t_first_frame_ms":277.96,"t_editable_ms":277.96,"rss_mb":196.19,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.40,"t_window_ms":80.62,"t_first_redraw_ms":78.86,"t_fonts_ms":33.56,"fonts_ms":30.76,"t_document_ms":253.43,"open_ms":250.72,"t_loaded_ms":254.38,"t_first_draw_ms":256.12,"t_first_frame_ms":264.22,"t_editable_ms":264.22,"rss_mb":196.26,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.05,"t_window_ms":103.61,"t_first_redraw_ms":101.72,"t_fonts_ms":31.55,"fonts_ms":29.37,"t_document_ms":245.49,"open_ms":241.62,"t_loaded_ms":245.68,"t_first_draw_ms":250.30,"t_first_frame_ms":265.06,"t_editable_ms":265.06,"rss_mb":196.20,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.05,"t_window_ms":94.05,"t_first_redraw_ms":90.31,"t_fonts_ms":28.76,"fonts_ms":26.58,"t_document_ms":258.21,"open_ms":255.39,"t_loaded_ms":258.39,"t_first_draw_ms":260.16,"t_first_frame_ms":284.53,"t_editable_ms":284.53,"rss_mb":196.12,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.83,"t_window_ms":98.24,"t_first_redraw_ms":95.82,"t_fonts_ms":36.40,"fonts_ms":34.47,"t_document_ms":259.29,"open_ms":257.17,"t_loaded_ms":259.35,"t_first_draw_ms":260.53,"t_first_frame_ms":280.97,"t_editable_ms":280.97,"rss_mb":196.24,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.03,"t_window_ms":103.62,"t_first_redraw_ms":99.87,"t_fonts_ms":30.23,"fonts_ms":27.77,"t_document_ms":242.39,"open_ms":239.77,"t_loaded_ms":242.44,"t_first_draw_ms":243.66,"t_first_frame_ms":256.90,"t_editable_ms":256.90,"rss_mb":196.11,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.90,"t_window_ms":100.04,"t_first_redraw_ms":98.08,"t_fonts_ms":29.96,"fonts_ms":27.94,"t_document_ms":260.31,"open_ms":257.27,"t_loaded_ms":260.36,"t_first_draw_ms":261.59,"t_first_frame_ms":280.56,"t_editable_ms":280.56,"rss_mb":196.23,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.93,"t_window_ms":90.32,"t_first_redraw_ms":88.61,"t_fonts_ms":31.13,"fonts_ms":29.07,"t_document_ms":236.00,"open_ms":232.54,"t_loaded_ms":236.14,"t_first_draw_ms":237.66,"t_first_frame_ms":261.17,"t_editable_ms":261.17,"rss_mb":196.14,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.66,"t_window_ms":92.44,"t_first_redraw_ms":89.49,"t_fonts_ms":30.02,"fonts_ms":28.26,"t_document_ms":237.55,"open_ms":235.63,"t_loaded_ms":237.60,"t_first_draw_ms":238.79,"t_first_frame_ms":249.43,"t_editable_ms":249.43,"rss_mb":196.36,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.78,"t_window_ms":88.97,"t_first_redraw_ms":86.82,"t_fonts_ms":24.36,"fonts_ms":22.46,"t_document_ms":256.13,"open_ms":254.03,"t_loaded_ms":256.19,"t_first_draw_ms":257.97,"t_first_frame_ms":276.35,"t_editable_ms":276.35,"rss_mb":196.30,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.86,"t_window_ms":91.01,"t_first_redraw_ms":85.91,"t_fonts_ms":27.39,"fonts_ms":25.41,"t_document_ms":255.88,"open_ms":252.48,"t_loaded_ms":258.26,"t_first_draw_ms":259.74,"t_first_frame_ms":270.42,"t_editable_ms":270.42,"rss_mb":196.18,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.36,"t_window_ms":98.95,"t_first_redraw_ms":96.04,"t_fonts_ms":31.78,"fonts_ms":29.31,"t_document_ms":263.87,"open_ms":261.23,"t_loaded_ms":263.92,"t_first_draw_ms":265.69,"t_first_frame_ms":284.47,"t_editable_ms":284.47,"rss_mb":196.25,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.03,"t_window_ms":101.82,"t_first_redraw_ms":99.22,"t_fonts_ms":31.75,"fonts_ms":29.01,"t_document_ms":271.22,"open_ms":268.49,"t_loaded_ms":271.27,"t_first_draw_ms":272.92,"t_first_frame_ms":282.99,"t_editable_ms":282.99,"rss_mb":196.25,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.61,"t_window_ms":82.73,"t_first_redraw_ms":80.41,"t_fonts_ms":24.39,"fonts_ms":22.68,"t_document_ms":248.70,"open_ms":246.82,"t_loaded_ms":249.54,"t_first_draw_ms":251.32,"t_first_frame_ms":272.02,"t_editable_ms":272.02,"rss_mb":196.28,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.08,"t_window_ms":115.00,"t_first_redraw_ms":110.13,"t_fonts_ms":34.27,"fonts_ms":29.22,"t_document_ms":285.87,"open_ms":280.20,"t_loaded_ms":285.91,"t_first_draw_ms":287.34,"t_first_frame_ms":300.76,"t_editable_ms":300.76,"rss_mb":196.23,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.00,"t_window_ms":88.48,"t_first_redraw_ms":86.70,"t_fonts_ms":35.68,"fonts_ms":33.55,"t_document_ms":265.58,"open_ms":262.05,"t_loaded_ms":266.29,"t_first_draw_ms":268.04,"t_first_frame_ms":284.79,"t_editable_ms":284.79,"rss_mb":196.41,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.05,"t_window_ms":118.66,"t_first_redraw_ms":116.46,"t_fonts_ms":32.11,"fonts_ms":29.91,"t_document_ms":256.26,"open_ms":253.70,"t_loaded_ms":256.65,"t_first_draw_ms":258.59,"t_first_frame_ms":280.42,"t_editable_ms":280.42,"rss_mb":196.14,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":2.04,"t_window_ms":121.18,"t_first_redraw_ms":119.25,"t_fonts_ms":36.65,"fonts_ms":34.49,"t_document_ms":277.92,"open_ms":274.06,"t_loaded_ms":277.97,"t_first_draw_ms":279.15,"t_first_frame_ms":299.00,"t_editable_ms":299.00,"rss_mb":196.29,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.57,"t_window_ms":69.27,"t_first_redraw_ms":67.52,"t_fonts_ms":24.96,"fonts_ms":23.15,"t_document_ms":207.17,"open_ms":205.35,"t_loaded_ms":207.22,"t_first_draw_ms":208.43,"t_first_frame_ms":217.19,"t_editable_ms":217.19,"rss_mb":196.31,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"vulkan","adapter":"AMD Radeon RX 480 Graphics (RADV POLARIS10)","adapter_source":"probe","t0":"harness","t_main_ms":1.82,"t_window_ms":80.32,"t_first_redraw_ms":77.99,"t_fonts_ms":25.77,"fonts_ms":23.83,"t_document_ms":228.94,"open_ms":226.82,"t_loaded_ms":233.18,"t_first_draw_ms":234.49,"t_first_frame_ms":244.67,"t_editable_ms":244.67,"rss_mb":196.32,"file_bytes":104857644.00,"lines":1023828.00,"font":"JetBrains Mono","os":"linux","version":"0.0.1"}
+```
+
+</details>

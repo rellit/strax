@@ -8,9 +8,17 @@ Wie `suni --bench-startup <datei>` und `cargo xtask bench-startup` messen, was d
 2. Die Binary misst sich selbst, schreibt nach dem ersten präsentierten Frame mit Text **eine** JSON-Zeile auf stdout und beendet sich.
 3. xtask sammelt die Zeilen und schreibt Median, p95 (nächster Rang), Minimum, Maximum und den ersten Lauf je Messgröße nach `docs/spike/results-<os>-<renderer>[-<datei>][-<label>].md`, mit Rohdaten.
 
-Die Läufe sind **Warmstarts**: Programm, Bibliotheken, Schriften und Datei liegen nach dem ersten Lauf im Dateicache des Systems. Der erste Lauf steht deshalb getrennt in der Tabelle. Echte Kaltstarts (nach Neustart oder Cache-Leeren) sind nicht automatisiert, siehe „Grenzen“.
+Ohne weitere Angaben sind die Läufe **Warmstarts**: Programm, Bibliotheken, Schriften und Datei liegen nach dem ersten Lauf im Dateicache des Systems. Der erste Lauf steht deshalb getrennt in der Tabelle.
 
-Varianten: `--file` wählt eine andere Datei, `--label` hängt einen Namen an die Ergebnisdatei. Umgebungsvariablen wie `WGPU_BACKEND` gibt xtask an die Binary weiter und vermerkt sie in der Ergebnisdatei.
+Varianten: `--file` wählt eine andere Datei, `--label` hängt einen Namen an die Ergebnisdatei, `--before BEFEHL` führt vor jedem Lauf (außerhalb der Messung) einen Shell-Befehl aus; Programm und Datei bekommt er als `$1` und `$2`. Die Umgebungsvariablen `WGPU_BACKEND`, `WGPU_POWER_PREF` und `FONTCONFIG_FILE` gibt xtask an die Binary weiter und vermerkt sie in der Ergebnisdatei. Alle Linux-Messungen des Spike-Berichts wiederholt `sh docs/spike/bench-linux.sh`.
+
+### Kaltstart-Näherung (Linux)
+
+`--before 'python3 -I docs/spike/evict-cache.py "$1" "$2"'` wirft vor jedem Lauf Programm, Datei, alle System- und Benutzerschriften, die Bibliotheken in `/usr/lib` (oberste Ebene und `dri/`) und die Vulkan-Treiberbeschreibungen aus dem Seitencache (`posix_fadvise(POSIX_FADV_DONTNEED)`, ohne Root-Rechte). Seiten, die ein anderer Prozess eingeblendet hat (etwa Bibliotheken der Desktop-Umgebung), bleiben im Speicher, wie beim ersten Start nach dem Anmelden. Das ist eine Näherung: Ein echter Kaltstart nach einem Neustart kann langsamer sein, weil dann auch Teile des Systems nicht im Cache liegen.
+
+### Versuch „nur Editorschrift“ (Linux)
+
+`sh docs/spike/only-editor-font.sh` legt `testdata/generated/editor-font.conf` an, eine fontconfig-Datei mit nur einem Verzeichnis, das die Editorschrift enthält. Mit `FONTCONFIG_FILE` auf diese Datei liest fontdb (über cosmic-text in iced) nur diese Schrift statt aller Systemschriften. So lässt sich messen, was ein Start ohne Schriftsuche kostet, ohne iced zu ändern. Zeichen, die der Editorschrift fehlen, erscheinen dann als Kästchen; der Versuch ist für ASCII-Dateien gedacht.
 
 ## t0: Prozessstart
 
@@ -57,7 +65,7 @@ iced gibt keine Rückmeldung, wann ein Frame tatsächlich auf dem Bildschirm ist
 2. iced zeichnet einen Frame vollständig (Aufbau, Rendern, `present`), bevor es das nächste `RedrawRequested` zustellt. Unter Wayland kommt das nächste `RedrawRequested` außerdem erst nach dem Frame-Callback des Compositors, also wenn der vorige Frame übernommen wurde.
 3. Der Zeitpunkt dieses nächsten `RedrawRequested` ist `t_first_frame_ms`.
 
-Damit ist `t_first_frame_ms` eine **obere Schranke** für „Frame mit Text an das System übergeben“. Unter Wayland enthält sie die Wartezeit auf den Compositor (in den Messungen 10–25 ms nach `t_first_draw_ms`), unter X11, Windows und macOS nur das Rendern und `present`. Ob das Bild in diesem Moment schon auf dem Monitor leuchtet, hängt am Compositor und an der Bildwiederholrate; das misst keine Software im Prozess.
+Damit ist `t_first_frame_ms` eine **obere Schranke** für „Frame mit Text an das System übergeben“. Unter Wayland enthält sie die Wartezeit auf den Compositor (in den Messungen 12–26 ms nach `t_first_draw_ms`), unter X11, Windows und macOS nur das Rendern und `present`. Ob das Bild in diesem Moment schon auf dem Monitor leuchtet, hängt am Compositor und an der Bildwiederholrate; das misst keine Software im Prozess.
 
 `t_editable_ms` ist gleich `t_first_frame_ms`: Das Dokument ist in der Oberfläche, bevor der erste Frame mit Text gezeichnet wird, und von da an verarbeitet das Widget Tastendrücke. Ab dem sichtbaren Text kann man also tippen.
 
@@ -69,7 +77,7 @@ Damit ist `t_first_frame_ms` eine **obere Schranke** für „Frame mit Text an d
 
 ## Grenzen
 
-- **Warmstarts:** Alle automatischen Läufe sind Warmstarts. Ein echter Kaltstart (Programm und Schriften nicht im Cache) ist langsamer. Prüfen von Hand: Linux `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches`, dann ein Lauf mit `--runs 1`; Windows Neustart, dann ein Lauf.
+- **Kaltstart:** Ohne `--before` sind alle Läufe Warmstarts. Die Kaltstart-Näherung (oben) gibt es nur unter Linux. Echter Kaltstart von Hand: Linux `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches`, dann ein Lauf mit `--runs 1`; Windows und macOS Neustart, dann ein Lauf mit `--runs 1`.
 - **Präsentation:** Siehe oben; obere Schranke für „an das System übergeben“, keine Messung am Bildschirm. Wer es genau wissen will, braucht eine Hochgeschwindigkeitskamera oder einen Fotosensor.
 - **Linux-t0:** Mit der Quelle `os` nur auf 10 ms genau. xtask setzt deshalb immer `SUNI_BENCH_T0_NS`. Startet man `suni --bench-startup` von Hand, gilt die grobe Quelle.
 - **Bildschirm und Compositor:** Unter GNOME/Wayland bestimmt der Compositor mit, wann der Frame-Callback kommt. Messungen über Xvfb, in einer VM oder über Remote Desktop sind nicht mit denen am echten Bildschirm vergleichbar.

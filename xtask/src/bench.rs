@@ -577,8 +577,20 @@ fn display_description() -> String {
 
 fn git_commit() -> String {
     let commit = command_output("git", &["rev-parse", "--short", "HEAD"]).unwrap_or("?".into());
-    let dirty = command_output("git", &["status", "--porcelain", "--untracked-files=no"])
-        .is_some_and(|status| !status.is_empty());
+    // Changes under docs/ (such as earlier result files) do not change the
+    // program, so they do not count.
+    let dirty = command_output(
+        "git",
+        &[
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            "--",
+            ".",
+            ":(exclude)docs",
+        ],
+    )
+    .is_some_and(|status| !status.is_empty());
     if dirty {
         format!("{commit} (mit lokalen Änderungen)")
     } else {
