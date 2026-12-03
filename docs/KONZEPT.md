@@ -125,12 +125,12 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 - Umfang des nächsten Ziels (3. Dezember 2026): Phase 1 (v0.1) komplett, Plan in `GOAL.md`
 - Dateibaum (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte
 - Menüband-Kandidaten (3. Dezember 2026): alle freigegeben (Zeilen, Kommentare, Text-Werkzeuge, Umwandeln, In Dateien suchen, Makros)
+- Zeilenumbruch und abschaltbare Zeilennummern (3. Dezember 2026): nicht freigegeben, entfallen
 - Schrift (3. Dezember 2026): JetBrains Mono (OFL-1.1) wird mitgeliefert; vor dem ersten Bild werden keine Systemschriften durchsucht (Patch an iced_graphics), Begründung in `docs/SPIKE-REPORT.md`
 
 ## Offen
 
 - Eigene Titelleiste (Kopfzeile mit Menüband-Reitern) oder native, Prüfung in Phase 1
-- Zeilenumbruch und abschaltbare Zeilennummern (in `docs/DESIGN.md` als Kandidat zu bestätigen)
 
 Wird im Spike geklärt:
 

@@ -72,7 +72,7 @@ Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 - Gruppen nebeneinander, durch 1-px-Linien getrennt, Gruppenname unten mittig (12,5 px, `ui.text_muted`).
 - **Große Knöpfe:** mindestens 76 px breit, Icon 28 px über der Beschriftung (13,5 px). Für die wichtigste Aktion einer Gruppe.
 - **Kleine Knöpfe:** 40 px hoch, Icon 19 px links neben der Beschriftung (14 px), in zwei Reihen gestapelt.
-- Schalter (zum Beispiel Zeilenumbruch) zeigen ihren Zustand als Fläche `accent.soft` mit Text `accent.strong`.
+- Schalter (zum Beispiel Leerraum) zeigen ihren Zustand als Fläche `accent.soft` mit Text `accent.strong`.
 - Ist das Fenster zu schmal, scrollt das Menüband waagerecht. Gruppen klappen nicht zu Symbolen zusammen (das wäre schwer zu bauen und schlecht auffindbar).
 
 ### Reiter und Inhalte
@@ -85,23 +85,23 @@ Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 | Start | Verlauf | Rückgängig, Wiederholen | beschlossen |
 | Start | Auswahl | Nächstes Vorkommen (Strg+D), Alle Vorkommen (Strg+Umschalt+L), Spaltenauswahl | beschlossen |
 | Start | Suchen | Suchen (groß), Ersetzen, Gehe zu Zeile | beschlossen |
-| Start | Suchen | In Dateien suchen | Kandidat (braucht einen geöffneten Ordner) |
-| Start | Zeilen | Duplizieren, Löschen, Sortieren, Groß/klein | Kandidat |
+| Start | Suchen | In Dateien suchen (braucht einen geöffneten Ordner) | freigegeben |
+| Start | Zeilen | Duplizieren, Löschen, Sortieren, Groß/klein | freigegeben |
 | Ansicht | Tabs | Oben, Links, Rechts (groß, als Auswahl) | beschlossen |
-| Ansicht | Anzeigen | Zeilenumbruch, Leerraum, Zeilenenden, Zeilennummern | beschlossen (Zeilenumbruch und Zeilennummern als Kandidat zu bestätigen) |
+| Ansicht | Anzeigen | Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
 | Ansicht | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
 | Ansicht | Design | Hell, Dunkel, Hoher Kontrast, Wie System | beschlossen |
 | Kodierung | Zeichensatz | aktueller Zeichensatz (groß), Neu öffnen mit …, Speichern mit … | beschlossen |
 | Kodierung | Zeilenende | LF, CRLF, CR (groß, als Auswahl; Umwandeln ist ein Undo-Schritt) | beschlossen |
 | Kodierung | Einrückung | Leerzeichen, Tabs, Breite | beschlossen |
 | Sprache | Sprache | aktuelle Sprache (groß), Automatisch erkennen, Alle Sprachen … | beschlossen |
-| Sprache | Kommentare | Zeile kommentieren, Block kommentieren | Kandidat |
+| Sprache | Kommentare | Zeile kommentieren, Block kommentieren | freigegeben |
 | Werkzeuge | Vergleichen | Mit Datei vergleichen, Mit aktivem Tab vergleichen | beschlossen |
-| Werkzeuge | Text | Duplikate entfernen, Leerzeichen am Zeilenende entfernen, Leerzeilen entfernen | Kandidat |
-| Werkzeuge | Umwandeln | Base64, URL-Kodierung, JSON formatieren | Kandidat |
-| Werkzeuge | Makro | Aufnehmen, Abspielen | Kandidat |
+| Werkzeuge | Text | Duplikate entfernen, Leerzeichen am Zeilenende entfernen, Leerzeilen entfernen | freigegeben |
+| Werkzeuge | Umwandeln | Base64, URL-Kodierung, JSON formatieren | freigegeben |
+| Werkzeuge | Makro | Aufnehmen, Abspielen | freigegeben |
 
-Werden keine Kandidaten für „Werkzeuge“ freigegeben, wandert „Vergleichen“ in den Reiter „Ansicht“ und der Reiter „Werkzeuge“ entfällt.
+Tim hat am 3. Dezember 2026 freigegeben: Zeilen und Kommentare, Text-Werkzeuge und Umwandeln, In Dateien suchen, Makros. Nicht freigegeben: Zeilenumbruch und abschaltbare Zeilennummern; sie entfallen. Damit bleibt der Reiter „Werkzeuge“.
 
 ### Verhalten
 
@@ -270,7 +270,7 @@ Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare n
 
 - Eigene Linien-Icons im 24-px-Raster, Strichstärke 1,8 (klein) bzw. 1,7 (groß), runde Enden, Farbe = Textfarbe.
 - Im Programm als Vektorpfade (SVG-Pfaddaten, zur Build-Zeit eingebettet). Keine PNG-Dateien, kein Icon-Font, nichts wird beim Start dekodiert.
-- Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Spaltenauswahl, Tabs oben/links/rechts, Zeilenumbruch, Leerraum (¶), Zeilennummern, Größer, Kleiner, Sonne, Mond, Kontrast, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab.
+- Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Spaltenauswahl, Tabs oben/links/rechts, Leerraum (¶), Größer, Kleiner, Sonne, Mond, Kontrast, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab.
 - Die Pfade aus den Entwürfen sind Platzhalter. Icons und Logo entstehen mit Claude Design (Entscheidung im Konzept).
 
 ## Bewegung und Remote-Modus
@@ -302,7 +302,7 @@ Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Status
 ## Offene Punkte
 
 - **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links.
-- **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Offen bleiben nur Zeilenumbruch und abschaltbare Zeilennummern im Reiter „Ansicht“.
+- **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Zeilenumbruch und abschaltbare Zeilennummern sind nicht freigegeben und entfallen.
 - **Eigene Titelleiste** oder native: hängt an winit/iced, Prüfung in Phase 1.
 - **Schriften:** entschieden (3. Dezember 2026): JetBrains Mono wird mitgeliefert; die Oberfläche nutzt die Systemschrift, gefunden über feste Pfade je Plattform ohne Suche.
 
