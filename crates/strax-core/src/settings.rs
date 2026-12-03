@@ -107,6 +107,9 @@ pub struct Settings {
     pub theme_dark: Option<String>,
     pub tab_position: TabPosition,
     pub show_invisibles: Invisibles,
+    /// Draw `LF`, `CRLF` or `CR` at the end of every line, whatever
+    /// `show_invisibles` says (View › Show › Line endings).
+    pub show_line_endings: bool,
     pub auto_close: bool,
     pub auto_close_tags: bool,
     pub default_eol: DefaultEol,
@@ -139,6 +142,7 @@ impl Default for Settings {
             theme_dark: None,
             tab_position: TabPosition::Top,
             show_invisibles: Invisibles::Selection,
+            show_line_endings: false,
             auto_close: true,
             auto_close_tags: true,
             default_eol: DefaultEol::Auto,
@@ -163,6 +167,7 @@ const KEYS: &[&str] = &[
     "theme_dark",
     "tab_position",
     "show_invisibles",
+    "show_line_endings",
     "auto_close",
     "auto_close_tags",
     "default_eol",
@@ -206,6 +211,9 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 
 # Whitespace symbols: "none", "selection", "trailing" or "all".
 # show_invisibles = "selection"
+
+# Show LF, CRLF or CR at the end of every line.
+# show_line_endings = false
 
 # Close brackets, quotes and tags automatically.
 # auto_close = true
@@ -303,6 +311,7 @@ impl Settings {
         ) {
             self.show_invisibles = value;
         }
+        read_bool(table, "show_line_endings", &mut self.show_line_endings);
         read_bool(table, "auto_close", &mut self.auto_close);
         read_bool(table, "auto_close_tags", &mut self.auto_close_tags);
         if let Some(value) = table.choice(
@@ -383,6 +392,63 @@ fn read_bool(table: &mut Table<'_, '_>, key: &str, target: &mut bool) {
     if let Some(value) = table.bool(key) {
         *target = value;
     }
+}
+
+/// The text of a settings file with one top-level setting changed, for
+/// choices made in the interface (tab position, theme, whitespace). `value`
+/// is TOML (`"\"left\""`, `true`); `None` comments the setting out. The
+/// rest of the file stays as it is, comments and line endings included.
+///
+/// An existing `key = …` line is replaced. A new line goes below the
+/// commented line for the key (as in the template), else after the last
+/// top-level line before the first table.
+pub fn set_setting(text: &str, key: &str, value: Option<&str>) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let mut set_at = None;
+    let mut commented_at = None;
+    let mut last_top_level = None;
+    let mut first_table = None;
+    for (index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('[') {
+            first_table = Some(index);
+            break;
+        }
+        if let Some(comment) = trimmed.strip_prefix('#') {
+            if names_key(comment.trim_start(), key) {
+                commented_at = Some(index);
+            }
+        } else if !trimmed.is_empty() {
+            last_top_level = Some(index);
+            if set_at.is_none() && names_key(trimmed, key) {
+                set_at = Some(index);
+            }
+        }
+    }
+    match (set_at, value) {
+        (Some(index), Some(value)) => lines[index] = format!("{key} = {value}"),
+        (Some(index), None) => lines[index] = format!("# {}", lines[index]),
+        (None, None) => return text.to_string(),
+        (None, Some(value)) => {
+            let index = match (commented_at, last_top_level, first_table) {
+                (Some(commented), _, _) => commented + 1,
+                (None, Some(last), _) => last + 1,
+                (None, None, Some(table)) => table,
+                (None, None, None) => lines.len(),
+            };
+            lines.insert(index, format!("{key} = {value}"));
+        }
+    }
+    let mut changed = lines.join(eol);
+    changed.push_str(eol);
+    changed
+}
+
+/// Whether a line (without leading whitespace or `#`) assigns `key`.
+fn names_key(line: &str, key: &str) -> bool {
+    line.strip_prefix(key)
+        .is_some_and(|rest| rest.trim_start().starts_with('='))
 }
 
 #[cfg(test)]

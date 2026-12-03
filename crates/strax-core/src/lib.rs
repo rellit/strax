@@ -67,7 +67,7 @@ pub use selection::{Selection, Selections};
 pub use session::{RECENT_LIMIT, Session, TabState, WindowState};
 pub use settings::{
     DefaultEol, EffectiveSettings, Invisibles, LanguageSettings, RemoteMode, RendererChoice,
-    SETTINGS_TEMPLATE, Settings, TabPosition,
+    SETTINGS_TEMPLATE, Settings, TabPosition, set_setting,
 };
 pub use syntax::{Highlight, HighlightSpan, Syntax, SyntaxError, SyntaxTree, TextChange};
 pub use text_changes::TextChanges;
