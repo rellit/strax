@@ -99,6 +99,20 @@ pub fn software_renderer() -> bool {
     std::env::var_os("ICED_BACKEND").is_some_and(|backend| backend == "tiny-skia")
 }
 
+/// `mine.toml: line 5: …`. All theme files lie in the themes folder, so
+/// the file name says enough and the dialog stays readable.
+fn problem_line(problem: &ThemeProblem) -> String {
+    let file = problem.path.file_name().map_or_else(
+        || problem.path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    if problem.problem.line == 0 {
+        format!("{file}: {}", problem.problem.message)
+    } else {
+        format!("{file}: {}", problem.problem)
+    }
+}
+
 /// iced's own widgets (scroll bars, text inputs) in the theme's colours.
 fn iced_theme(look: &Look) -> iced::Theme {
     iced::Theme::custom(
@@ -160,7 +174,7 @@ impl App {
         if problems.is_empty() {
             return;
         }
-        let lines: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        let lines: Vec<String> = problems.iter().map(problem_line).collect();
         let target = self
             .focused
             .or_else(|| self.windows.first().map(|(id, _)| *id));
