@@ -14,4 +14,5 @@ pub mod recovery;
 pub mod remote;
 pub mod restore;
 pub mod settings_file;
+pub mod syntax_thread;
 pub mod tabs;
