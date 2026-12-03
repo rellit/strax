@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use tree_sitter::WasmStore;
+
 use super::folder::{self, MANIFEST_FILE};
 use super::grammar::{GrammarConfig, GrammarParts, QuerySource, language_for_injection_name};
 use crate::language::Language;
@@ -17,6 +19,10 @@ use crate::language::Language;
 const MAX_INJECTION_NAME_LEN: usize = 32;
 /// Longest grammar id, so a folder name can never be a long path.
 const MAX_ID_LEN: usize = 64;
+
+/// The serial of the next grammar built, in any registry: parsers and
+/// layers tell grammars apart by it.
+static NEXT_SERIAL: AtomicU32 = AtomicU32::new(0);
 
 /// A grammar compiled into the program, such as a grammar crate's
 /// `LANGUAGE`, with the text of its queries. Used by tests and benchmarks.
@@ -94,7 +100,8 @@ impl std::error::Error for GrammarError {}
 /// program.
 ///
 /// Creating a registry costs nothing: no file is touched until a document
-/// needs a grammar. A grammar is then loaded (its WebAssembly compiled, its
+/// needs a grammar. A grammar is then loaded (its WebAssembly compiled into
+/// the store of the [`SyntaxParser`](super::SyntaxParser) that needs it, its
 /// queries compiled) and kept, as is the answer that a grammar does not
 /// exist; folders added later count after a restart. Create one registry
 /// per process and clone it, the clones share everything. `Send` and `Sync`.
@@ -103,7 +110,8 @@ pub struct Grammars {
     registry: Arc<Registry>,
 }
 
-type Built = Result<Arc<GrammarConfig>, GrammarError>;
+/// A grammar as built by the registry, or why it is not available.
+pub(crate) type Built = Result<Arc<GrammarConfig>, GrammarError>;
 
 struct Registry {
     roots: Vec<PathBuf>,
@@ -113,7 +121,6 @@ struct Registry {
     built: Mutex<HashMap<String, Arc<OnceLock<Built>>>>,
     /// Grammar ids by injection name, `None` for names without a grammar.
     injection_names: Mutex<HashMap<String, Option<Arc<str>>>>,
-    next_serial: AtomicU32,
 }
 
 impl Grammars {
@@ -141,7 +148,6 @@ impl Grammars {
                     .collect(),
                 built: Mutex::default(),
                 injection_names: Mutex::default(),
-                next_serial: AtomicU32::new(0),
             }),
         }
     }
@@ -175,28 +181,27 @@ impl Grammars {
     }
 
     /// Loads the grammar `id` now, if that has not happened yet, and tells
-    /// whether it works.
+    /// whether it works. Meant for checks: a WebAssembly grammar is loaded
+    /// into a store made for this call, and a parser that runs the grammar
+    /// later instantiates it once more in its own store.
     pub fn load(&self, id: &str) -> Result<(), GrammarError> {
-        self.get(id).map(|_| ())
+        self.get(id, &mut None).map(|_| ())
     }
 
-    /// The grammar for documents in `language`.
-    pub(crate) fn for_language(&self, language: Language) -> Built {
-        if language == Language::PlainText {
-            return Err(GrammarError::NotFound {
-                id: language.id().to_string(),
-            });
-        }
-        self.get(language.id())
-    }
-
-    /// The grammar `id`, built on first use.
-    pub(crate) fn get(&self, id: &str) -> Built {
+    /// The grammar `id`, built on first use. A WebAssembly grammar is
+    /// loaded into `store`, which is created if there is none.
+    pub(crate) fn get(&self, id: &str, store: &mut Option<WasmStore>) -> Built {
         let cell = lock(&self.registry.built)
             .entry(id.to_string())
             .or_default()
             .clone();
-        cell.get_or_init(|| self.build(id).map(Arc::new)).clone()
+        cell.get_or_init(|| self.build(id, store).map(Arc::new))
+            .clone()
+    }
+
+    /// The grammar `id` if it has been built (or has failed) already.
+    pub(crate) fn built(&self, id: &str) -> Option<Built> {
+        lock(&self.registry.built).get(id)?.get().cloned()
     }
 
     /// The id of the grammar an injection names (`rust`, `js`, `c++`,
@@ -237,8 +242,12 @@ impl Grammars {
             .find(|dir| dir.join(MANIFEST_FILE).is_file())
     }
 
-    fn build(&self, id: &str) -> Result<GrammarConfig, GrammarError> {
-        let serial = self.registry.next_serial.fetch_add(1, Ordering::Relaxed);
+    fn build(
+        &self,
+        id: &str,
+        store: &mut Option<WasmStore>,
+    ) -> Result<GrammarConfig, GrammarError> {
+        let serial = NEXT_SERIAL.fetch_add(1, Ordering::Relaxed);
         if let Some(native) = self.registry.native.get(id) {
             let dir = Path::new(id);
             let parts = GrammarParts {
@@ -259,7 +268,7 @@ impl Grammars {
         let Some(dir) = self.folder(id) else {
             return Err(GrammarError::NotFound { id: id.to_string() });
         };
-        let loaded = folder::read(&dir)?;
+        let loaded = folder::read(&dir, store)?;
         let parts = GrammarParts {
             serial,
             language: loaded.manifest.language,

@@ -64,7 +64,7 @@ pub use settings::{
 };
 pub use syntax::{
     GrammarError, Grammars, Highlight, HighlightSpan, NativeGrammar, Syntax, SyntaxError,
-    SyntaxTree, TextChange,
+    SyntaxParser, SyntaxTree, TextChange,
 };
 pub use theme::{
     Color, CursorShape, CursorStyle, DiffColors, EditorColors, LoadedTheme, Shadow, SyntaxStyle,

@@ -16,24 +16,24 @@
 use std::path::PathBuf;
 
 use ropey::Rope;
-use strax_core::{Grammars, Language, Syntax};
+use strax_core::{Grammars, Language, Syntax, SyntaxParser};
 
 fn main() {
     let folder = std::env::args_os()
         .nth(1)
         .map_or_else(|| PathBuf::from("target/grammars"), PathBuf::from);
-    let grammars = Grammars::new(vec![folder]);
+    let mut parser = SyntaxParser::new(Grammars::new(vec![folder]));
     let rope = Rope::from_str("x = \"y\" # z\n");
     let mut spans = 0;
     for &language in Language::ALL {
-        let mut syntax = match Syntax::new(&grammars, language) {
+        let mut syntax = match Syntax::new(&mut parser, language) {
             Ok(syntax) => syntax,
             Err(error) => {
                 println!("{}: {error}", language.name());
                 continue;
             }
         };
-        if syntax.parse(&rope).is_ok() {
+        if syntax.parse(&mut parser, &rope).is_ok() {
             spans += syntax.highlight_lines(&rope, 0..1)[0].len();
             let _ = syntax.context_at(&rope, 3);
         }

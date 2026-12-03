@@ -11,7 +11,10 @@
 //! - `highlights.scm` and optionally `injections.scm`: the queries.
 //!
 //! The parser runs in wasmtime. One engine serves the whole process; it is
-//! created when the first WebAssembly grammar is loaded, never earlier.
+//! created when the first WebAssembly grammar is loaded, never earlier. A
+//! grammar is loaded into the store of the parser that first needs it, and
+//! runs in that store from then on; all grammars of a store share its
+//! memory.
 
 use std::fs;
 use std::io;
@@ -53,9 +56,10 @@ pub(crate) struct Folder {
     pub injections: Option<String>,
 }
 
-/// Reads the grammar folder `dir` and loads its parser. Reads the small
-/// files first, so a broken one fails before the parser is compiled.
-pub(crate) fn read(dir: &Path) -> Result<Folder, GrammarError> {
+/// Reads the grammar folder `dir` and loads its parser into `store`,
+/// creating the store if there is none. Reads the small files first, so a
+/// broken one fails before the parser is compiled.
+pub(crate) fn read(dir: &Path, store: &mut Option<WasmStore>) -> Result<Folder, GrammarError> {
     let manifest_path = dir.join(MANIFEST_FILE);
     let manifest = Manifest::parse(&read_text(&manifest_path)?, &manifest_path)?;
     let highlights = read_text(&dir.join(HIGHLIGHTS_FILE))?;
@@ -67,7 +71,7 @@ pub(crate) fn read(dir: &Path) -> Result<Folder, GrammarError> {
     };
     let module_path = dir.join(MODULE_FILE);
     let bytes = fs::read(&module_path).map_err(|error| io_error(&module_path, &error))?;
-    let ts_language = load_language(&module_path, &manifest.symbol, &bytes)?;
+    let ts_language = load_language(&module_path, &manifest.symbol, &bytes, store)?;
     Ok(Folder {
         manifest,
         ts_language,
@@ -138,26 +142,29 @@ fn engine() -> Result<&'static Engine, GrammarError> {
         })
 }
 
-/// A store for one parser to run WebAssembly grammars in. A store is
-/// mutable state (the grammars' memory); it belongs to one parser and moves
-/// with it to other threads, but is never shared.
+/// A store for a parser to run WebAssembly grammars in. A store is mutable
+/// state (the grammars' memory); it belongs to one parser and moves with it
+/// to other threads, but is never used by two threads at once.
 pub(crate) fn new_store() -> Result<WasmStore, GrammarError> {
     WasmStore::new(engine()?).map_err(|error| GrammarError::Runtime {
         message: error.to_string(),
     })
 }
 
-/// Compiles the parser in `bytes`. The language does not depend on the
-/// store that loaded it: any store of the same engine can run it, so the
-/// store is dropped right away rather than keeping a copy of the grammar's
-/// memory.
+/// Compiles the parser in `bytes` and instantiates it in `store`. The
+/// language does not depend on that store: any other store of the same
+/// engine can run it too, after instantiating it once more.
 fn load_language(
     path: &Path,
     symbol: &str,
     bytes: &[u8],
+    store: &mut Option<WasmStore>,
 ) -> Result<tree_sitter::Language, GrammarError> {
     let name = symbol.strip_prefix(SYMBOL_PREFIX).unwrap_or(symbol);
-    let mut store = new_store()?;
+    let store = match store {
+        Some(store) => store,
+        None => store.insert(new_store()?),
+    };
     let language = store
         .load_language(name, bytes)
         .map_err(|error| GrammarError::Wasm {

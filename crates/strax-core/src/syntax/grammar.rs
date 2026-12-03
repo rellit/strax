@@ -28,7 +28,8 @@ pub(crate) struct GrammarParts<'a> {
 
 /// A grammar with its compiled queries.
 pub(crate) struct GrammarConfig {
-    /// Unique within the registry, so layers can tell grammars apart.
+    /// Unique in the process, so parsers and layers can tell grammars
+    /// apart.
     pub serial: u32,
     /// The language of the text the grammar parses; `None` for a language
     /// Strax does not know. Markdown's inline grammar parses Markdown.

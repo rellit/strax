@@ -1,7 +1,8 @@
 //! Checks a folder of grammars built by `cargo xtask build-grammars`: every
 //! grammar loads, its queries compile, and every language highlights a
-//! comment. Needs the built folder, named by `STRAX_GRAMMARS`, so it is
-//! ignored by default:
+//! comment, all languages with one parser and so in one store, as on the
+//! syntax thread. Needs the built folder, named by `STRAX_GRAMMARS`, so it
+//! is ignored by default:
 //!
 //! ```text
 //! cargo xtask build-grammars
@@ -14,7 +15,7 @@
 use std::path::PathBuf;
 
 use ropey::Rope;
-use strax_core::{Grammars, Highlight, Language, Syntax};
+use strax_core::{Grammars, Highlight, Language, Syntax, SyntaxParser};
 
 /// A line with a comment saying `note`, and the highlight of that word.
 fn sample(language: Language) -> (String, Highlight) {
@@ -46,14 +47,16 @@ fn every_built_grammar_loads_and_highlights_a_sample() {
             panic!("{error}");
         }
     }
+    let mut parser = SyntaxParser::new(grammars);
     for &language in Language::ALL {
         if matches!(language, Language::PlainText | Language::Ini) {
             continue;
         }
-        let mut syntax = Syntax::new(&grammars, language).unwrap_or_else(|error| panic!("{error}"));
+        let mut syntax =
+            Syntax::new(&mut parser, language).unwrap_or_else(|error| panic!("{error}"));
         let (text, expected) = sample(language);
         let rope = Rope::from_str(&text);
-        syntax.parse(&rope).expect("parses");
+        syntax.parse(&mut parser, &rope).expect("parses");
         assert!(syntax.take_grammar_errors().is_empty(), "{language:?}");
         let column = text.find("note").expect("sample says note");
         let highlighted = syntax.highlight_lines(&rope, 0..1)[0]

@@ -10,11 +10,11 @@
 //! Measured with tree-sitter's API directly: creating the wasmtime engine,
 //! creating a store, compiling the grammar's WebAssembly, and the growth of
 //! the resident set (Linux only) for engine and first store, for loading the
-//! grammar, and for running it in a further store (what every parser that
-//! uses the grammar holds). Measured through `Grammars::load`: everything a
-//! document's first open of the language pays, i.e. engine, store,
-//! WebAssembly and compiling the queries. Medians of 5 processes. Results:
-//! `docs/measurements/results-linux-syntax.md`.
+//! grammar, and for running it in a further store (what a second syntax
+//! thread, or a check with `Grammars::load`, would add). Measured through
+//! `Grammars::load`: everything the first document of the language pays,
+//! i.e. engine, store, WebAssembly and compiling the queries. Medians of 5
+//! processes. Results: `docs/measurements/results-linux-syntax.md`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

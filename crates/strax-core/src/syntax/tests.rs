@@ -19,10 +19,19 @@ pub(crate) fn grammars() -> &'static Grammars {
     })
 }
 
+/// A parser for the shared grammars, as the syntax thread has one.
+fn parser() -> SyntaxParser {
+    SyntaxParser::new(grammars().clone())
+}
+
+/// `text` parsed in `language`, with a parser of its own.
 fn parsed(language: Language, text: &str) -> (Syntax, Rope) {
     let rope = Rope::from_str(text);
-    let mut syntax = Syntax::new(grammars(), language).expect("language has a grammar");
-    syntax.parse(&rope).expect("small documents parse");
+    let mut parser = parser();
+    let mut syntax = Syntax::new(&mut parser, language).expect("language has a grammar");
+    syntax
+        .parse(&mut parser, &rope)
+        .expect("small documents parse");
     (syntax, rope)
 }
 
@@ -299,8 +308,9 @@ fn html_around_php_is_highlighted() {
 /// backspace, re-parsing after every key and comparing with a fresh parse.
 fn type_and_delete(language: Language, text: &str, at: &str, snippet: &str) {
     let mut rope = Rope::from_str(text);
-    let mut syntax = Syntax::new(grammars(), language).expect("language has a grammar");
-    syntax.parse(&rope).expect("parses");
+    let mut parser = parser();
+    let mut syntax = Syntax::new(&mut parser, language).expect("language has a grammar");
+    syntax.parse(&mut parser, &rope).expect("parses");
     let start = rope.byte_to_char(text.find(at).expect("insertion point"));
     for (offset, c) in snippet.chars().enumerate() {
         let change = TextChange {
@@ -308,7 +318,7 @@ fn type_and_delete(language: Language, text: &str, at: &str, snippet: &str) {
             removed: 0,
             inserted: c.to_string(),
         };
-        edit_and_compare(&mut syntax, &mut rope, &change);
+        edit_and_compare(&mut parser, &mut syntax, &mut rope, &change);
     }
     for offset in (0..snippet.chars().count()).rev() {
         let change = TextChange {
@@ -316,15 +326,22 @@ fn type_and_delete(language: Language, text: &str, at: &str, snippet: &str) {
             removed: 1,
             inserted: String::new(),
         };
-        edit_and_compare(&mut syntax, &mut rope, &change);
+        edit_and_compare(&mut parser, &mut syntax, &mut rope, &change);
     }
     assert_eq!(rope.to_string(), text);
 }
 
-fn edit_and_compare(syntax: &mut Syntax, rope: &mut Rope, change: &TextChange) {
+/// Records `change`, applies it and re-parses, then compares with a fresh
+/// parse by a parser of its own.
+fn edit_and_compare(
+    parser: &mut SyntaxParser,
+    syntax: &mut Syntax,
+    rope: &mut Rope,
+    change: &TextChange,
+) {
     syntax.edit(rope, change);
     change.apply(rope);
-    syntax.parse(rope).expect("parses");
+    syntax.parse(parser, rope).expect("parses");
     assert_same_as_fresh_parse(syntax, rope);
 }
 
@@ -402,7 +419,7 @@ fn changing_the_language_of_a_code_block_changes_its_grammar() {
         removed: "rust".len(),
         inserted: "python".into(),
     };
-    edit_and_compare(&mut syntax, &mut rope, &change);
+    edit_and_compare(&mut parser(), &mut syntax, &mut rope, &change);
     assert_eq!(
         syntax
             .context_at(&rope, rope.len_chars() - "x() {}\n```\n".len())
@@ -414,8 +431,9 @@ fn changing_the_language_of_a_code_block_changes_its_grammar() {
 #[test]
 fn several_changes_can_be_recorded_before_a_parse() {
     let mut rope = Rope::from_str("fn a() {}\nfn b() {}\n");
-    let mut syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
-    syntax.parse(&rope).expect("parses");
+    let mut parser = parser();
+    let mut syntax = Syntax::new(&mut parser, Language::Rust).expect("Rust has a grammar");
+    syntax.parse(&mut parser, &rope).expect("parses");
     for change in [
         TextChange {
             at: 0,
@@ -431,7 +449,7 @@ fn several_changes_can_be_recorded_before_a_parse() {
         syntax.edit(&rope, &change);
         change.apply(&mut rope);
     }
-    syntax.parse(&rope).expect("parses");
+    syntax.parse(&mut parser, &rope).expect("parses");
     assert_eq!(rope.to_string(), "pub fn a() {}\nconst C: u8 = 1;\n");
     assert_same_as_fresh_parse(&syntax, &rope);
 }
@@ -445,7 +463,7 @@ fn a_change_that_does_not_fit_the_text_is_ignored() {
         inserted: "x".into(),
     };
     syntax.edit(&rope, &change);
-    syntax.parse(&rope).expect("parses");
+    syntax.parse(&mut parser(), &rope).expect("parses");
     assert_same_as_fresh_parse(&syntax, &rope);
 }
 
@@ -584,7 +602,7 @@ fn context_in_a_markdown_code_block_is_its_language() {
 
 #[test]
 fn context_without_a_parse_is_the_document_language() {
-    let syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
+    let syntax = Syntax::new(&mut parser(), Language::Rust).expect("Rust has a grammar");
     let rope = Rope::from_str("\"abc\"");
     assert_eq!(syntax.context_at(&rope, 2), code(Language::Rust));
 }
@@ -595,7 +613,7 @@ fn context_without_a_parse_is_the_document_language() {
 fn plain_text_and_ini_have_no_syntax() {
     for (language, id) in [(Language::PlainText, "text"), (Language::Ini, "ini")] {
         assert_eq!(
-            Syntax::new(grammars(), language).err(),
+            Syntax::new(&mut parser(), language).err(),
             Some(GrammarError::NotFound { id: id.into() })
         );
     }
@@ -606,9 +624,10 @@ fn documents_above_the_size_limit_get_no_tree() {
     let line = "let x = 1; // filler line for the size limit test\n";
     let text = line.repeat(Syntax::MAX_BYTES / line.len() + 1);
     let rope = Rope::from_str(&text);
-    let mut syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
+    let mut parser = parser();
+    let mut syntax = Syntax::new(&mut parser, Language::Rust).expect("Rust has a grammar");
     assert_eq!(
-        syntax.parse(&rope),
+        syntax.parse(&mut parser, &rope),
         Err(SyntaxError::TooLarge {
             bytes: rope.len_bytes()
         })
@@ -625,8 +644,9 @@ fn documents_above_the_size_limit_get_no_tree() {
 #[test]
 fn a_document_shrinking_below_the_size_limit_is_parsed_again() {
     let mut rope = Rope::from_str(&"x".repeat(Syntax::MAX_BYTES + 1));
-    let mut syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
-    assert!(syntax.parse(&rope).is_err());
+    let mut parser = parser();
+    let mut syntax = Syntax::new(&mut parser, Language::Rust).expect("Rust has a grammar");
+    assert!(syntax.parse(&mut parser, &rope).is_err());
     let change = TextChange {
         at: 0,
         removed: rope.len_chars(),
@@ -634,7 +654,7 @@ fn a_document_shrinking_below_the_size_limit_is_parsed_again() {
     };
     syntax.edit(&rope, &change);
     change.apply(&mut rope);
-    syntax.parse(&rope).expect("parses");
+    syntax.parse(&mut parser, &rope).expect("parses");
     assert_eq!(
         highlights_of(&syntax, &rope, "fn"),
         vec![Some(Highlight::Keyword); 2]
@@ -646,10 +666,11 @@ fn a_document_shrinking_below_the_size_limit_is_parsed_again() {
 #[test]
 fn syntax_can_parse_on_a_background_thread() {
     let rope = Rope::from_str("fn a() {}\n");
-    let mut syntax = Syntax::new(grammars(), Language::Rust).expect("Rust has a grammar");
+    let mut parser = parser();
+    let mut syntax = Syntax::new(&mut parser, Language::Rust).expect("Rust has a grammar");
     let worker_rope = rope.clone();
     let syntax = std::thread::spawn(move || {
-        syntax.parse(&worker_rope).expect("parses");
+        syntax.parse(&mut parser, &worker_rope).expect("parses");
         syntax
     })
     .join()
@@ -685,7 +706,7 @@ fn every_language_except_plain_text_and_ini_has_a_grammar() {
     for &language in Language::ALL {
         let expected = !matches!(language, Language::PlainText | Language::Ini);
         assert_eq!(
-            Syntax::new(grammars(), language).is_ok(),
+            Syntax::new(&mut parser(), language).is_ok(),
             expected,
             "{language:?}"
         );
@@ -737,18 +758,20 @@ fn a_broken_embedded_grammar_is_reported_once_and_left_out() {
             grammar.highlights = "(no_such_node) @keyword".into();
         }
     }
-    let grammars = Grammars::with_native(native);
-    let mut syntax = Syntax::new(&grammars, Language::Html).expect("HTML has a grammar");
+    let mut parser = SyntaxParser::new(Grammars::with_native(native));
+    let mut syntax = Syntax::new(&mut parser, Language::Html).expect("HTML has a grammar");
     let text = "<script>let a;</script>\n<script>let b;</script>\n";
     let rope = Rope::from_str(text);
-    syntax.parse(&rope).expect("the document still parses");
+    syntax
+        .parse(&mut parser, &rope)
+        .expect("the document still parses");
     let errors = syntax.take_grammar_errors();
     assert!(
         matches!(errors.as_slice(), [GrammarError::Query { path, .. }] if path.starts_with("javascript")),
         "{errors:?}"
     );
     assert_eq!(syntax.tree().layers.len(), 1);
-    syntax.parse(&rope).expect("parses again");
+    syntax.parse(&mut parser, &rope).expect("parses again");
     assert!(syntax.take_grammar_errors().is_empty());
 }
 
@@ -773,17 +796,17 @@ fn json_grammars(root: &Path) -> Grammars {
     Grammars::new(vec![root.to_path_buf()])
 }
 
-fn parsed_with(grammars: &Grammars, language: Language, text: &str) -> (Syntax, Rope) {
+fn parsed_with(parser: &mut SyntaxParser, language: Language, text: &str) -> (Syntax, Rope) {
     let rope = Rope::from_str(text);
-    let mut syntax = Syntax::new(grammars, language).expect("grammar loads");
-    syntax.parse(&rope).expect("parses");
+    let mut syntax = Syntax::new(parser, language).expect("grammar loads");
+    syntax.parse(parser, &rope).expect("parses");
     (syntax, rope)
 }
 
 #[test]
 fn a_grammar_folder_is_loaded_and_highlights() {
-    let grammars = Grammars::new(vec![PathBuf::from(JSON_GRAMMAR).join("..")]);
-    let (syntax, rope) = parsed_with(&grammars, Language::Json, "{\"key\": \"x\", \"n\": 12}\n");
+    let mut parser = SyntaxParser::new(Grammars::new(vec![PathBuf::from(JSON_GRAMMAR).join("..")]));
+    let (syntax, rope) = parsed_with(&mut parser, Language::Json, "{\"key\": \"x\", \"n\": 12}\n");
     assert!(syntax.root.ts_language.is_wasm());
     assert_eq!(
         highlights_of(&syntax, &rope, "\"x\""),
@@ -806,18 +829,90 @@ fn a_grammar_folder_is_loaded_and_highlights() {
 #[test]
 fn a_webassembly_grammar_parses_on_a_background_thread() {
     let root = tempfile::tempdir().expect("temp dir");
-    let grammars = json_grammars(root.path());
+    let mut parser = SyntaxParser::new(json_grammars(root.path()));
     let rope = Rope::from_str("[1, 2]\n");
-    let mut syntax = Syntax::new(&grammars, Language::Json).expect("grammar loads");
+    let mut syntax = Syntax::new(&mut parser, Language::Json).expect("grammar loads");
     let worker_rope = rope.clone();
     let syntax = std::thread::spawn(move || {
-        syntax.parse(&worker_rope).expect("parses");
+        syntax.parse(&mut parser, &worker_rope).expect("parses");
         syntax
     })
     .join()
     .expect("worker finishes");
     assert_eq!(
         highlights_of(&syntax, &rope, "2"),
+        vec![Some(Highlight::Number)]
+    );
+}
+
+#[test]
+fn a_grammar_is_loaded_into_the_parsers_store() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut parser = SyntaxParser::new(json_grammars(root.path()));
+    Syntax::new(&mut parser, Language::Json).expect("grammar loads");
+    assert_eq!(parser.store_grammar_count(), 1);
+}
+
+#[test]
+fn a_second_document_of_a_language_loads_nothing_again() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut parser = SyntaxParser::new(json_grammars(root.path()));
+    let (first, _) = parsed_with(&mut parser, Language::Json, "[1]\n");
+    let (second, rope) = parsed_with(&mut parser, Language::Json, "[2]\n");
+    assert!(Arc::ptr_eq(&first.root, &second.root));
+    assert_eq!(parser.store_grammar_count(), 1);
+    assert_eq!(
+        highlights_of(&second, &rope, "2"),
+        vec![Some(Highlight::Number)]
+    );
+}
+
+#[test]
+fn documents_in_two_languages_share_the_store() {
+    let root = tempfile::tempdir().expect("temp dir");
+    json_folder(root.path(), "json");
+    // A second grammar: the JSON grammar again (JSON is YAML too), loaded
+    // as a module of its own, with numbers as keywords to tell it apart.
+    let yaml = json_folder(root.path(), "yaml");
+    fs::write(
+        yaml.join("grammar.toml"),
+        "symbol = \"tree_sitter_json\"\n[language]\nid = \"yaml\"\n",
+    )
+    .expect("write");
+    fs::write(yaml.join("highlights.scm"), "(number) @keyword\n").expect("write");
+    let mut parser = SyntaxParser::new(Grammars::new(vec![root.path().into()]));
+    let (mut json, mut json_rope) = parsed_with(&mut parser, Language::Json, "[1]\n");
+    let (yaml, yaml_rope) = parsed_with(&mut parser, Language::Yaml, "[2]\n");
+    // Back to the first language in the same store.
+    let change = TextChange {
+        at: 1,
+        removed: 1,
+        inserted: "3".into(),
+    };
+    json.edit(&json_rope, &change);
+    change.apply(&mut json_rope);
+    json.parse(&mut parser, &json_rope).expect("parses");
+    assert_eq!(parser.store_grammar_count(), 2);
+    assert_eq!(
+        highlights_of(&json, &json_rope, "3"),
+        vec![Some(Highlight::Number)]
+    );
+    assert_eq!(
+        highlights_of(&yaml, &yaml_rope, "2"),
+        vec![Some(Highlight::Keyword)]
+    );
+}
+
+#[test]
+fn a_grammar_loaded_without_a_parser_runs_in_the_parsers_store() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let grammars = json_grammars(root.path());
+    grammars.load("json").expect("grammar loads");
+    let mut parser = SyntaxParser::new(grammars);
+    let (syntax, rope) = parsed_with(&mut parser, Language::Json, "[5]\n");
+    assert_eq!(parser.store_grammar_count(), 1);
+    assert_eq!(
+        highlights_of(&syntax, &rope, "5"),
         vec![Some(Highlight::Number)]
     );
 }
@@ -830,7 +925,8 @@ fn the_first_root_with_a_grammar_wins() {
     fs::write(dir.join("highlights.scm"), "(number) @keyword\n").expect("write");
     json_folder(shipped.path(), "json");
     let grammars = Grammars::new(vec![user.path().into(), shipped.path().into()]);
-    let (syntax, rope) = parsed_with(&grammars, Language::Json, "[7]\n");
+    let mut parser = SyntaxParser::new(grammars.clone());
+    let (syntax, rope) = parsed_with(&mut parser, Language::Json, "[7]\n");
     assert_eq!(
         highlights_of(&syntax, &rope, "7"),
         vec![Some(Highlight::Keyword)]
@@ -848,14 +944,14 @@ fn an_embedded_grammar_is_loaded_when_a_document_needs_it() {
     )
     .expect("write");
     let numbers = json_folder(root.path(), "numbers");
-    let grammars = Grammars::new(vec![root.path().into()]);
+    let mut parser = SyntaxParser::new(Grammars::new(vec![root.path().into()]));
     // Broken until the document is opened: building the JSON grammar must
     // not load the embedded one.
     fs::write(numbers.join("grammar.wasm"), b"broken").expect("write");
-    let without_strings = parsed_with(&grammars, Language::Json, "[1]\n").0;
+    let without_strings = parsed_with(&mut parser, Language::Json, "[1]\n").0;
     drop(without_strings);
     json_folder(root.path(), "numbers");
-    let (mut syntax, rope) = parsed_with(&grammars, Language::Json, "[\"34\"]\n");
+    let (mut syntax, rope) = parsed_with(&mut parser, Language::Json, "[\"34\"]\n");
     assert!(syntax.take_grammar_errors().is_empty());
     assert_eq!(
         highlights_of(&syntax, &rope, "34"),
@@ -872,8 +968,8 @@ fn an_embedded_language_without_a_grammar_stays_part_of_its_host() {
         "((string_content) @injection.content (#set! injection.language \"javascript\"))\n",
     )
     .expect("write");
-    let grammars = Grammars::new(vec![root.path().into()]);
-    let (mut syntax, rope) = parsed_with(&grammars, Language::Json, "[\"let a\"]\n");
+    let mut parser = SyntaxParser::new(Grammars::new(vec![root.path().into()]));
+    let (mut syntax, rope) = parsed_with(&mut parser, Language::Json, "[\"let a\"]\n");
     assert!(syntax.take_grammar_errors().is_empty());
     assert_eq!(syntax.tree().layers.len(), 1);
     assert_eq!(
@@ -893,8 +989,8 @@ fn a_broken_embedded_grammar_folder_is_reported_with_its_file() {
     .expect("write");
     let numbers = json_folder(root.path(), "numbers");
     fs::write(numbers.join("grammar.wasm"), b"broken").expect("write");
-    let grammars = Grammars::new(vec![root.path().into()]);
-    let (mut syntax, _) = parsed_with(&grammars, Language::Json, "[\"1\", \"2\"]\n");
+    let mut parser = SyntaxParser::new(Grammars::new(vec![root.path().into()]));
+    let (mut syntax, _) = parsed_with(&mut parser, Language::Json, "[\"1\", \"2\"]\n");
     let errors = syntax.take_grammar_errors();
     assert!(
         matches!(errors.as_slice(), [GrammarError::Wasm { path, .. }] if *path == numbers.join("grammar.wasm")),
@@ -907,7 +1003,8 @@ fn a_broken_grammar_folder_names_the_file_at_fault() {
     let root = tempfile::tempdir().expect("temp dir");
     let dir = json_folder(root.path(), "json");
     let grammars = || Grammars::new(vec![root.path().into()]);
-    let error = |grammars: Grammars| Syntax::new(&grammars, Language::Json).err();
+    let error =
+        |grammars: Grammars| Syntax::new(&mut SyntaxParser::new(grammars), Language::Json).err();
 
     fs::write(
         dir.join("highlights.scm"),
@@ -946,15 +1043,15 @@ fn a_broken_grammar_folder_names_the_file_at_fault() {
 #[test]
 fn a_language_without_a_grammar_folder_is_not_found() {
     let root = tempfile::tempdir().expect("temp dir");
-    let grammars = json_grammars(root.path());
+    let mut parser = SyntaxParser::new(json_grammars(root.path()));
     assert_eq!(
-        Syntax::new(&grammars, Language::Rust).err(),
+        Syntax::new(&mut parser, Language::Rust).err(),
         Some(GrammarError::NotFound { id: "rust".into() })
     );
     let nowhere = Grammars::new(vec![root.path().join("missing")]);
     assert!(nowhere.ids().is_empty());
     assert!(matches!(
-        Syntax::new(&nowhere, Language::Json),
+        Syntax::new(&mut SyntaxParser::new(nowhere), Language::Json),
         Err(GrammarError::NotFound { .. })
     ));
 }
