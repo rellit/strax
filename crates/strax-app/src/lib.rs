@@ -3,6 +3,7 @@
 
 pub mod display;
 pub mod folders;
+pub mod icons;
 pub mod instance;
 pub mod keymap;
 pub mod loader;
