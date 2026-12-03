@@ -199,9 +199,9 @@ fn tooltip_text<T>(content: T, theme: &EditorTheme) -> text::Text<T> {
 }
 
 /// The bracket matching the one at the primary cursor, worked out once per
-/// document revision.
-fn bracket_pair(cache: &mut Cache, document: &Document) -> Option<(usize, usize)> {
-    let revision = document.revision();
+/// document and revision.
+pub(super) fn bracket_pair(cache: &mut Cache, document: &Document) -> Option<(usize, usize)> {
+    let revision = (document.identity(), document.revision());
     match cache.bracket {
         Some((seen, pair)) if seen == revision => pair,
         _ => {

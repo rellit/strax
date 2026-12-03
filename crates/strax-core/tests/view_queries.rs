@@ -4,7 +4,7 @@
 mod common;
 
 use common::doc;
-use strax_core::Selection;
+use strax_core::{Command, Selection};
 
 #[test]
 fn line_starts_are_char_indices() {
@@ -53,4 +53,20 @@ fn the_char_at_an_index_is_the_original_character() {
 fn there_is_no_char_at_the_end_of_the_text() {
     let document = doc("ab|");
     assert_eq!(document.char_at(2), None);
+}
+
+#[test]
+fn documents_with_equal_text_revisions_are_told_apart() {
+    let (first, second) = (doc("same|"), doc("same|"));
+    assert_eq!(first.text_revision(), second.text_revision());
+    assert_ne!(first.identity(), second.identity());
+}
+
+#[test]
+fn a_document_keeps_its_identity_while_it_is_edited() {
+    let mut document = doc("ab|");
+    let identity = document.identity();
+    document.apply(Command::InsertText("c".into()));
+    assert_ne!(document.text_revision(), 0);
+    assert_eq!(document.identity(), identity);
 }

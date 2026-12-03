@@ -40,10 +40,18 @@ pub(super) struct LineSource<'a> {
     pub find: Option<FindMarks<'a>>,
 }
 
+/// A document and one of its states: [`Document::identity`] and
+/// [`Document::revision`]. The editor keeps its cache when it shows another
+/// document (a tab switch, a side of a comparison), and revisions count per
+/// document, so a revision alone does not say whose state it is.
+pub(super) type DocumentRevision = (u64, u64);
+
 /// Everything a drawn line depends on besides its text. A line whose key is
 /// unchanged is not built again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct LineKey {
+    /// [`Document::identity`], see [`DocumentRevision`].
+    document: u64,
     text_revision: u64,
     window: Range<usize>,
     invisibles: Invisibles,
@@ -67,12 +75,13 @@ pub(super) struct Cache {
     styles: HashMap<Highlight, (Color, Font)>,
     /// Small labels, shaped once per look.
     labels: HashMap<&'static str, Paragraph>,
-    /// The bracket pair at the primary cursor for a document revision.
-    pub bracket: Option<(u64, Option<(usize, usize)>)>,
-    /// Search matches of the visible lines in char columns, for a text
-    /// revision and a query generation.
+    /// The bracket pair at the primary cursor for a document identity and
+    /// revision.
+    pub bracket: Option<(DocumentRevision, Option<(usize, usize)>)>,
+    /// Search matches of the visible lines in char columns, for a document
+    /// identity, text revision and query generation.
     pub matches: HashMap<usize, Vec<Range<usize>>>,
-    matches_for: Option<(u64, u64)>,
+    matches_for: Option<(u64, u64, u64)>,
 }
 
 pub(super) struct ShapedLine {
@@ -171,7 +180,9 @@ impl Cache {
     ) {
         let document = source.document;
         let text_revision = document.text_revision();
-        let matches_for = source.find.map(|find| (text_revision, find.generation));
+        let matches_for = source
+            .find
+            .map(|find| (document.identity(), text_revision, find.generation));
         if self.matches_for != matches_for {
             self.matches.clear();
             self.matches_for = matches_for;
@@ -185,6 +196,7 @@ impl Cache {
                 _ => Vec::new(),
             };
             let key = LineKey {
+                document: document.identity(),
                 text_revision,
                 window: window.clone(),
                 invisibles: source.invisibles,

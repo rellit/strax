@@ -35,7 +35,7 @@ pub use self::compare::CompareMarks;
 use self::geometry::Geometry;
 pub use self::geometry::ViewState;
 use self::input::{Drag, Hover};
-use self::shaping::Cache;
+use self::shaping::{Cache, DocumentRevision};
 
 /// How long the caret is shown, then hidden, while it blinks.
 const BLINK_INTERVAL: Duration = Duration::from_millis(530);
@@ -237,7 +237,8 @@ impl Default for State {
 #[derive(Default)]
 struct Blink {
     since: Cell<Option<Instant>>,
-    revision: Cell<Option<u64>>,
+    /// The document state the caret last moved in.
+    revision: Cell<Option<DocumentRevision>>,
 }
 
 impl State {
@@ -343,7 +344,7 @@ impl Editor<'_> {
         shell: &mut Shell<'_, EditorEvent>,
     ) {
         let blink = &state.blink;
-        let revision = Some(document.revision());
+        let revision = Some((document.identity(), document.revision()));
         if blink.revision.replace(revision) != revision || blink.since.get().is_none() {
             blink.since.set(Some(now));
         }
