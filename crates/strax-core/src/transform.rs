@@ -3,6 +3,13 @@
 //! exactly as written.
 
 use std::fmt;
+use std::ops::Range;
+
+use crate::document::Document;
+use crate::history::EditKind;
+use crate::indent::map_selections;
+use crate::selection::{Selection, Selections};
+use crate::transaction::Change;
 
 /// A transform that turns text into other text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -615,4 +622,95 @@ fn line_and_column(text: &str, byte: usize) -> (usize, usize, usize) {
         after_cr = ch == '\r';
     }
     (line, column, char_index)
+}
+
+/// A transform that failed on a document: the error and where it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransformFailure {
+    pub error: TransformError,
+    /// Char index in the document, for placing the cursor there.
+    pub position: usize,
+}
+
+impl fmt::Display for TransformFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
+impl std::error::Error for TransformFailure {}
+
+impl Document {
+    /// Applies `transform` to every non-empty selection, or to the whole
+    /// text when nothing is selected, as one undo step. JSON is indented
+    /// with the document's indentation and line ending. If any part fails,
+    /// nothing changes. Returns whether the text changed.
+    pub fn transform(&mut self, transform: Transform) -> Result<bool, TransformFailure> {
+        let whole = self.selections.iter().all(Selection::is_empty);
+        let unit = self.indentation().unit();
+        let eol = self.line_ending.as_str();
+        let ranges: Vec<Range<usize>> = if whole {
+            std::iter::once(0..self.len_chars()).collect()
+        } else {
+            self.selections
+                .iter()
+                .filter(|selection| !selection.is_empty())
+                .map(Selection::range)
+                .collect()
+        };
+        let mut changes = Vec::with_capacity(ranges.len());
+        for range in ranges {
+            let text = self.text.slice(range.clone()).to_string();
+            let result = apply_transform(transform, &text, &unit, eol).map_err(|error| {
+                TransformFailure {
+                    position: range.start + error.char_index(),
+                    error,
+                }
+            })?;
+            if result != text {
+                changes.push(Change {
+                    start: range.start,
+                    end: range.end,
+                    text: result,
+                });
+            }
+        }
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        let changed = if whole {
+            self.transact(EditKind::Other, false, changes, map_selections)
+        } else {
+            let starts: Vec<usize> = changes.iter().map(|change| change.start).collect();
+            self.transact(EditKind::Other, false, changes, |applied, before| {
+                let mapped = before
+                    .iter()
+                    .map(|selection| {
+                        let changed = starts.binary_search(&selection.start()).ok();
+                        match changed {
+                            Some(index) if !selection.is_empty() => {
+                                let (start, end) = (applied.start_of(index), applied.end_of(index));
+                                let (anchor, head) = if selection.anchor <= selection.head {
+                                    (start, end)
+                                } else {
+                                    (end, start)
+                                };
+                                Selection {
+                                    anchor,
+                                    head,
+                                    goal_column: None,
+                                }
+                            }
+                            _ => applied.map_selection(selection),
+                        }
+                    })
+                    .collect();
+                Selections::with_primary(mapped, before.primary_index())
+            })
+        };
+        if changed {
+            self.revision += 1;
+        }
+        Ok(changed)
+    }
 }

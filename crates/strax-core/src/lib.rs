@@ -67,7 +67,7 @@ pub use theme::{
     Color, CursorShape, CursorStyle, DiffColors, EditorColors, LoadedTheme, Shadow, SyntaxStyle,
     Theme, ThemeFonts, ThemeProblem, UiColors,
 };
-pub use transform::{Transform, TransformError, apply_transform};
+pub use transform::{Transform, TransformError, TransformFailure, apply_transform};
 
 /// Re-exported so callers can name legacy encodings such as Windows-1252.
 pub use encoding_rs;

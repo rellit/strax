@@ -324,6 +324,7 @@ impl Document {
             Command::RemoveDuplicateLines => self.remove_duplicate_lines(),
             Command::TrimTrailingWhitespace => self.trim_trailing_whitespace(),
             Command::RemoveEmptyLines => self.remove_empty_lines(),
+            Command::Transform(transform) => self.transform(transform).unwrap_or(false),
         };
         if changed {
             self.revision += 1;

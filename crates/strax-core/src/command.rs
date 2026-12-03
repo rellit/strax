@@ -4,6 +4,7 @@ use crate::indent::Indentation;
 use crate::line_ending::LineEnding;
 use crate::lines::Case;
 use crate::search::SearchQuery;
+use crate::transform::Transform;
 
 /// An editing or cursor command. The user interface translates keys and mouse
 /// input into commands; it never changes the text itself.
@@ -117,6 +118,10 @@ pub enum Command {
     TrimTrailingWhitespace,
     /// Remove empty and blank lines from the selected lines, or all lines.
     RemoveEmptyLines,
+    /// Base64, URL encoding or JSON formatting on the selections, or on the
+    /// whole text without a selection. A failure changes nothing; use
+    /// [`crate::Document::transform`] to learn why.
+    Transform(Transform),
 }
 
 /// Cursor movements.
