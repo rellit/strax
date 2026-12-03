@@ -4,7 +4,7 @@ Jede Abhängigkeit steht hier mit Zweck, Lizenz und Einfluss auf Größe und Sta
 
 Rust: stable, mindestens 1.100 (`rust-version` im Workspace).
 
-## suni-core (Editor-Kern, ohne GUI)
+## strax-core (Editor-Kern, ohne GUI)
 
 | Crate | Lizenz | Zweck | Größe / Startzeit |
 | --- | --- | --- | --- |
@@ -13,9 +13,9 @@ Rust: stable, mindestens 1.100 (`rust-version` im Workspace).
 | memmap2 0.9 | MIT oder Apache-2.0 | große Dateien einblenden statt in einen Puffer kopieren | winzig |
 | unicode-segmentation 1.x | MIT oder Apache-2.0 | Cursor springt über ganze Graphem-Cluster (Emoji, CRLF, kombinierende Zeichen) | steckt über cosmic-text ohnehin im Programm, kostet nichts extra |
 
-Nur für Tests: tempfile (MIT oder Apache-2.0), suni-testdata (eigene Crate).
+Nur für Tests: tempfile (MIT oder Apache-2.0), strax-testdata (eigene Crate).
 
-## suni-app (Oberfläche)
+## strax-app (Oberfläche)
 
 | Crate | Lizenz | Zweck | Größe / Startzeit |
 | --- | --- | --- | --- |
@@ -29,12 +29,12 @@ iced läuft **ohne** Standard-Features. Eingeschaltet: `wgpu`, `tiny-skia`, `cri
 - `linux-theme-detection`: fragt beim Start über D-Bus das Systemthema ab (Crate mundy, Apache-2.0) – Startzeit und weitere Abhängigkeiten. Hell/Dunkel nach System kommt in Phase 1, dann nach dem ersten Bild.
 - `web-colors`: andere Farbmischung im wgpu-Renderer; ohne sie zeichnen beide Renderer gleich.
 
-## suni-testdata und xtask (nicht im Programm)
+## strax-testdata und xtask (nicht im Programm)
 
 | Crate | Lizenz | Zweck |
 | --- | --- | --- |
 | encoding_rs | s. o. | Windows-1252-Fixture erzeugen |
-| suni-testdata | MIT (eigene Crate) | `cargo xtask gen-testdata` schreibt dieselben Fixtures wie die Kern-Tests |
+| strax-testdata | MIT (eigene Crate) | `cargo xtask gen-testdata` schreibt dieselben Fixtures wie die Kern-Tests |
 
 ## Werkzeuge (nicht im Programm)
 

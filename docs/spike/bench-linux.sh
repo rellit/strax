@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 cargo xtask gen-testdata
-cargo build --release -p suni-app
+cargo build --release -p strax-app
 bench="cargo xtask bench-startup --no-build"
 evict='python3 -I docs/spike/evict-cache.py "$1" "$2"'
 generated=testdata/generated

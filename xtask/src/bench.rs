@@ -100,7 +100,7 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
     }
     if options.build {
         let status = Command::new(env!("CARGO"))
-            .args(["build", "--release", "--package", "suni-app"])
+            .args(["build", "--release", "--package", "strax-app"])
             .current_dir(workspace_root())
             .status()
             .map_err(|error| format!("cannot run cargo build: {error}"))?;
@@ -128,16 +128,16 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// The program name from `[[bin]] name` in crates/suni-app/Cargo.toml, the
+/// The program name from `[[bin]] name` in crates/strax-app/Cargo.toml, the
 /// one place it is defined.
 fn binary_path() -> Result<PathBuf, String> {
-    let manifest_path = workspace_root().join("crates/suni-app/Cargo.toml");
+    let manifest_path = workspace_root().join("crates/strax-app/Cargo.toml");
     let manifest = fs::read_to_string(&manifest_path)
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
     let after_bin = manifest
         .split("[[bin]]")
         .nth(1)
-        .ok_or("no [[bin]] section in crates/suni-app/Cargo.toml")?;
+        .ok_or("no [[bin]] section in crates/strax-app/Cargo.toml")?;
     let name = after_bin
         .lines()
         .map(str::trim)
@@ -182,7 +182,7 @@ fn run_once(binary: &Path, options: &Options) -> Result<String, String> {
     let mut child = Command::new(binary)
         .args(["--renderer", &options.renderer, "--bench-startup"])
         .arg(&options.file)
-        .env("SUNI_BENCH_T0_NS", t0.to_string())
+        .env("STRAX_BENCH_T0_NS", t0.to_string())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

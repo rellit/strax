@@ -8,7 +8,7 @@ Needs: Xvfb, xdotool, ImageMagick (`import`) and the generated test files.
 
     cargo build --release
     cargo xtask gen-testdata
-    python3 -I docs/spike/e2e-xvfb.py target/release/suni testdata/generated /tmp/suni-e2e
+    python3 -I docs/spike/e2e-xvfb.py target/release/strax testdata/generated /tmp/strax-e2e
 
 Screenshots of each case end up in the work directory.
 """
@@ -18,7 +18,7 @@ import subprocess
 import sys
 import time
 
-suni, fixtures, work = sys.argv[1:4]
+strax, fixtures, work = sys.argv[1:4]
 os.makedirs(work, exist_ok=True)
 display = ":77"
 env = dict(os.environ, DISPLAY=display, ICED_BACKEND="tiny-skia")
@@ -40,7 +40,7 @@ def window_title(win):
 def run_case(name, keys, expected):
     path = os.path.join(work, name)
     shutil.copyfile(os.path.join(fixtures, name), path)
-    app = subprocess.Popen([suni, path], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    app = subprocess.Popen([strax, path], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         win = xdo("search", "--sync", "--name", name).splitlines()[0]
         xdo("windowfocus", "--sync", win)

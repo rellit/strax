@@ -1,6 +1,6 @@
 [package]
-name = "suni-app"
-description = "Suni, a lean text editor that starts in under 150 ms."
+name = "strax-app"
+description = "Strax, a lean text editor that starts in under 150 ms."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,11 +9,11 @@ publish.workspace = true
 
 [[bin]]
 # The one place where the program name is defined (see workspace Cargo.toml).
-name = "suni"
+name = "strax"
 path = "src/main.rs"
 
 [dependencies]
-suni-core.workspace = true
+strax-core.workspace = true
 iced.workspace = true
 log.workspace = true
 

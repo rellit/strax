@@ -1,6 +1,6 @@
 [package]
-name = "suni-core"
-description = "Editor core of Suni: text storage, encodings, line endings, selections, undo. No GUI dependencies."
+name = "strax-core"
+description = "Editor core of Strax: text storage, encodings, line endings, selections, undo. No GUI dependencies."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,7 @@ unicode-segmentation.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-suni-testdata.workspace = true
+strax-testdata.workspace = true
 
 [lints]
 workspace = true

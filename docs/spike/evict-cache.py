@@ -1,4 +1,4 @@
-"""Drop the files a Suni start reads from the Linux page cache (cold start).
+"""Drop the files a Strax start reads from the Linux page cache (cold start).
 
 Approximates a first start after boot without root rights: asks the kernel
 (posix_fadvise DONTNEED) to forget the cached pages of the binary, the opened

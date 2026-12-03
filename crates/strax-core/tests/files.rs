@@ -3,10 +3,10 @@
 use std::fs;
 use std::path::Path;
 
-use suni_core::{
+use strax_core::{
     Command, Document, EncodingOrigin, LineEnding, LineEndingStats, Loaded, TextEncoding,
 };
-use suni_testdata::{Fixture, small_fixtures};
+use strax_testdata::{Fixture, small_fixtures};
 
 fn fixture(name: &str) -> Fixture {
     small_fixtures()
@@ -106,7 +106,7 @@ fn encodings_are_detected_with_their_origin() {
         ),
         (
             "windows-1252.txt",
-            TextEncoding::Legacy(suni_core::encoding_rs::WINDOWS_1252),
+            TextEncoding::Legacy(strax_core::encoding_rs::WINDOWS_1252),
             false,
             EncodingOrigin::Fallback,
         ),
@@ -311,13 +311,13 @@ fn visible_lines_are_served_without_line_endings() {
 }
 
 /// 100 MB in under a second (release build):
-/// `cargo test --release -p suni-core -- --ignored`
+/// `cargo test --release -p strax-core -- --ignored`
 #[test]
 #[ignore = "large file; run in release mode"]
 fn a_100_mb_file_loads_in_under_a_second() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("big.log");
-    suni_testdata::write_log(&path, 100 * 1024 * 1024).unwrap();
+    strax_testdata::write_log(&path, 100 * 1024 * 1024).unwrap();
     let start = std::time::Instant::now();
     let document = open(&path);
     let elapsed = start.elapsed();

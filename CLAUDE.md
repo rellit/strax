@@ -1,8 +1,8 @@
-# CLAUDE.md – Suni (Arbeitstitel)
+# CLAUDE.md – Strax
 
-Suni ist ein schlanker, extrem schnell startender Texteditor für Windows, macOS und Linux.
+Strax ist ein schlanker, extrem schnell startender Texteditor für Windows, macOS und Linux.
 Er ist der Bildbetrachter unter den Editoren, kein Photoshop. Lizenz: MIT.
-Der Name ist ein Arbeitstitel und kann sich ändern: Projekt- und Binärname nur an einer Stelle pflegen: `[[bin]] name` in `crates/suni-app/Cargo.toml` (Cargo erlaubt `[[bin]]` nicht im virtuellen Workspace-Manifest); alles andere leitet den Namen daraus ab.
+Der Name steht fest (Tim, 3. Dezember 2026). Der Binärname wird nur an einer Stelle gepflegt: `[[bin]] name` in `crates/strax-app/Cargo.toml` (Cargo erlaubt `[[bin]]` nicht im virtuellen Workspace-Manifest); Werkzeuge wie xtask leiten ihn daraus ab.
 
 Konzept: `docs/KONZEPT.md` (Kurzfassung), `docs/KONZEPT-LANG.md` (ausführlich). Aktuelles Arbeitsziel: `GOAL.md`.
 
@@ -12,7 +12,7 @@ Doppelklick auf eine Datei, und nach unter 150 ms kann man tippen. Jede Entschei
 
 ## Nicht-Ziele (hart, nicht verhandelbar)
 
-Suni wird nie:
+Strax wird nie:
 
 - eine IDE: kein Debugger, keine Build-Systeme, keine Projekt-Konfiguration
 - ein KI-Editor: keine Agenten, kein Chat, keine KI-Vervollständigung
@@ -38,8 +38,8 @@ Zahlen werden gemessen, nicht geschätzt. Behauptungen über Performance immer m
 
 ## Architektur-Regeln
 
-- Cargo-Workspace. `crates/suni-core` ist reines Rust ohne GUI-, Fenster- oder Grafik-Abhängigkeiten. Es darf iced, winit, wgpu nicht kennen.
-- `crates/suni-app` enthält Oberfläche (iced), Renderer-Wahl und Plattform-Code.
+- Cargo-Workspace. `crates/strax-core` ist reines Rust ohne GUI-, Fenster- oder Grafik-Abhängigkeiten. Es darf iced, winit, wgpu nicht kennen.
+- `crates/strax-app` enthält Oberfläche (iced), Renderer-Wahl und Plattform-Code.
 - Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt. Nie den ganzen Text pro Frame anfassen.
 - Rendering: GPU über wgpu, Software über tiny-skia (beides über iced). Unter Windows **nie Vulkan**, nur DirectX 12 (Vulkan-Instanz kostet dort mehrere hundert ms).
 - Nichts Teures vor dem ersten Frame: kein Netzwerk, keine Plugins, kein Scannen von Ordnern, keine Fonts außer dem einen benötigten.
@@ -51,7 +51,7 @@ iced, ropey, encoding_rs, memmap2. Später: tree-sitter, notify, regex.
 
 Jede neue Abhängigkeit wird in `docs/DEPENDENCIES.md` mit Zweck und Größen-/Startzeit-Einfluss begründet. Im Zweifel keine Abhängigkeit.
 
-Lizenzen: Suni selbst ist MIT. Abhängigkeiten nur mit freizügiger Lizenz (MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense; Schriften OFL-1.1), nie Copyleft (GPL, LGPL, AGPL, MPL, EUPL, CDDL) und nie ohne Lizenzangabe. Bei Wahlmöglichkeit gilt MIT. `cargo-deny` in der CI setzt das durch. Begründung: `docs/KONZEPT-LANG.md`, Abschnitt „Lizenzen der Abhängigkeiten“.
+Lizenzen: Strax selbst ist MIT. Abhängigkeiten nur mit freizügiger Lizenz (MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense; Schriften OFL-1.1), nie Copyleft (GPL, LGPL, AGPL, MPL, EUPL, CDDL) und nie ohne Lizenzangabe. Bei Wahlmöglichkeit gilt MIT. `cargo-deny` in der CI setzt das durch. Begründung: `docs/KONZEPT-LANG.md`, Abschnitt „Lizenzen der Abhängigkeiten“.
 
 ## Arbeitsweise
 

@@ -45,7 +45,7 @@ jobs:
           rm -f docs/spike/results-*.md
           cargo xtask gen-testdata
       - name: Release build
-        run: cargo build --release -p suni-app
+        run: cargo build --release -p strax-app
       - name: Software, 100 KB with many scripts
         run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }}
       - name: Software, 100 KB ASCII

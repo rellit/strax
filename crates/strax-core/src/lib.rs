@@ -1,4 +1,4 @@
-//! Editor core of Suni.
+//! Editor core of Strax.
 //!
 //! Pure Rust without any GUI, window or graphics dependency. The user interface
 //! sends [`Command`]s and asks a [`Document`] only for the visible lines.

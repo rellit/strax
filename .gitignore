@@ -1,4 +1,4 @@
 /target/
 /testdata/generated/
-*.suni-tmp
+*.strax-tmp
 .DS_Store

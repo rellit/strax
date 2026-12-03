@@ -9,12 +9,12 @@ Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md
 - Umfang: Phase 1 komplett.
 - Dateibaum: eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte.
 - Menüband-Kandidaten: alle freigegeben, also Zeilen (Duplizieren, Löschen, Sortieren, Groß/klein), Kommentare, Text-Werkzeuge, Umwandeln (Base64, URL-Kodierung, JSON formatieren), In Dateien suchen und Makros.
-- JetBrains Mono wird mitgeliefert. Vor dem ersten Bild durchsucht Suni keine Systemschriften; dafür wird iced_graphics gepatcht.
+- JetBrains Mono wird mitgeliefert. Vor dem ersten Bild durchsucht Strax keine Systemschriften; dafür wird iced_graphics gepatcht.
 - Nicht freigegeben und deshalb nicht gebaut: Zeilenumbruch und abschaltbare Zeilennummern (`docs/DESIGN.md`: „Kandidat zu bestätigen“).
 
 ## Arbeitsweise
 
-- Reihenfolge M1 bis M15. Kern-Logik entsteht testgetrieben in `suni-core`, die Oberfläche danach in `suni-app`.
+- Reihenfolge M1 bis M15. Kern-Logik entsteht testgetrieben in `strax-core`, die Oberfläche danach in `strax-app`.
 - Kriterien aus dem Konzept gelten wörtlich. Wo ein Meilenstein „Kriterien aus …“ sagt, wird jedes dort genannte Kriterium als Test oder Messung umgesetzt und in der Fortschrittsnotiz mit Testname oder Ergebnisdatei belegt.
 - Oberflächen-Verhalten wird headless mit `iced_test` geprüft, soweit es ohne Fenster geht; der Rest Ende-zu-Ende auf Xvfb (`docs/spike/e2e-xvfb.py` als Vorlage).
 - Startzeit nach jedem Oberflächen-Meilenstein mit `cargo xtask bench-startup` gegenprüfen. Wird sie schlechter, steht der Grund mit Messwert in der Fortschrittsnotiz.
@@ -111,7 +111,7 @@ Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md
 
 ### M13 – App: Vergleichsansicht
 
-- [ ] Kriterien aus „Zwei Dateien vergleichen“ für die Oberfläche: `suni --diff a b`; Vergleich mit Datei, aktivem Tab, gespeicherter Fassung und Zwischenablage; nebeneinander und synchron mit Platzhaltern; Wort- und Zeichenmarkierung; Übersichtsleiste; F7/Umschalt+F7; beide Seiten live editierbar; Block übernehmen; Optionen; Hinweis bei Zeilenenden und Zeichensatz.
+- [ ] Kriterien aus „Zwei Dateien vergleichen“ für die Oberfläche: `strax --diff a b`; Vergleich mit Datei, aktivem Tab, gespeicherter Fassung und Zwischenablage; nebeneinander und synchron mit Platzhaltern; Wort- und Zeichenmarkierung; Übersichtsleiste; F7/Umschalt+F7; beide Seiten live editierbar; Block übernehmen; Optionen; Hinweis bei Zeilenenden und Zeichensatz.
 - [ ] Messung: erstes Bild wie bei einem normalen Start, Unterschiede spätestens 50 ms danach.
 
 ### M14 – App: Ordner, Dateibaum, Schnellöffnen, In Dateien suchen

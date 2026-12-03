@@ -155,7 +155,7 @@ fn write_atomically(
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
     let temporary = directory.join(format!(
-        ".{}.{}.suni-tmp",
+        ".{}.{}.strax-tmp",
         name.to_string_lossy(),
         std::process::id()
     ));

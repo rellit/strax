@@ -24,9 +24,9 @@ use iced::{
     window,
 };
 
-use suni_app::display::{DisplayLine, cell_of};
-use suni_app::keymap::{self, Action, KeyPress, NamedKey};
-use suni_core::{Command, Document, Motion};
+use strax_app::display::{DisplayLine, cell_of};
+use strax_app::keymap::{self, Action, KeyPress, NamedKey};
+use strax_core::{Command, Document, Motion};
 
 use crate::measure::FrameProbe;
 use crate::theme::EditorTheme;
@@ -845,7 +845,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use iced::Font;
-    use suni_core::Loaded;
+    use strax_core::Loaded;
 
     use super::*;
 

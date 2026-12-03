@@ -39,7 +39,7 @@ jobs:
       - name: Binary size
         shell: bash
         run: |
-          f=target/release/suni; [ -f "$f.exe" ] && f="$f.exe"
+          f=target/release/strax; [ -f "$f.exe" ] && f="$f.exe"
           echo "Release binary: $(wc -c < "$f") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
 
   licenses:

@@ -3,7 +3,7 @@
 //! These are the key sequences the window sends to the core, tested without a
 //! window (docs/spike/GOAL-SPIKE.md, Z4).
 
-use suni_core::{Command, Document, LineEnding, Loaded, Motion, Selection};
+use strax_core::{Command, Document, LineEnding, Loaded, Motion, Selection};
 
 fn doc(text: &str) -> Document {
     match Document::from_bytes(text.as_bytes()) {

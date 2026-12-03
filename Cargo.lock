@@ -2327,40 +2327,40 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d08889ec5408683408db66ad89e0e1f93dff55c73a4ccc71c427d5b277ee47e6"
 
 [[package]]
-name = "strict-num"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
-
-[[package]]
-name = "suni-app"
+name = "strax-app"
 version = "0.0.1"
 dependencies = [
  "iced",
  "libc",
  "log",
- "suni-core",
+ "strax-core",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
-name = "suni-core"
+name = "strax-core"
 version = "0.0.1"
 dependencies = [
  "encoding_rs",
  "memmap2",
  "ropey",
- "suni-testdata",
+ "strax-testdata",
  "tempfile",
  "unicode-segmentation",
 ]
 
 [[package]]
-name = "suni-testdata"
+name = "strax-testdata"
 version = "0.0.1"
 dependencies = [
  "encoding_rs",
 ]
+
+[[package]]
+name = "strict-num"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
 
 [[package]]
 name = "svg_fmt"
@@ -3335,7 +3335,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 name = "xtask"
 version = "0.0.1"
 dependencies = [
- "suni-testdata",
+ "strax-testdata",
 ]
 
 [[package]]

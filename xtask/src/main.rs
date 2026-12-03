@@ -1,4 +1,4 @@
-//! Development helpers for Suni. Run with `cargo xtask <command>`.
+//! Development helpers for Strax. Run with `cargo xtask <command>`.
 
 mod bench;
 
@@ -10,7 +10,7 @@ const USAGE: &str = "\
 usage: cargo xtask <command>
 
 commands:
-  check-core-deps   fail if suni-core depends on a GUI, window or graphics crate
+  check-core-deps   fail if strax-core depends on a GUI, window or graphics crate
   gen-testdata      write the test files to testdata/generated/
   bench-startup     start the release build repeatedly and write median and p95
                     of the start-up times to docs/spike/results-<os>-<renderer>.md
@@ -20,7 +20,7 @@ commands:
 /// Size of the large log file (Leistungsziel: 100 MB bis erste Ansicht < 1 s).
 const LOG_SIZE: u64 = 100 * 1024 * 1024;
 /// Size of the ASCII-only log, the same as the 100 KB UTF-8 fixture.
-const SMALL_LOG_SIZE: u64 = suni_testdata::SMALL_SIZE as u64;
+const SMALL_LOG_SIZE: u64 = strax_testdata::SMALL_SIZE as u64;
 /// Size of the file that is one long line.
 const LONG_LINE_SIZE: usize = 1024 * 1024;
 
@@ -56,7 +56,7 @@ fn check_core_deps() -> Result<(), String> {
         .args([
             "tree",
             "--package",
-            "suni-core",
+            "strax-core",
             "--edges",
             "normal,build",
             "--prefix",
@@ -82,11 +82,11 @@ fn check_core_deps() -> Result<(), String> {
         })
         .collect();
     if found.is_empty() {
-        println!("suni-core: no GUI, window or graphics dependencies");
+        println!("strax-core: no GUI, window or graphics dependencies");
         Ok(())
     } else {
         Err(format!(
-            "suni-core must not depend on: {}",
+            "strax-core must not depend on: {}",
             found.join(", ")
         ))
     }
@@ -136,7 +136,7 @@ fn gen_testdata() -> Result<(), String> {
     let dir = testdata_dir();
     let io = |what: &Path, error: std::io::Error| format!("{}: {error}", what.display());
     fs::create_dir_all(&dir).map_err(|error| io(&dir, error))?;
-    for fixture in suni_testdata::small_fixtures() {
+    for fixture in strax_testdata::small_fixtures() {
         let path = dir.join(fixture.file_name);
         fs::write(&path, &fixture.bytes).map_err(|error| io(&path, error))?;
         println!("{:>12} bytes  {}", fixture.bytes.len(), path.display());
@@ -144,21 +144,21 @@ fn gen_testdata() -> Result<(), String> {
     // Same size as utf8-100k.txt, but ASCII only: shows what the font
     // fallback for other scripts costs.
     let small_log = dir.join("log-100k.log");
-    suni_testdata::write_log(&small_log, SMALL_LOG_SIZE).map_err(|error| io(&small_log, error))?;
+    strax_testdata::write_log(&small_log, SMALL_LOG_SIZE).map_err(|error| io(&small_log, error))?;
     println!("{SMALL_LOG_SIZE:>12} bytes  {}", small_log.display());
     // One kind of text each, about as large as utf8-100k.txt: shows which
     // scripts make the first frame slow (font fallback).
     for (name, line) in SCRIPT_SAMPLES {
         let path = dir.join(format!("scripts-{name}.txt"));
-        let bytes = repeat_line(line, suni_testdata::SMALL_SIZE);
+        let bytes = repeat_line(line, strax_testdata::SMALL_SIZE);
         fs::write(&path, &bytes).map_err(|error| io(&path, error))?;
         println!("{:>12} bytes  {}", bytes.len(), path.display());
     }
     let log = dir.join("log-100mb.log");
-    suni_testdata::write_log(&log, LOG_SIZE).map_err(|error| io(&log, error))?;
+    strax_testdata::write_log(&log, LOG_SIZE).map_err(|error| io(&log, error))?;
     println!("{LOG_SIZE:>12} bytes  {}", log.display());
     let long = dir.join("long-line-1mb.txt");
-    suni_testdata::write_long_line(&long, LONG_LINE_SIZE).map_err(|error| io(&long, error))?;
+    strax_testdata::write_long_line(&long, LONG_LINE_SIZE).map_err(|error| io(&long, error))?;
     println!("{LONG_LINE_SIZE:>12} bytes  {}", long.display());
     Ok(())
 }

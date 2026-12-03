@@ -1,6 +1,6 @@
 //! Line endings: which kinds a text uses and which one new lines get.
 
-/// A line break. Only these three break lines in Suni; Unicode separators
+/// A line break. Only these three break lines in Strax; Unicode separators
 /// (U+0085, U+2028, U+2029) and form feed do not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LineEnding {

@@ -1,25 +1,25 @@
-# Suni – Konzept
+# Strax – Konzept
 
 *Schnell. Schlank. Nur ein Editor.*
 
-Stand: 3. Dezember 2026 · Tim Haller · „Suni“ ist Arbeitstitel
+Stand: 3. Dezember 2026 · Tim Haller
 
 ## Vision und Nicht-Ziele
 
-Suni ist ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aussieht und auf Windows, macOS und Linux läuft. Er ist der Bildbetrachter unter den Editoren, kein Photoshop. Lizenz: MIT, kostenlos.
+Strax ist ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aussieht und auf Windows, macOS und Linux läuft. Er ist der Bildbetrachter unter den Editoren, kein Photoshop. Lizenz: MIT, kostenlos.
 
-**Suni ist:**
+**Strax ist:**
 
 - ein Werkzeug zum schnellen Ansehen und Bearbeiten einzelner Dateien und kleiner Ordner
 - schlicht, ruhig und zeitgemäß in der Optik, mit wenigen sehr guten Themes und einem Menüband statt klassischer Menüleiste (Design: `docs/DESIGN.md`)
 - erweiterbar durch schlanke, eng begrenzte Extensions (Hex-Ansicht, Git, Dateibaum)
 
-**Suni wird nie:**
+**Strax wird nie:**
 
 - eine IDE: kein Debugger, keine Build-Systeme, keine Projekt-Konfiguration
 - ein KI-Editor: keine Agenten, kein Chat, keine Code-Vervollständigung per KI
 - ein Sprachserver-Host (LSP) im Kern
-- eine Plattform mit Marktplatz, über die sich Suni in etwas anderes verwandeln lässt
+- eine Plattform mit Marktplatz, über die sich Strax in etwas anderes verwandeln lässt
 - ein Terminal- oder Webbrowser-Ersatz
 
 Jede neue Funktion muss eine Frage bestehen: Macht sie den Start langsamer oder die Oberfläche voller? Wenn ja, gehört sie nicht in den Kern.
@@ -50,7 +50,7 @@ Vergleichswert zur Einordnung: Zed startet laut Tests in etwa 0,6 s, VS Code in 
 
 **Linux: Die 150 ms gelten für native Pakete.** Ein Rust-Programm braucht kaum Systembibliotheken (libc, X11/Wayland, Fontconfig), native Pakete sind deshalb einfach zu bauen. Container-Formate kosten bei jedem Start zusätzlich Zeit:
 
-| Format | Was beim Start zusätzlich passiert | Für Suni |
+| Format | Was beim Start zusätzlich passiert | Für Strax |
 | --- | --- | --- |
 | Nativ (tar.gz, .deb, .rpm, AUR) | nichts | Hauptweg, Leistungsziele gelten hier |
 | AppImage | Abbild wird per FUSE eingehängt und beim Lesen entpackt; braucht FUSE auf dem System ([Vergleich](https://botmonster.com/self-hosting/flatpak-vs-snap-vs-appimage-definitive-linux-packaging-comparison/)) | angeboten als portable Variante, Aufschlag messen und dokumentieren |
@@ -61,14 +61,14 @@ Bei einem kleinen Programm ohne mitgelieferte Bibliotheken fällt der AppImage-A
 
 ## Rendering: CPU oder GPU, und wann wofür
 
-Suni bekommt zwei Wege, Pixel auf den Bildschirm zu bringen, und wählt beim Start automatisch: GPU, wenn eine taugliche Grafikkarte da ist, sonst Software (CPU). Beide Wege zeichnen exakt dasselbe Bild.
+Strax bekommt zwei Wege, Pixel auf den Bildschirm zu bringen, und wählt beim Start automatisch: GPU, wenn eine taugliche Grafikkarte da ist, sonst Software (CPU). Beide Wege zeichnen exakt dasselbe Bild.
 
 ### Was „Rendering“ hier bedeutet
 
 Ein Editor muss bei jeder Änderung ein Bild erzeugen: Hintergrund, Text, Cursor, Markierung, Zeilennummern. Bei 60 Bildern pro Sekunde bleiben dafür knapp 16 ms pro Bild, bei 120 Hz nur 8 ms. Die Frage ist, wer dieses Bild rechnet.
 
 - **CPU-Rendering (Software):** Der Prozessor berechnet jeden Pixel selbst und schickt das fertige Bild an das Fenster. Funktioniert überall, braucht keinen Grafiktreiber und startet ohne Wartezeit.
-- **GPU-Rendering:** Die Grafikkarte zeichnet. Suni schickt ihr nur Anweisungen wie „zeichne Buchstabe A an Position x, y“. Die GPU ist für viele gleichartige Aufgaben gebaut und schafft das in Bruchteilen einer Millisekunde.
+- **GPU-Rendering:** Die Grafikkarte zeichnet. Strax schickt ihr nur Anweisungen wie „zeichne Buchstabe A an Position x, y“. Die GPU ist für viele gleichartige Aufgaben gebaut und schafft das in Bruchteilen einer Millisekunde.
 
 ### Der Trick mit dem Glyphen-Atlas
 
@@ -88,7 +88,7 @@ Jeder Buchstabe wird nur einmal gerendert und in einer Art Stempelkasten auf der
 
 ### Der versteckte Preis der GPU: Startzeit
 
-Bevor die GPU zeichnen kann, muss Suni den Treiber ansprechen und Shader (kleine Grafikprogramme) laden. Das kann je nach System 30 bis 200 ms kosten, also mehr als das gesamte Startziel. Deshalb gilt:
+Bevor die GPU zeichnen kann, muss Strax den Treiber ansprechen und Shader (kleine Grafikprogramme) laden. Das kann je nach System 30 bis 200 ms kosten, also mehr als das gesamte Startziel. Deshalb gilt:
 
 1. Das erste Bild zeichnet immer die CPU, sofort.
 2. Parallel fährt die GPU im Hintergrund hoch.
@@ -103,15 +103,15 @@ Die Zahlen zur GPU-Startzeit sind Erfahrungswerte und werden im Prototyp gemesse
 
 ## Remote und virtuelle Maschinen
 
-Suni soll auch in VMs und über Remote Desktop schnell sein. Das löst der Software-Renderer plus ein sparsamer Zeichenmodus, nicht die GPU. Mit „Remote“ sind zwei verschiedene Dinge gemeint, die getrennt gelöst werden.
+Strax soll auch in VMs und über Remote Desktop schnell sein. Das löst der Software-Renderer plus ein sparsamer Zeichenmodus, nicht die GPU. Mit „Remote“ sind zwei verschiedene Dinge gemeint, die getrennt gelöst werden.
 
-### Fall 1: Suni läuft in einer VM oder wird per Remote Desktop bedient
+### Fall 1: Strax läuft in einer VM oder wird per Remote Desktop bedient
 
 **Das Problem:** Eine VM (VirtualBox, Hyper-V, VMware, Cloud-Server) hat meist keine echte Grafikkarte. Das Betriebssystem täuscht dann eine GPU vor, die in Wahrheit auf der CPU rechnet (unter Linux „llvmpipe“, unter Windows „WARP“). Ein GPU-Editor läuft dort langsamer als ein reiner Software-Editor, weil er für eine Grafikkarte optimiert ist, die es nicht gibt. Bei Remote Desktop (RDP, VNC) kommt hinzu: Jedes geänderte Pixel muss übers Netz.
 
-**Die Lösung in Suni:**
+**Die Lösung in Strax:**
 
-- **Erkennung:** Beim Start prüft Suni, ob die GPU echt oder emuliert ist, und ob die Sitzung remote läuft. Dann wählt `auto` den Software-Renderer.
+- **Erkennung:** Beim Start prüft Strax, ob die GPU echt oder emuliert ist, und ob die Sitzung remote läuft. Dann wählt `auto` den Software-Renderer.
 - **Nur zeichnen, was sich ändert (Damage Tracking):** Tippt man ein Zeichen, wird nur diese Zeile neu gezeichnet und übertragen, nicht das ganze Fenster. Das spart in VMs CPU und bei Remote Desktop Bandbreite.
 - **Remote-Modus:** keine Animationen, kein weiches Scrollen, kein Cursor-Blinken. Jede Animation erzeugt sonst einen Strom von Bildern übers Netz.
 
@@ -119,14 +119,14 @@ Das ist kein Extra-Aufwand: Der Software-Renderer existiert ohnehin als Fallback
 
 ### Fall 2: Dateien auf einem anderen Rechner bearbeiten
 
-Suni läuft lokal, die Datei liegt auf einem Server. Dafür gibt es zwei Ansätze:
+Strax läuft lokal, die Datei liegt auf einem Server. Dafür gibt es zwei Ansätze:
 
-| Ansatz | So funktioniert es | Für Suni |
+| Ansatz | So funktioniert es | Für Strax |
 | --- | --- | --- |
-| Datei über SSH holen (SFTP) | Suni lädt die Datei über SSH, man bearbeitet sie lokal, Speichern schreibt sie zurück | **ja**, als optionale Extension |
+| Datei über SSH holen (SFTP) | Strax lädt die Datei über SSH, man bearbeitet sie lokal, Speichern schreibt sie zurück | **ja**, als optionale Extension |
 | Server-Agent wie bei VS Code oder Zed | Ein Programm auf dem Server führt Suche, Git und Sprachserver aus | **nein**, das ist IDE-Gebiet |
 
-Die SSH-Extension nutzt die vorhandene SSH-Konfiguration des Nutzers (`~/.ssh/config`, Schlüssel, Agent). Bedienung: `suni ssh://server/etc/nginx/nginx.conf` oder „Datei öffnen“ mit einem SSH-Pfad. Optional kommt ein entfernter Dateibaum dazu, mehr nicht.
+Die SSH-Extension nutzt die vorhandene SSH-Konfiguration des Nutzers (`~/.ssh/config`, Schlüssel, Agent). Bedienung: `strax ssh://server/etc/nginx/nginx.conf` oder „Datei öffnen“ mit einem SSH-Pfad. Optional kommt ein entfernter Dateibaum dazu, mehr nicht.
 
 WSL unter Windows braucht nichts Besonderes: Pfade wie `\\wsl$\Ubuntu\home\...` sind normale Dateipfade.
 
@@ -136,7 +136,7 @@ In Rust lassen sich Programmteile beim Kompilieren ein- und ausschalten (sogenan
 
 ## Technik-Stack
 
-Suni wird in Rust geschrieben, mit iced als Oberfläche, weil iced beide Renderer (GPU und Software) schon mitbringt. Der Editor-Bereich selbst ist ein eigenes, hochoptimiertes Widget.
+Strax wird in Rust geschrieben, mit iced als Oberfläche, weil iced beide Renderer (GPU und Software) schon mitbringt. Der Editor-Bereich selbst ist ein eigenes, hochoptimiertes Widget.
 
 | Baustein | Wahl | Begründung |
 | --- | --- | --- |
@@ -163,7 +163,7 @@ Suni wird in Rust geschrieben, mit iced als Oberfläche, weil iced beide Rendere
 ### Warum nicht Java, Electron oder Zeds GPUI
 
 - **Java/JavaFX:** Die JVM braucht allein 200 bis 500 ms zum Start. GraalVM Native Image hilft, macht aber das Bauen für drei Plattformen mühsam.
-- **Electron oder Tauri:** Ein Webbrowser im Hintergrund kostet Startzeit und Speicher, genau das, was Suni vermeiden will.
+- **Electron oder Tauri:** Ein Webbrowser im Hintergrund kostet Startzeit und Speicher, genau das, was Strax vermeiden will.
 - **GPUI (Zeds Unterbau):** sehr schnell, aber ohne Software-Fallback und eng an Zed gekoppelt. Für VMs und Remote ungeeignet.
 
 ### Risiko
@@ -172,7 +172,7 @@ iced ist noch nicht in Version 1.0, die Schnittstellen ändern sich gelegentlich
 
 ### Lizenzen der Abhängigkeiten
 
-Suni selbst steht unter MIT, ohne Ausnahme. Die Abhängigkeiten stehen nicht alle unter MIT. Geprüft am 3. Dezember 2026 über crates.io und mit `cargo metadata` für den geplanten Phase-1-Stack (iced 0.14, ropey, memmap2, encoding_rs, chardetng, regex, notify, tree-sitter mit HTML/XML, toml, serde, etcetera) auf Windows, macOS und Linux:
+Strax selbst steht unter MIT, ohne Ausnahme. Die Abhängigkeiten stehen nicht alle unter MIT. Geprüft am 3. Dezember 2026 über crates.io und mit `cargo metadata` für den geplanten Phase-1-Stack (iced 0.14, ropey, memmap2, encoding_rs, chardetng, regex, notify, tree-sitter mit HTML/XML, toml, serde, etcetera) auf Windows, macOS und Linux:
 
 - **289 Crates** landen im Programm. **259** davon stehen unter MIT oder lassen MIT als Wahl zu (`MIT OR Apache-2.0`).
 - **30** lassen MIT nicht zu. Alle sind freizügig (permissive), **keine** ist Copyleft (kein GPL, LGPL, AGPL, MPL).
@@ -188,9 +188,9 @@ Die wichtigsten Abweichungen:
 | unicode-linebreak, ab_glyph, owned_ttf_parser, mundy, clipboard_* u. a. | Apache-2.0 | Textumbruch, Schriften, Systemthema, Zwischenablage (über iced) | nein, ohne iced aufzugeben |
 | foldhash, slotmap, clipboard-win, xxhash-rust, inotify, libloading u. a. | Zlib, BSL-1.0, ISC, BSD-2-Clause | Hilfscrates über iced und notify | nein, ohne iced aufzugeben |
 
-Später dazu kommen: russh für die SSH-Extension (Apache-2.0), wasmtime falls statt wasmi (Apache-2.0 mit LLVM-Ausnahme). Diff-Bibliotheken wie imara-diff und similar stehen nur unter Apache-2.0, deshalb ist der Diff im Konzept eine eigene Implementierung. Liefert Suni eine Schrift mit, steht diese praktisch immer unter der SIL Open Font License (JetBrains Mono, Fira Code, Cascadia Code, Source Code Pro).
+Später dazu kommen: russh für die SSH-Extension (Apache-2.0), wasmtime falls statt wasmi (Apache-2.0 mit LLVM-Ausnahme). Diff-Bibliotheken wie imara-diff und similar stehen nur unter Apache-2.0, deshalb ist der Diff im Konzept eine eigene Implementierung. Liefert Strax eine Schrift mit, steht diese praktisch immer unter der SIL Open Font License (JetBrains Mono, Fira Code, Cascadia Code, Source Code Pro).
 
-**Was das bedeutet:** „Jede Abhängigkeit nur MIT“ ist mit iced (und mit jedem anderen Rust-GUI-Stack, der auf winit aufbaut) nicht erreichbar. Erreichbar ist: **Suni steht vollständig unter MIT, alle Abhängigkeiten sind freizügig, nichts ist Copyleft.** Das ist das übliche Modell großer MIT-Projekte in Rust. Wer Suni weitergibt oder verändert, muss nur die MIT-Bedingungen von Suni einhalten. Die einzige Pflicht für uns: Die Lizenztexte der Abhängigkeiten liegen jedem Release bei.
+**Was das bedeutet:** „Jede Abhängigkeit nur MIT“ ist mit iced (und mit jedem anderen Rust-GUI-Stack, der auf winit aufbaut) nicht erreichbar. Erreichbar ist: **Strax steht vollständig unter MIT, alle Abhängigkeiten sind freizügig, nichts ist Copyleft.** Das ist das übliche Modell großer MIT-Projekte in Rust. Wer Strax weitergibt oder verändert, muss nur die MIT-Bedingungen von Strax einhalten. Die einzige Pflicht für uns: Die Lizenztexte der Abhängigkeiten liegen jedem Release bei.
 
 **Entscheidung (3. Dezember 2026):**
 
@@ -202,7 +202,7 @@ Später dazu kommen: russh für die SSH-Extension (Apache-2.0), wasmtime falls s
 
 ## Architektur
 
-Suni besteht aus vier Schichten mit klaren Grenzen. Der Editor-Kern ist reines Rust ohne Oberfläche und ohne Grafik. Er lässt sich deshalb einzeln testen und überlebt auch einen Wechsel des UI-Frameworks.
+Strax besteht aus vier Schichten mit klaren Grenzen. Der Editor-Kern ist reines Rust ohne Oberfläche und ohne Grafik. Er lässt sich deshalb einzeln testen und überlebt auch einen Wechsel des UI-Frameworks.
 
 ```
 Der Editor-Kern kennt weder Oberfläche noch Grafikkarte
@@ -233,7 +233,7 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt; eine 1-GB-Dat
 
 ### Schneller Start durch Single-Instance
 
-Läuft Suni schon, schickt ein zweiter Aufruf (Doppelklick im Explorer, `suni datei.txt` im Terminal) nur den Dateipfad an die laufende Instanz und beendet sich sofort. Die Datei erscheint dann in unter 50 ms, weil nichts neu gestartet werden muss.
+Läuft Strax schon, schickt ein zweiter Aufruf (Doppelklick im Explorer, `strax datei.txt` im Terminal) nur den Dateipfad an die laufende Instanz und beendet sich sofort. Die Datei erscheint dann in unter 50 ms, weil nichts neu gestartet werden muss.
 
 ### Harte Grenzen für Extensions
 
@@ -255,11 +255,11 @@ Diese Liste ist die Schutzmauer gegen das „Millionen Plugins machen eine IDE d
 
 ### Warum WebAssembly für Extensions
 
-WebAssembly (kurz Wasm) ist ein kompaktes Programmformat, ursprünglich für Webbrowser entwickelt, inzwischen auch außerhalb verbreitet. Eine Extension wird einmal in eine `.wasm`-Datei übersetzt und läuft dann in einer abgeschotteten Laufzeitumgebung innerhalb von Suni. Zed nutzt denselben Ansatz für seine Extensions.
+WebAssembly (kurz Wasm) ist ein kompaktes Programmformat, ursprünglich für Webbrowser entwickelt, inzwischen auch außerhalb verbreitet. Eine Extension wird einmal in eine `.wasm`-Datei übersetzt und läuft dann in einer abgeschotteten Laufzeitumgebung innerhalb von Strax. Zed nutzt denselben Ansatz für seine Extensions.
 
 - **Eine Datei für alle Systeme:** Native Plugins müsste man für Windows, macOS und Linux, jeweils für x86 und ARM, getrennt bauen, also sechs Varianten. Eine `.wasm`-Datei läuft überall.
-- **Abschottung:** Eine Extension sieht nur, was Suni ihr ausdrücklich gibt. Dateien und Netzwerk gibt es nur nach Freigabe durch den Nutzer. Ein fehlerhaftes oder bösartiges Plugin kann den Rechner nicht durchsuchen.
-- **Absturzsicher:** Hängt oder stürzt eine Extension ab, beendet Suni nur sie. Editor und ungespeicherter Text bleiben unberührt. Ein Rechenbudget pro Aufruf verhindert, dass eine Extension das Tippen blockiert.
+- **Abschottung:** Eine Extension sieht nur, was Strax ihr ausdrücklich gibt. Dateien und Netzwerk gibt es nur nach Freigabe durch den Nutzer. Ein fehlerhaftes oder bösartiges Plugin kann den Rechner nicht durchsuchen.
+- **Absturzsicher:** Hängt oder stürzt eine Extension ab, beendet Strax nur sie. Editor und ungespeicherter Text bleiben unberührt. Ein Rechenbudget pro Aufruf verhindert, dass eine Extension das Tippen blockiert.
 - **Grenzen sind technisch erzwungen:** Was nicht in der Schnittstelle steht, kann eine Extension nicht tun. Das ist der wirksamste Schutz gegen das Wuchern zur IDE.
 - **Freie Sprachwahl:** Extensions lassen sich in Rust, C, Zig oder Go schreiben.
 
@@ -270,7 +270,7 @@ WebAssembly (kurz Wasm) ist ein kompaktes Programmformat, ursprünglich für Web
 | wasmi | Interpreter | klein, Extension startet sofort | rechenintensive Aufgaben langsamer |
 | wasmtime | übersetzt in Maschinencode | nahezu native Geschwindigkeit | deutlich größer, erstes Laden dauert länger |
 
-Für Git, Hex und SSH reicht vermutlich wasmi, weil die schwere Arbeit (Dateien lesen, Netzwerk) Suni selbst über die Schnittstelle erledigt. Das prüft der Spike.
+Für Git, Hex und SSH reicht vermutlich wasmi, weil die schwere Arbeit (Dateien lesen, Netzwerk) Strax selbst über die Schnittstelle erledigt. Das prüft der Spike.
 
 **Verworfene Alternativen:** Native Plugins (DLL, .so) sind schnell, aber ungeschützt und sechsfach zu bauen. Eine Skriptsprache wie Lua ist klein, legt aber alle Extensions auf eine Sprache fest und bietet weniger Abschottung.
 
@@ -315,7 +315,7 @@ Jedes Feld ist klickbar und öffnet die passende Auswahl (Sprache wählen, Zeich
 
 - Steuerzeichen (U+0000–U+001F außer Tab, LF, CR; U+007F; U+0080–U+009F) als Kästchen mit Kürzel: `NUL`, `ESC`, `BEL`, `FF` …
 - Unsichtbare Unicode-Zeichen: Nullbreite-Zeichen (U+200B–U+200D, U+2060), BOM mitten im Text (U+FEFF), weiches Trennzeichen (U+00AD) und Bidi-Steuerzeichen (U+202A–U+202E, U+2066–U+2069, Stichwort „Trojan Source“) als schmales Kästchen; Tooltip mit Name und Codepunkt.
-- Unicode-Zeilentrenner (U+0085, U+2028, U+2029) und Seitenvorschub (U+000C) sind in Suni **keine** Zeilenumbrüche, sondern erscheinen als Kästchen. Zeilenumbrüche sind nur LF, CR und CRLF, wie in VS Code und Notepad++.
+- Unicode-Zeilentrenner (U+0085, U+2028, U+2029) und Seitenvorschub (U+000C) sind in Strax **keine** Zeilenumbrüche, sondern erscheinen als Kästchen. Zeilenumbrüche sind nur LF, CR und CRLF, wie in VS Code und Notepad++.
 
 Die Markierungen sind reine Darstellung: Cursorbewegung behandelt jedes Kästchen als ein Zeichen, Kopieren liefert die Originalzeichen. Gezeichnet wird nur im sichtbaren Ausschnitt, im selben Durchgang wie der Text.
 
@@ -353,20 +353,20 @@ Kriterien:
 
 **Zwei getrennte Aktionen** per Klick, wie in VS Code, weil sie Verschiedenes tun:
 
-- **Neu öffnen mit …** liest dieselben Bytes mit einem anderen Zeichensatz. Für den Fall, dass die Erkennung falsch lag. Die Datei auf der Platte bleibt unverändert; bei ungespeicherten Änderungen fragt Suni nach.
+- **Neu öffnen mit …** liest dieselben Bytes mit einem anderen Zeichensatz. Für den Fall, dass die Erkennung falsch lag. Die Datei auf der Platte bleibt unverändert; bei ungespeicherten Änderungen fragt Strax nach.
 - **Speichern mit …** wandelt den Text in einen anderen Zeichensatz um, etwa Windows-1252 → UTF-8. Die Datei gilt als geändert, Undo ist möglich.
 
 Die Liste zeigt zuletzt benutzte Zeichensätze oben, darunter alle, die encoding_rs kennt (WHATWG-Encoding-Standard), plus UTF-8 mit BOM und UTF-16 LE/BE.
 
 **Datenverlust verhindern:**
 
-- Passt ein Zeichen nicht in den Ziel-Zeichensatz (etwa „✓“ nach Windows-1252), bricht Suni die Umwandlung ab und zeigt die erste betroffene Stelle. Nichts wird still ersetzt.
+- Passt ein Zeichen nicht in den Ziel-Zeichensatz (etwa „✓“ nach Windows-1252), bricht Strax die Umwandlung ab und zeigt die erste betroffene Stelle. Nichts wird still ersetzt.
 - Enthält eine Datei Bytes, die im gewählten Zeichensatz ungültig sind, erscheinen sie als `�`, und eine Hinweisleiste warnt. Speichern verlangt dann eine Bestätigung, weil die Originalbytes verloren gingen.
 
 Umsetzungshinweise (Fallen in encoding_rs):
 
 - encoding_rs ersetzt nicht darstellbare Zeichen beim Kodieren still durch HTML-Zeichenreferenzen (`&#10003;`). Das Rückgabe-Flag für nicht darstellbare Zeichen muss geprüft werden.
-- encoding_rs kodiert nicht nach UTF-16 (es gibt dann UTF-8 aus). UTF-16 schreibt Suni selbst, das sind wenige Zeilen.
+- encoding_rs kodiert nicht nach UTF-16 (es gibt dann UTF-8 aus). UTF-16 schreibt Strax selbst, das sind wenige Zeilen.
 - Die Binärdatei-Erkennung über Null-Bytes darf UTF-16 ohne BOM nicht als binär einstufen.
 
 Kriterien:
@@ -380,7 +380,7 @@ Kriterien:
 
 **Aufruf:**
 
-- `suni --diff a.txt b.txt`
+- `strax --diff a.txt b.txt`
 - Befehl „Vergleichen mit …“ (Datei wählen)
 - Tab-Kontextmenü „Mit aktivem Tab vergleichen“
 - „Mit gespeicherter Fassung vergleichen“ (ungespeicherte Änderungen gegen die Platte)
@@ -399,26 +399,26 @@ Kriterien:
 
 **Zeilenenden und Zeichensatz** werden nicht als Textunterschied gezählt. Verglichen wird der dekodierte Text; unterscheiden sich die Dateien in Zeilenenden oder Zeichensatz, sagt das eine Hinweiszeile („links CRLF, rechts LF“). Sonst wäre bei LF gegen CRLF jede Zeile „geändert“.
 
-**Algorithmus:** Myers-Diff auf Zeilen, gleiche Anfangs- und Endzeilen vorher abgeschnitten, Zeilen als Hashwerte verglichen. Geänderte Zeilen bekommen einen zweiten Durchgang auf Wort- und Zeichenebene. Eigene Implementierung in `suni-core` (geschätzt 300 Zeilen, testgetrieben), weil die guten Diff-Bibliotheken (imara-diff, similar) nur unter Apache-2.0 stehen (siehe Lizenzen). Läuft in einem Hintergrund-Thread, ist abbrechbar und hat ein Zeitlimit, nach dem eine gröbere Darstellung kommt.
+**Algorithmus:** Myers-Diff auf Zeilen, gleiche Anfangs- und Endzeilen vorher abgeschnitten, Zeilen als Hashwerte verglichen. Geänderte Zeilen bekommen einen zweiten Durchgang auf Wort- und Zeichenebene. Eigene Implementierung in `strax-core` (geschätzt 300 Zeilen, testgetrieben), weil die guten Diff-Bibliotheken (imara-diff, similar) nur unter Apache-2.0 stehen (siehe Lizenzen). Läuft in einem Hintergrund-Thread, ist abbrechbar und hat ein Zeitlimit, nach dem eine gröbere Darstellung kommt.
 
 Die Git-Extension (Phase 2) nutzt dieselbe Ansicht für „Diff einer Datei“.
 
 Kriterien:
 
-- [ ] `suni --diff` zweier 100-KB-Dateien mit 50 Änderungen: erstes Bild so schnell wie ein normaler Start, Unterschiede spätestens 50 ms danach.
+- [ ] `strax --diff` zweier 100-KB-Dateien mit 50 Änderungen: erstes Bild so schnell wie ein normaler Start, Unterschiede spätestens 50 ms danach.
 - [ ] Zwei 10-MB-Logdateien mit 1000 Änderungen: Ergebnis in unter 1 s, die Oberfläche bleibt währenddessen bedienbar.
 - [ ] Gleicher Text, einmal mit LF und einmal mit CRLF: „keine Unterschiede im Text“ plus Hinweis auf die Zeilenenden.
 - [ ] Der Diff-Kern ist minimal (gleiche Anzahl Änderungen wie das Myers-Optimum) und rekonstruiert aus Datei A und dem Ergebnis exakt Datei B (Eigenschaftstests mit Zufallstexten).
 
 ### Tabs
 
-- Jede Datei öffnet in einem Tab. Ein zweiter Aufruf (Single-Instance) öffnet einen neuen Tab in der laufenden Instanz; ist die Datei schon offen, wechselt Suni nur zu ihrem Tab.
+- Jede Datei öffnet in einem Tab. Ein zweiter Aufruf (Single-Instance) öffnet einen neuen Tab in der laufenden Instanz; ist die Datei schon offen, wechselt Strax nur zu ihrem Tab.
 - Der Tab zeigt den Dateinamen, `●` bei ungespeicherten Änderungen und einen Schließen-Knopf. Bei gleichen Namen kommt der unterscheidende Ordner dazu („index.html · src“). Tooltip: voller Pfad.
 - Bedienung: Strg+Tab / Strg+Umschalt+Tab (zuletzt benutzte Reihenfolge), Strg+Bild auf/ab (Reihenfolge der Leiste), Strg+W schließt, Strg+Umschalt+T öffnet zuletzt geschlossene wieder, Mittelklick schließt, Ziehen ordnet um, Doppelklick auf die freie Leiste öffnet einen neuen Tab.
 - Viele Tabs: Die Leiste scrollt, ein Knopf zeigt die Liste aller Tabs.
 - **Position:** `tab_position = "top" | "left" | "right"`, Standard oben, umschaltbar über Ansicht › Tabs ohne Neustart. Links oder rechts werden die Tabs zu einer Spalte, die nur offene Tabs zeigt (keine Dateiliste). Form und Maße: `docs/DESIGN.md`, Abschnitt „Tabs“.
 - Kontextmenü: Schließen, Andere schließen, Rechts schließen, Pfad kopieren, Im Dateimanager zeigen, Mit aktivem Tab vergleichen.
-- **Sitzung:** Beim Beenden bleiben alle Tabs erhalten, auch ungespeicherte (siehe Absturz-Wiederherstellung). Beim Start lädt Suni **nur den aktiven Tab**, die übrigen erst beim Anklicken. Eine Sitzung mit 50 Tabs startet so schnell wie eine mit einem.
+- **Sitzung:** Beim Beenden bleiben alle Tabs erhalten, auch ungespeicherte (siehe Absturz-Wiederherstellung). Beim Start lädt Strax **nur den aktiven Tab**, die übrigen erst beim Anklicken. Eine Sitzung mit 50 Tabs startet so schnell wie eine mit einem.
 
 Kriterien:
 
@@ -454,9 +454,9 @@ Ein Theme legt fest:
 - **Schriften:** Editor-Schrift mit Ersatzliste, Größe, Zeilenhöhe, Ligaturen an/aus; Oberflächen-Schrift und -Größe
 - **Cursor:** Strich, Block oder Unterstrich; Blinken an/aus
 
-Einstellung `theme = "dark"`; wahlweise `theme_light` und `theme_dark`, dann folgt Suni der Hell/Dunkel-Einstellung des Systems. Ein Wechsel wirkt sofort ohne Neustart. Änderungen an der Theme-Datei übernimmt Suni live; die Dateibeobachtung startet erst nach dem ersten Bild. Ist die Theme-Datei fehlerhaft, startet Suni mit dem eingebauten Theme und meldet Zeile und Grund.
+Einstellung `theme = "dark"`; wahlweise `theme_light` und `theme_dark`, dann folgt Strax der Hell/Dunkel-Einstellung des Systems. Ein Wechsel wirkt sofort ohne Neustart. Änderungen an der Theme-Datei übernimmt Strax live; die Dateibeobachtung startet erst nach dem ersten Bild. Ist die Theme-Datei fehlerhaft, startet Strax mit dem eingebauten Theme und meldet Zeile und Grund.
 
-Startzeit: Eingebaute Themes kosten nichts. Eine eigene Schrift kostet Ladezeit. Suni lädt nur die eingestellte Familie und durchsucht vor dem ersten Bild nicht alle Systemschriften. Wie teuer die Schriftsuche über das System ist, misst der Spike.
+Startzeit: Eingebaute Themes kosten nichts. Eine eigene Schrift kostet Ladezeit. Strax lädt nur die eingestellte Familie und durchsucht vor dem ersten Bild nicht alle Systemschriften. Wie teuer die Schriftsuche über das System ist, misst der Spike.
 
 Kriterien:
 
@@ -486,7 +486,7 @@ Verhalten:
 
 - Jede Eingabe wirkt an jedem Cursor: Tippen, Löschen, Enter mit Einrückung, Pfeile, Pos1/Ende, Wortsprünge, Auswahl erweitern, Einrücken und die automatischen Klammern (nächster Abschnitt).
 - Überlappende Cursor und Auswahlen verschmelzen.
-- **Kopieren** mehrerer Auswahlen legt die Texte zeilenweise verbunden in die Zwischenablage; Suni merkt sich zusätzlich die Aufteilung.
+- **Kopieren** mehrerer Auswahlen legt die Texte zeilenweise verbunden in die Zwischenablage; Strax merkt sich zusätzlich die Aufteilung.
 - **Kopieren oder Ausschneiden ohne Auswahl** nimmt die ganze Zeile. Eine so kopierte Zeile wird beim Einfügen oberhalb der Cursorzeile eingefügt, nicht mitten in die Zeile (wie VS Code).
 - **Einfügen:** Stimmt die Zahl der kopierten Teile mit der Zahl der Cursor überein, bekommt jeder Cursor seinen Teil. Das gilt auch für Text aus anderen Programmen, wenn seine Zeilenzahl der Cursorzahl entspricht. Sonst bekommt jeder Cursor den ganzen Text.
 - Ein Tastendruck an beliebig vielen Cursorn ist ein einziger Undo-Schritt; Undo stellt auch die Cursor wieder her.
@@ -638,17 +638,17 @@ Claude Code arbeitet gegen prüfbare Kriterien, nicht gegen Beschreibungen. Jede
 
 ## README und Auftritt auf GitHub
 
-Suni wird auf GitHub veröffentlicht. Die README ist die Eingangstür und soll wie bei einem professionellen Open-Source-Projekt aussehen. Die erste Fassung entsteht, sobald es etwas zu zeigen gibt (echte Messwerte, ein Screenshot), frühestens nach dem Spike. Bis dahin genügt ein Platzhalter mit Name, einem Satz zum Projekt, Status und Lizenz.
+Strax wird auf GitHub veröffentlicht. Die README ist die Eingangstür und soll wie bei einem professionellen Open-Source-Projekt aussehen. Die erste Fassung entsteht, sobald es etwas zu zeigen gibt (echte Messwerte, ein Screenshot), frühestens nach dem Spike. Bis dahin genügt ein Platzhalter mit Name, einem Satz zum Projekt, Status und Lizenz.
 
 **Anforderungen an die README:**
 
 - **Sprache:** Englisch, für ein internationales Publikum. Die Dokumente unter `docs/` bleiben deutsch; die README sagt das.
 - **Kopf:** Logo, Name, Slogan, Badges für CI-Status, Lizenz, aktuelle Version und Plattformen. Nur Badges mit echten Daten, keine Platzhalter.
 - **Bild:** ein Screenshot oder kurzes GIF direkt unter dem Kopf, hell und dunkel.
-- **In einem Absatz:** was Suni ist und das Kernversprechen (Doppelklick, nach unter 150 ms tippen).
+- **In einem Absatz:** was Strax ist und das Kernversprechen (Doppelklick, nach unter 150 ms tippen).
 - **Messwerte:** Tabelle gemessener Werte gegen die Ziele, mit Messmethode, Rechner und Link auf die Rohdaten. Vergleiche mit anderen Editoren nur mit eigener, reproduzierbarer Messung.
 - **Funktionen:** kurze Liste mit ehrlichem Stand (vorhanden / geplant).
-- **Nicht-Ziele:** offen genannt („What Suni will never be“). Sie schützen das Projekt vor Funktionswünschen, die es zur IDE machen.
+- **Nicht-Ziele:** offen genannt („What Strax will never be“). Sie schützen das Projekt vor Funktionswünschen, die es zur IDE machen.
 - **Installation:** je Plattform (winget, Homebrew, AUR, Flatpak, Archiv), sobald es Pakete gibt; vorher „Build from source“.
 - **Build from source:** Voraussetzungen und Befehle. Die CI führt genau diese Befehle aus, damit sie stimmen.
 - **Bedienung:** die wichtigsten Tastenkürzel oder ein Link darauf.
@@ -656,7 +656,7 @@ Suni wird auf GitHub veröffentlicht. Die README ist die Eingangstür und soll w
 - **Mitmachen:** Link auf `CONTRIBUTING.md`.
 - **Lizenz:** MIT, mit Hinweis auf `THIRD-PARTY-LICENSES` für die Abhängigkeiten.
 - **Danksagung:** die tragenden Projekte (iced, ropey, encoding_rs, tree-sitter u. a.).
-- **Vor 1.0:** sichtbarer Hinweis auf den frühen Stand und darauf, dass der Name ein Arbeitstitel ist.
+- **Vor 1.0:** sichtbarer Hinweis auf den frühen Stand.
 
 **Was zum professionellen Auftritt außerdem gehört:**
 
@@ -674,8 +674,8 @@ Kriterien für die erste Fassung:
 
 ## Offene Entscheidungen
 
-- [ ] **Name:** offen, „Suni“ ist Arbeitstitel. Erst bauen, dann entscheiden.
-  - Verworfen: Gazelle (Crate `gazelle` vergeben, Bazel-Tool und Dart-Framework gleichen Namens, Domains belegt), Suni (suni.io/.info/.app belegt), Osmia und Bower (.io/.app/.dev belegt), Dikdik (Dating-App), Ondatra (Google-Testframework).
+- [x] **Name:** Strax (entschieden 3. Dezember 2026).
+  - Verworfen: Gazelle (Crate `gazelle` vergeben, Bazel-Tool und Dart-Framework gleichen Namens, Domains belegt), Strax (strax.io/.info/.app belegt), Osmia und Bower (.io/.app/.dev belegt), Dikdik (Dating-App), Ondatra (Google-Testframework).
   - Kandidaten mit freien Domains (Stand 1. Dezember 2026): **Osmi** (osmi.app, osmi.dev frei; von Osmia, Mauerbiene), **Bibr** (bibr.app frei; Biber, „editiert“ seine Landschaft).
   - Regel für neue Kandidaten: höchstens 5 Buchstaben.
   - Befehl: Name ohne Kurzform. `si` ist tabu (PowerShell-Alias für `Set-Item`), `su` ebenso.
@@ -686,9 +686,9 @@ Kriterien für die erste Fassung:
 - [ ] **Dateibaum:** Phase 1 sieht „Ordner öffnen mit Dateibaum“ vor, das Design zeigt keinen. Extension (wie unter „Vision“), eigene standardmäßig geschlossene Spalte oder streichen?
 - [ ] **Menüband-Kandidaten:** Zeilenbefehle, Text umwandeln (Base64, JSON), Makros, In Dateien suchen. Jeder muss die Prüffrage bestehen; Liste in `docs/DESIGN.md`.
 - [ ] **Titelleiste:** eigene Kopfzeile mit Menüband-Reitern (Client-Side-Decorations) oder native Titelleiste. Prüfung in Phase 1.
-- [x] **Lizenzrahmen der Abhängigkeiten:** Suni vollständig MIT, Abhängigkeiten nur freizügig, kein Copyleft, bei Wahlmöglichkeit MIT, geprüft per `cargo-deny` (Details unter „Lizenzen der Abhängigkeiten“). Streng „jede Abhängigkeit nur MIT“ ist mit iced nicht machbar (winit: Apache-2.0, tiny-skia: BSD-3-Clause).
+- [x] **Lizenzrahmen der Abhängigkeiten:** Strax vollständig MIT, Abhängigkeiten nur freizügig, kein Copyleft, bei Wahlmöglichkeit MIT, geprüft per `cargo-deny` (Details unter „Lizenzen der Abhängigkeiten“). Streng „jede Abhängigkeit nur MIT“ ist mit iced nicht machbar (winit: Apache-2.0, tiny-skia: BSD-3-Clause).
 - [ ] **Schrift:** eine Schrift mitliefern (fast immer OFL-1.1) oder nur Systemschriften nutzen. Hängt auch an der Messung, wie teuer die Schriftsuche über das System vor dem ersten Bild ist.
-- [x] crates.io: nicht nötig, Suni ist ein Programm, keine Bibliothek
+- [x] crates.io: nicht nötig, Strax ist ein Programm, keine Bibliothek
 - [ ] iced bestätigen: Erreicht ein Spike mit iced die 150 ms auf allen drei Systemen?
 - [ ] GPU-Startzeit messen: Wie lange braucht DirectX 12, Metal und Vulkan bis zum ersten Bild?
 - [ ] Extensions: WebAssembly wie beschrieben, Laufzeit wasmi oder wasmtime im Spike entscheiden.

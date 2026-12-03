@@ -5,7 +5,7 @@
 //! mapping testable without a window and lets later features (several
 //! cursors, auto-closing brackets) work on commands instead of keys.
 
-use suni_core::{Command, Motion};
+use strax_core::{Command, Motion};
 
 /// Keys that are not text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

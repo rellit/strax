@@ -78,7 +78,7 @@ Bedingungen und Probleme:
 
 1. **Systemschriften fest eingebaut:** `iced_graphics::text::font_system()` erzeugt cosmic-texts `FontSystem::new_with_fonts`, und das ruft immer `load_system_fonts()` auf (geprüft in iced_graphics 0.14.0 und cosmic-text 0.15.0). Es gibt keine Einstellung dafür. Abhilfe braucht einen kleinen Patch an iced_graphics (`[patch.crates-io]`) oder eine neue Schnittstelle upstream.
 2. **Ersatzschriften teuer:** Fehlt der Editorschrift ein Zeichen, sucht cosmic-text für jedes Wort neu über die Schriften der Datenbank. Gemessen: Japanisch/Koreanisch auf jeder sichtbaren Zeile 877,2 ms bis zum ersten gezeichneten Frame, Latein 71,0 ms (`software-scripts-cjk`, `software-scripts-latin`); die Datei `utf8-100k.txt` mit CJK nur auf jeder siebten Zeile 171,3 ms (`software`). Pro betroffener Zeile sind das rund 30 ms, ohne Zwischenspeicher über Zeilen hinweg: Bei 27 sichtbaren Zeilen (800 px Fensterhöhe) kostet die CJK-Datei 810,6 ms mehr als die lateinische (Abstand „Dokument da“ → „gezeichnet“: 827,1 gegen 16,5 ms); `utf8-100k.txt` mit 4 solchen Zeilen im Bild 127,8 ms mehr als ASCII (138,5 gegen 10,7 ms, `software-log-100k`). Griechisch, Kyrillisch und Emoji sind in der Editorschrift bzw. schnell gefunden und kosten kaum etwas (`software-scripts-greek-cyrillic`, `software-scripts-emoji`). Die Suche lädt außerdem Schriften in den Speicher: 108,6 statt 24,5 MB.
-3. **Fehler in iced:** Absätze werden ohne ihren Text verglichen (`PartialEq` des Paragraphen). Dadurch hat tiny-skias Schadensverfolgung nach dem Scrollen Zeilen gleicher Breite nicht neu gezeichnet. Umgangen mit einer eindeutigen Höhe je Absatz (`unique_height` in `crates/suni-app/src/editor.rs`); sollte an iced gemeldet werden.
+3. **Fehler in iced:** Absätze werden ohne ihren Text verglichen (`PartialEq` des Paragraphen). Dadurch hat tiny-skias Schadensverfolgung nach dem Scrollen Zeilen gleicher Breite nicht neu gezeichnet. Umgangen mit einer eindeutigen Höhe je Absatz (`unique_height` in `crates/strax-app/src/editor.rs`); sollte an iced gemeldet werden.
 4. **Kein Wechsel des Renderers zur Laufzeit:** iced_winit legt den Compositor einmal beim ersten Fenster an (`if compositor.is_none()` in `run_instance`).
 
 ### Braucht es den Start „erstes Bild per CPU, GPU übernimmt später“?
@@ -152,7 +152,7 @@ cargo xtask bench-startup --no-build --renderer gpu --file testdata/generated/lo
 cargo xtask bench-startup --no-build --renderer software --file testdata/generated/log-100k.log
 cargo xtask bench-startup --no-build --renderer gpu --file testdata/generated/log-100mb.log
 cargo xtask bench-startup --no-build --renderer software --file testdata/generated/log-100mb.log
-target\release\suni.exe --verbose testdata\generated\utf8-100k.txt
+target\release\strax.exe --verbose testdata\generated\utf8-100k.txt
 ```
 
 - DX12-Init: `t_first_redraw_ms` aus `results-windows-gpu-log-100k.md` minus dem aus `results-windows-software-log-100k.md`.
@@ -161,7 +161,7 @@ target\release\suni.exe --verbose testdata\generated\utf8-100k.txt
 
 ### B. macOS
 
-Dieselben Befehle wie unter A, Pfade mit `/` und `target/release/suni`. `--verbose` muss `backend: metal` zeigen.
+Dieselben Befehle wie unter A, Pfade mit `/` und `target/release/strax`. `--verbose` muss `backend: metal` zeigen.
 
 ### C. Linux auf anderer Hardware (z. B. Laptop)
 
@@ -178,7 +178,7 @@ Im Gast wie unter A, aber mit Label, damit die Ergebnisse nicht überschrieben w
 ```powershell
 cargo xtask bench-startup --renderer auto --label vm
 cargo xtask bench-startup --no-build --renderer software --label vm
-target\release\suni.exe --verbose testdata\generated\utf8-100k.txt
+target\release\strax.exe --verbose testdata\generated\utf8-100k.txt
 ```
 
 Notieren: Welchen Renderer und Adapter nennt `--verbose` mit `auto` (erwartet: WARP „Microsoft Basic Render Driver“ oder Ausweichen auf tiny-skia)? Startet `--renderer gpu` überhaupt? Wie fühlen sich Tippen und Scrollen an?
@@ -193,7 +193,7 @@ GitHub-Repository anlegen und pushen. Der Workflow „CI“ muss grün werden. D
 
 ### G. Gefühl und Optik (alle Systeme)
 
-1. `suni testdata/generated/utf8-100k.txt` mit `--renderer gpu` und `--renderer software` öffnen.
+1. `strax testdata/generated/utf8-100k.txt` mit `--renderer gpu` und `--renderer software` öffnen.
 2. Schnell tippen, Pfeiltasten gedrückt halten, Bild ab gedrückt halten, mit Mausrad und Touchpad scrollen.
 3. `testdata/generated/log-100mb.log` öffnen, Strg+Ende, zurück mit Strg+Pos1, Bildlaufleiste gibt es im Spike nicht.
 4. Notieren: Ruckeln oder Verzögerung mit einem der Renderer? Schrift scharf, Cursor und Auswahl gut sichtbar? Unterschiede zwischen den Renderern?

@@ -1,4 +1,4 @@
-//! Suni: a lean text editor that starts in under 150 ms.
+//! Strax: a lean text editor that starts in under 150 ms.
 
 mod editor;
 mod measure;
@@ -14,14 +14,14 @@ use std::time::{Duration, Instant};
 use iced::futures::channel::oneshot;
 use iced::{Element, Font, Size, Subscription, Task, Theme, window};
 
-use suni_app::keymap::Action;
-use suni_core::{Document, Loaded, SaveError};
+use strax_app::keymap::Action;
+use strax_core::{Document, Loaded, SaveError};
 
 use crate::editor::Editor;
 use crate::measure::{Clock, FrameProbe, Json};
 use crate::theme::{EDITOR_FONT_CANDIDATES, EditorTheme};
 
-/// The program name; defined once in crates/suni-app/Cargo.toml (`[[bin]]`).
+/// The program name; defined once in crates/strax-app/Cargo.toml (`[[bin]]`).
 const BIN_NAME: &str = env!("CARGO_BIN_NAME");
 
 const USAGE: &str = "\

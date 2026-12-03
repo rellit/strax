@@ -1,8 +1,8 @@
 //! Key sequences as the window delivers them, turned into commands for the
 //! core, checked against the resulting document (docs/spike/GOAL-SPIKE.md, Z4). No window needed.
 
-use suni_app::keymap::{Action, KeyPress, NamedKey, action};
-use suni_core::{Command, Document, Loaded};
+use strax_app::keymap::{Action, KeyPress, NamedKey, action};
+use strax_core::{Command, Document, Loaded};
 
 const PAGE: usize = 20;
 
@@ -81,7 +81,7 @@ fn typing_umlauts_emoji_and_enter() {
     // An emoji with skin tone arrives as one text of two characters.
     keys.push(text("👍🏽"));
     press(&mut document, &keys);
-    let eol = suni_core::LineEnding::native().as_str();
+    let eol = strax_core::LineEnding::native().as_str();
     assert_eq!(document.contents(), format!("Grüße{eol}👍🏽"));
     assert!(document.is_dirty());
 }

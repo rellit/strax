@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/suni-core", "crates/suni-app", "crates/suni-testdata", "xtask"]
+members = ["crates/strax-core", "crates/strax-app", "crates/strax-testdata", "xtask"]
 
-# The binary name lives in crates/suni-app/Cargo.toml ([[bin]] name), because
+# The binary name lives in crates/strax-app/Cargo.toml ([[bin]] name), because
 # Cargo does not allow [[bin]] in a virtual workspace manifest. Everything else
 # (window title, CLI help, xtask) derives the name from there.
 
@@ -14,8 +14,8 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-suni-core = { path = "crates/suni-core" }
-suni-testdata = { path = "crates/suni-testdata" }
+strax-core = { path = "crates/strax-core" }
+strax-testdata = { path = "crates/strax-testdata" }
 
 encoding_rs = "0.8.35"
 memmap2 = "0.9.5"

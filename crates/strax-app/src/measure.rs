@@ -5,7 +5,7 @@
 //! from the operating system (Windows `GetProcessTimes`, macOS `proc_pidinfo`,
 //! Linux `/proc/self/stat`). Linux only counts in clock ticks (10 ms), so there
 //! a timestamp the benchmark harness takes right before starting the process
-//! is preferred when it is given (`SUNI_BENCH_T0_NS`, nanoseconds since the
+//! is preferred when it is given (`STRAX_BENCH_T0_NS`, nanoseconds since the
 //! Unix epoch); it is a little earlier than the real start, so the results err
 //! on the slow side.
 
@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Environment variable with the harness timestamp.
-pub const T0_VARIABLE: &str = "SUNI_BENCH_T0_NS";
+pub const T0_VARIABLE: &str = "STRAX_BENCH_T0_NS";
 
 /// The moment the process started, as an `Instant`.
 #[derive(Debug, Clone, Copy)]

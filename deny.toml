@@ -3,7 +3,7 @@
 
 [graph]
 all-features = false
-# Checked for every platform Suni ships on.
+# Checked for every platform Strax ships on.
 targets = [
     "x86_64-pc-windows-msvc",
     "aarch64-pc-windows-msvc",

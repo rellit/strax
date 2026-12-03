@@ -1,6 +1,6 @@
 [package]
-name = "suni-testdata"
-description = "Deterministic test fixtures for Suni (encodings, line endings, large files)."
+name = "strax-testdata"
+description = "Deterministic test fixtures for Strax (encodings, line endings, large files)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

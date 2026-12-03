@@ -1,10 +1,10 @@
-# Suni – Design
+# Strax – Design
 
 Stand: 3. Dezember 2026 · Tim Haller · gilt ab Version 0.1 (der Spike bleibt ohne Menüband und Toolbar, siehe `docs/spike/GOAL-SPIKE.md`)
 
-Dieses Dokument legt fest, wie Suni aussieht und sich bedienen lässt: Fensteraufbau, Menüband, Tabs, Editor-Fläche, Statusleiste, Farben, Schrift, Maße und Icons. Was Suni kann, steht in `docs/KONZEPT-LANG.md`. Bei Widersprüchen gelten die Nicht-Ziele und Leistungsziele aus `CLAUDE.md`.
+Dieses Dokument legt fest, wie Strax aussieht und sich bedienen lässt: Fensteraufbau, Menüband, Tabs, Editor-Fläche, Statusleiste, Farben, Schrift, Maße und Icons. Was Strax kann, steht in `docs/KONZEPT-LANG.md`. Bei Widersprüchen gelten die Nicht-Ziele und Leistungsziele aus `CLAUDE.md`.
 
-Entwürfe: Leinwand „Moderner Texteditor“ in Claude Design (https://claude.ai/code/artifact/7182ab51-d24b-4bcc-9db1-2b65b4614d80). Die Entwürfe sind klickbare Mockups (HTML), kein Code für Suni.
+Entwürfe: Leinwand „Moderner Texteditor“ in Claude Design (https://claude.ai/code/artifact/7182ab51-d24b-4bcc-9db1-2b65b4614d80). Die Entwürfe sind klickbare Mockups (HTML), kein Code für Strax.
 
 ## Entscheidung
 
@@ -22,7 +22,7 @@ Begründung in Tims Worten: A ist optisch am schönsten, das Menü aus B wird ge
 ## Grundsätze
 
 1. **Ruhe vor Funktionen.** Eine Fläche, eine Akzentfarbe, keine Verläufe, keine Panels. Was nicht gebraucht wird, ist nicht sichtbar.
-2. **Groß statt winzig.** Suni ist bewusst größer als VS Code: Oberflächenschrift 14,5 px, Editor 15,5 px bei 29 px Zeilenhöhe, Schaltflächen 40–44 px. Lesbar ohne Zoom, auch auf einem 14-Zoll-Laptop.
+2. **Groß statt winzig.** Strax ist bewusst größer als VS Code: Oberflächenschrift 14,5 px, Editor 15,5 px bei 29 px Zeilenhöhe, Schaltflächen 40–44 px. Lesbar ohne Zoom, auch auf einem 14-Zoll-Laptop.
 3. **Hell und Dunkel sind gleichwertig.** Jede Farbe gibt es in beiden Themes, plus „hoher Kontrast“. Kein Theme ist eine Ableitung zweiter Klasse.
 4. **Auffindbar statt auswendig.** Jede Funktion ist über das Menüband erreichbar und zeigt dort ihr Tastenkürzel. Wer die Kürzel kennt, kann das Menüband einklappen.
 5. **Kein Pixel kostet Startzeit.** Icons sind Vektorpfade im Programm, keine Bilddateien. Nur der sichtbare Menüband-Reiter wird beim Start gelayoutet.
@@ -235,7 +235,7 @@ Gerechnet nach WCAG 2.x (relative Leuchtdichte), Werte vom 3. Dezember 2026:
 | Unsichtbare Zeichen auf Hintergrund (Ziel ≥ 3) | 3,19 | 3,66 | 8,03 |
 | Text auf Suchtreffer | 13,0 | 5,54 | 8,63 |
 
-Die Kriterien aus dem Konzept (hoher Kontrast ≥ 7:1 für Text) sind damit erfüllt. Ein Test in `suni-app` sollte diese Werte aus den eingebauten Themes nachrechnen, damit spätere Farbänderungen sie nicht unterschreiten.
+Die Kriterien aus dem Konzept (hoher Kontrast ≥ 7:1 für Text) sind damit erfüllt. Ein Test in `strax-app` sollte diese Werte aus den eingebauten Themes nachrechnen, damit spätere Farbänderungen sie nicht unterschreiten.
 
 Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare noch etwas hellere Werte. Gültig sind die Tabellen hier.
 
@@ -249,7 +249,7 @@ Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare n
 | Große Menüband-Knöpfe, Statusleiste | 13,5 px | 500 / 400 | normal |
 | Gruppennamen im Menüband | 12,5 px | 400 | normal |
 
-12,5 px ist die kleinste Schrift in Suni. Alle Größen sind logische Pixel und folgen der Skalierung des Betriebssystems; der Schrift-Zoom ändert nur den Editor-Text.
+12,5 px ist die kleinste Schrift in Strax. Alle Größen sind logische Pixel und folgen der Skalierung des Betriebssystems; der Schrift-Zoom ändert nur den Editor-Text.
 
 - **Editor:** Monospace. In den Entwürfen JetBrains Mono (OFL-1.1). Alternative ohne Mitliefern: Cascadia Mono (Windows 11), SF Mono (macOS), DejaVu Sans Mono (Linux).
 - **Oberfläche:** Systemschrift (Segoe UI Variable, SF Pro, Linux-Standardschrift). In den Entwürfen Inter als Platzhalter, sie wird nicht mitgeliefert.
@@ -314,4 +314,4 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 2. Hell, Dunkel, hoher Kontrast je 10 Minuten mit einer echten Datei arbeiten: Stört eine Farbe, ist etwas zu blass?
 3. Tabs links und rechts mit 15 offenen Dateien: Findet man den gesuchten Tab schneller als oben?
 4. Menüband ein- und ausgeklappt: Wird es nach einer Woche noch benutzt oder nur noch die Kürzel?
-5. Über Remote Desktop: Wirkt Suni ohne Schatten und Animationen noch ruhig und fertig?
+5. Über Remote Desktop: Wirkt Strax ohne Schatten und Animationen noch ruhig und fertig?

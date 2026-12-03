@@ -1,6 +1,6 @@
 # Scrollen in der 100-MB-Datei: linux
 
-Erzeugt mit `cargo test --release -p suni-app --bin suni -- --ignored --nocapture` (Test `scrolling_the_100_mb_log_prepares_frames_quickly` in `crates/suni-app/src/editor.rs`), nach `cargo xtask gen-testdata`.
+Erzeugt mit `cargo test --release -p strax-app --bin strax -- --ignored --nocapture` (Test `scrolling_the_100_mb_log_prepares_frames_quickly` in `crates/strax-app/src/editor.rs`), nach `cargo xtask gen-testdata`.
 
 | Angabe | Wert |
 | --- | --- |

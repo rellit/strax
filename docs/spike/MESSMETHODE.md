@@ -1,6 +1,6 @@
 # Messmethode Startzeit
 
-Wie `suni --bench-startup <datei>` und `cargo xtask bench-startup` messen, was die Zahlen bedeuten und wo ihre Grenzen liegen. Code: `crates/suni-app/src/measure.rs`, `crates/suni-app/src/main.rs`, `crates/suni-app/src/editor.rs` (Messpunkte im Widget), `xtask/src/bench.rs` (Auswertung).
+Wie `strax --bench-startup <datei>` und `cargo xtask bench-startup` messen, was die Zahlen bedeuten und wo ihre Grenzen liegen. Code: `crates/strax-app/src/measure.rs`, `crates/strax-app/src/main.rs`, `crates/strax-app/src/editor.rs` (Messpunkte im Widget), `xtask/src/bench.rs` (Auswertung).
 
 ## Ablauf
 
@@ -30,7 +30,7 @@ Alle Zeiten zählen ab t0, dem Start des Prozesses, nicht ab `main`. So steckt d
 | macOS | `proc_pidinfo(PROC_PIDTBSDINFO)`, Felder `pbi_start_tvsec/usec` | 1 µs |
 | Linux | `/proc/self/stat`, Feld 22 (Start in Clock-Ticks nach Boot) gegen `clock_gettime(CLOCK_BOOTTIME)` | 10 ms (`_SC_CLK_TCK` = 100) |
 
-Weil Linux nur auf 10 ms genau ist, nimmt die Binary dort bevorzugt einen Zeitstempel, den xtask unmittelbar vor dem Start setzt: `SUNI_BENCH_T0_NS` (Nanosekunden seit der Unix-Epoche). Er liegt etwas **vor** dem echten Prozessstart (fork/exec), die Werte sind also eher zu langsam als zu schnell. Das Feld `t0` im JSON sagt, welche Quelle galt: `harness`, `os` oder `main` (keine bessere Quelle verfügbar, t0 = `main`).
+Weil Linux nur auf 10 ms genau ist, nimmt die Binary dort bevorzugt einen Zeitstempel, den xtask unmittelbar vor dem Start setzt: `STRAX_BENCH_T0_NS` (Nanosekunden seit der Unix-Epoche). Er liegt etwas **vor** dem echten Prozessstart (fork/exec), die Werte sind also eher zu langsam als zu schnell. Das Feld `t0` im JSON sagt, welche Quelle galt: `harness`, `os` oder `main` (keine bessere Quelle verfügbar, t0 = `main`).
 
 ## Messpunkte
 
@@ -72,14 +72,14 @@ Damit ist `t_first_frame_ms` eine **obere Schranke** für „Frame mit Text an d
 ### Renderer und Adapter
 
 - Der tatsächlich zeichnende Renderer wird im Widget aus dem Renderer-Typ gelesen (`iced::Renderer::Primary` = wgpu, `Secondary` = tiny-skia), nicht aus der Anforderung. Bei `auto` sieht man so, ob iced auf Software ausgewichen ist.
-- Backend und Adapter: Mit `--verbose` liest Suni sie aus iceds eigener Log-Meldung („Selected: …“, `adapter_source: log`). Im Messmodus ist kein Logger aktiv, weil iced_wgpu bei aktivem Info-Log zusätzlich alle Adapter aufzählt, also vor dem ersten Frame mehr arbeitet als im normalen Start. Dann fragt Suni **nach** der Messung wgpu mit denselben Einstellungen (`WGPU_BACKEND`, `WGPU_POWER_PREF`) nach dem Adapter (`adapter_source: probe`). Das kostet Zeit, zählt aber nicht mehr mit.
+- Backend und Adapter: Mit `--verbose` liest Strax sie aus iceds eigener Log-Meldung („Selected: …“, `adapter_source: log`). Im Messmodus ist kein Logger aktiv, weil iced_wgpu bei aktivem Info-Log zusätzlich alle Adapter aufzählt, also vor dem ersten Frame mehr arbeitet als im normalen Start. Dann fragt Strax **nach** der Messung wgpu mit denselben Einstellungen (`WGPU_BACKEND`, `WGPU_POWER_PREF`) nach dem Adapter (`adapter_source: probe`). Das kostet Zeit, zählt aber nicht mehr mit.
 - Renderer-Einstellungen: `--renderer` setzt `ICED_BACKEND` (`wgpu`, `tiny-skia` oder nichts für `auto`). Das wgpu-Backend ist unter Windows fest DirectX 12, unter macOS Metal, unter Linux Vulkan (dort kann `WGPU_BACKEND` für Versuche überschrieben werden). `WGPU_POWER_PREF` steht auf `low`, wenn nicht gesetzt. Geprüft in den Quellen von iced 0.14 und wgpu 27.
 
 ## Grenzen
 
 - **Kaltstart:** Ohne `--before` sind alle Läufe Warmstarts. Die Kaltstart-Näherung (oben) gibt es nur unter Linux. Echter Kaltstart von Hand: Linux `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches`, dann ein Lauf mit `--runs 1`; Windows und macOS Neustart, dann ein Lauf mit `--runs 1`.
 - **Präsentation:** Siehe oben; obere Schranke für „an das System übergeben“, keine Messung am Bildschirm. Wer es genau wissen will, braucht eine Hochgeschwindigkeitskamera oder einen Fotosensor.
-- **Linux-t0:** Mit der Quelle `os` nur auf 10 ms genau. xtask setzt deshalb immer `SUNI_BENCH_T0_NS`. Startet man `suni --bench-startup` von Hand, gilt die grobe Quelle.
+- **Linux-t0:** Mit der Quelle `os` nur auf 10 ms genau. xtask setzt deshalb immer `STRAX_BENCH_T0_NS`. Startet man `strax --bench-startup` von Hand, gilt die grobe Quelle.
 - **Bildschirm und Compositor:** Unter GNOME/Wayland bestimmt der Compositor mit, wann der Frame-Callback kommt. Messungen über Xvfb, in einer VM oder über Remote Desktop sind nicht mit denen am echten Bildschirm vergleichbar.
 - **Schriften:** `fonts_ms` hängt an der Zahl der installierten Schriften (hier 1441 Dateien). Fehlen dem Text Zeichen in der Editor-Schrift (z. B. Chinesisch ohne installierte CJK-Schrift), durchsucht cosmic-text beim ersten Zeichnen alle Systemschriften nach Ersatz; das verschiebt `t_first_draw_ms` und `rss_mb` deutlich. Die Standard-Datei `utf8-100k.txt` enthält solche Zeichen absichtlich, `log-100k.log` ist reines ASCII.
 - **RSS:** Ein Zeitpunkt (nach dem ersten Frame), kein Spitzenwert. Unter wgpu zählen Treiberpuffer mit, die das System teilweise mit anderen Prozessen teilt.

@@ -1,4 +1,4 @@
-//! Deterministic test fixtures for Suni.
+//! Deterministic test fixtures for Strax.
 //!
 //! Used by the core tests (round trips) and by `cargo xtask gen-testdata`, so
 //! that tests and manual checks work on the same bytes. Content is generated,
