@@ -58,24 +58,42 @@ pub struct KeyPress<'a> {
 /// What a key press asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
+    /// A command for the active document.
     Edit(Command),
+    /// Ctrl+S.
     Save,
+    /// Ctrl+Shift+S.
+    SaveAs,
+    /// Ctrl+O.
+    Open,
+    /// Ctrl+Shift+O, until the file menu offers it (M10).
+    OpenFolder,
+    /// Ctrl+N: a new empty tab.
+    NewTab,
+    /// Ctrl+Shift+N.
+    NewWindow,
+    /// Ctrl+W.
+    CloseTab,
+    /// Ctrl+Shift+T: the most recently closed tab, with its cursor.
+    ReopenClosedTab,
+    /// Ctrl+Tab and Ctrl+Shift+Tab: most recently used order.
+    SwitchTabRecent { backward: bool },
+    /// Ctrl+PageDown and Ctrl+PageUp: order of the bar.
+    SwitchTabInBar { backward: bool },
+    /// Ctrl+Comma: File › Settings opens settings.toml as a tab.
+    OpenSettings,
 }
 
 /// The action for a key press. `page_lines` is how many lines Page Up and
 /// Page Down move.
 pub fn action(press: &KeyPress<'_>, page_lines: usize) -> Option<Action> {
     let modifiers = press.modifiers;
+    if let Some(action) = tab_switch(press) {
+        return Some(action);
+    }
     let shortcut = modifiers.command() && !modifiers.alt;
-    if shortcut {
-        let edit = |command| Some(Action::Edit(command));
-        match press.latin.map(|letter| letter.to_ascii_lowercase()) {
-            Some('s') => return Some(Action::Save),
-            Some('z') if modifiers.shift => return edit(Command::Redo),
-            Some('z') => return edit(Command::Undo),
-            Some('y') => return edit(Command::Redo),
-            _ => {}
-        }
+    if shortcut && let Some(action) = shortcut_action(press.latin, modifiers.shift) {
+        return Some(action);
     }
 
     if let Some(key) = press.named {
@@ -89,6 +107,42 @@ pub fn action(press: &KeyPress<'_>, page_lines: usize) -> Option<Action> {
     }
     let text: String = press.text?.chars().filter(|c| !c.is_control()).collect();
     (!text.is_empty()).then_some(Action::Edit(Command::InsertText(text)))
+}
+
+/// Ctrl+Tab and Ctrl+PageUp/PageDown, with Ctrl also on macOS (as in
+/// browsers and VS Code; Cmd+Tab belongs to the system there).
+fn tab_switch(press: &KeyPress<'_>) -> Option<Action> {
+    let modifiers = press.modifiers;
+    if !modifiers.control || modifiers.alt {
+        return None;
+    }
+    match press.named? {
+        NamedKey::Tab => Some(Action::SwitchTabRecent {
+            backward: modifiers.shift,
+        }),
+        NamedKey::PageDown if !modifiers.shift => Some(Action::SwitchTabInBar { backward: false }),
+        NamedKey::PageUp if !modifiers.shift => Some(Action::SwitchTabInBar { backward: true }),
+        _ => None,
+    }
+}
+
+/// Ctrl (Cmd) plus a key; `latin` is the key's Latin letter on any layout.
+fn shortcut_action(latin: Option<char>, shift: bool) -> Option<Action> {
+    let action = match (latin?.to_ascii_lowercase(), shift) {
+        ('s', false) => Action::Save,
+        ('s', true) => Action::SaveAs,
+        ('o', false) => Action::Open,
+        ('o', true) => Action::OpenFolder,
+        ('n', false) => Action::NewTab,
+        ('n', true) => Action::NewWindow,
+        ('w', false) => Action::CloseTab,
+        ('t', true) => Action::ReopenClosedTab,
+        (',', false) => Action::OpenSettings,
+        ('z', true) | ('y', false) => Action::Edit(Command::Redo),
+        ('z', false) => Action::Edit(Command::Undo),
+        _ => return None,
+    };
+    Some(action)
 }
 
 fn named(key: NamedKey, modifiers: Modifiers, page_lines: usize) -> Option<Command> {

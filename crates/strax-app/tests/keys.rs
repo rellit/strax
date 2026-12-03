@@ -202,3 +202,63 @@ fn keys_without_meaning_do_nothing() {
         "control text is not typed"
     );
 }
+
+#[test]
+fn file_and_window_shortcuts() {
+    let cases = [
+        (shortcut('o'), Action::Open),
+        (shift(shortcut('o')), Action::OpenFolder),
+        (shift(shortcut('s')), Action::SaveAs),
+        (shortcut('n'), Action::NewTab),
+        (shift(shortcut('n')), Action::NewWindow),
+        (shortcut('w'), Action::CloseTab),
+        (shift(shortcut('t')), Action::ReopenClosedTab),
+        (shortcut(','), Action::OpenSettings),
+    ];
+    for (press, expected) in cases {
+        assert_eq!(action(&press, PAGE), Some(expected.clone()), "{expected:?}");
+    }
+}
+
+/// Ctrl on every system, also on macOS (Cmd+Tab belongs to the system).
+fn control(mut press: KeyPress<'_>) -> KeyPress<'_> {
+    press.modifiers.control = true;
+    press
+}
+
+#[test]
+fn ctrl_tab_and_ctrl_page_keys_switch_tabs() {
+    let cases = [
+        (
+            control(named(NamedKey::Tab)),
+            Action::SwitchTabRecent { backward: false },
+        ),
+        (
+            shift(control(named(NamedKey::Tab))),
+            Action::SwitchTabRecent { backward: true },
+        ),
+        (
+            control(named(NamedKey::PageDown)),
+            Action::SwitchTabInBar { backward: false },
+        ),
+        (
+            control(named(NamedKey::PageUp)),
+            Action::SwitchTabInBar { backward: true },
+        ),
+    ];
+    for (press, expected) in cases {
+        assert_eq!(action(&press, PAGE), Some(expected.clone()), "{expected:?}");
+    }
+}
+
+#[test]
+fn plain_tab_and_page_keys_still_edit() {
+    assert_eq!(
+        action(&named(NamedKey::Tab), PAGE),
+        Some(Action::Edit(Command::Tab))
+    );
+    assert!(matches!(
+        action(&named(NamedKey::PageDown), PAGE),
+        Some(Action::Edit(Command::Move { .. }))
+    ));
+}

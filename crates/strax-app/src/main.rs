@@ -564,6 +564,9 @@ impl App {
                             Err(error) => Some(format!("Not saved: {error}")),
                         };
                     }
+                    // Tabs, windows and dialogs need the multi-window
+                    // application; a single document ignores them.
+                    _ => {}
                 }
             }
         }
