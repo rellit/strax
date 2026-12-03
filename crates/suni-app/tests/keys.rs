@@ -1,0 +1,203 @@
+//! Key sequences as the window delivers them, turned into commands for the
+//! core, checked against the resulting document (GOAL.md, Z4). No window needed.
+
+use suni_app::keymap::{Action, KeyPress, NamedKey, action};
+use suni_core::{Command, Document, Loaded};
+
+const PAGE: usize = 20;
+
+fn doc(text: &str) -> Document {
+    match Document::from_bytes(text.as_bytes()) {
+        Loaded::Text(document) => document,
+        Loaded::Binary { .. } => panic!("binary"),
+    }
+}
+
+fn text(text: &str) -> KeyPress<'_> {
+    KeyPress {
+        text: Some(text),
+        latin: text.chars().next().filter(char::is_ascii),
+        ..KeyPress::default()
+    }
+}
+
+fn named(key: NamedKey) -> KeyPress<'static> {
+    KeyPress {
+        named: Some(key),
+        ..KeyPress::default()
+    }
+}
+
+fn shift(mut press: KeyPress<'_>) -> KeyPress<'_> {
+    press.modifiers.shift = true;
+    press
+}
+
+/// Ctrl on Windows and Linux, Cmd on macOS.
+fn command(mut press: KeyPress<'_>) -> KeyPress<'_> {
+    if cfg!(target_os = "macos") {
+        press.modifiers.logo = true;
+    } else {
+        press.modifiers.control = true;
+    }
+    press
+}
+
+/// Ctrl+<letter> as the systems report it: the text is a control character.
+fn shortcut(letter: char) -> KeyPress<'static> {
+    command(KeyPress {
+        latin: Some(letter),
+        text: Some("\u{13}"),
+        ..KeyPress::default()
+    })
+}
+
+/// Applies the keys and returns the actions that were not edits.
+fn press(document: &mut Document, keys: &[KeyPress<'_>]) -> Vec<Action> {
+    let mut other = Vec::new();
+    for key in keys {
+        match action(key, PAGE) {
+            Some(Action::Edit(command)) => {
+                document.apply(command);
+            }
+            Some(action) => other.push(action),
+            None => {}
+        }
+    }
+    other
+}
+
+fn type_str<'a>(s: &'a str) -> Vec<KeyPress<'a>> {
+    s.char_indices()
+        .map(|(i, c)| text(&s[i..i + c.len_utf8()]))
+        .collect()
+}
+
+#[test]
+fn typing_umlauts_emoji_and_enter() {
+    let mut document = doc("");
+    let mut keys = type_str("Grüße");
+    keys.push(named(NamedKey::Enter));
+    // An emoji with skin tone arrives as one text of two characters.
+    keys.push(text("👍🏽"));
+    press(&mut document, &keys);
+    let eol = suni_core::LineEnding::native().as_str();
+    assert_eq!(document.contents(), format!("Grüße{eol}👍🏽"));
+    assert!(document.is_dirty());
+}
+
+#[test]
+fn backspace_delete_and_tab() {
+    let mut document = doc("abc");
+    press(
+        &mut document,
+        &[
+            named(NamedKey::End),
+            named(NamedKey::Backspace),
+            named(NamedKey::Home),
+            named(NamedKey::Delete),
+            named(NamedKey::Tab),
+        ],
+    );
+    assert_eq!(document.contents(), "\tb");
+}
+
+#[test]
+fn arrows_home_end_and_document_edges() {
+    let mut document = doc("one\ntwo\nthree");
+    press(
+        &mut document,
+        &[
+            named(NamedKey::ArrowDown),
+            named(NamedKey::ArrowRight),
+            text("X"),
+        ],
+    );
+    assert_eq!(document.contents(), "one\ntXwo\nthree");
+    press(&mut document, &[command(named(NamedKey::End)), text("!")]);
+    assert_eq!(document.contents(), "one\ntXwo\nthree!");
+    press(&mut document, &[command(named(NamedKey::Home)), text("^")]);
+    assert_eq!(document.contents(), "^one\ntXwo\nthree!");
+    press(
+        &mut document,
+        &[
+            named(NamedKey::ArrowUp),
+            named(NamedKey::End),
+            named(NamedKey::ArrowLeft),
+            text("|"),
+        ],
+    );
+    assert_eq!(document.contents(), "^on|e\ntXwo\nthree!");
+}
+
+#[test]
+fn page_down_moves_by_the_page_size() {
+    let lines: String = (0..100).map(|n| format!("{n}\n")).collect();
+    let mut document = doc(&lines);
+    press(&mut document, &[named(NamedKey::PageDown)]);
+    assert_eq!(document.cursor_line_col(), (PAGE, 0));
+    press(&mut document, &[named(NamedKey::PageUp)]);
+    assert_eq!(document.cursor_line_col(), (0, 0));
+}
+
+#[test]
+fn shift_selects_and_typing_replaces_the_selection() {
+    let mut document = doc("hello world");
+    press(&mut document, &[shift(named(NamedKey::End)), text("bye")]);
+    assert_eq!(document.contents(), "bye");
+}
+
+#[test]
+fn undo_and_redo_shortcuts() {
+    let mut document = doc("");
+    let mut keys = type_str("eins zwei");
+    keys.push(shortcut('z'));
+    press(&mut document, &keys);
+    assert_eq!(document.contents(), "eins");
+    press(&mut document, &[shortcut('y')]);
+    assert_eq!(document.contents(), "eins zwei");
+    press(&mut document, &[shortcut('z'), shift(shortcut('z'))]);
+    assert_eq!(document.contents(), "eins zwei", "Ctrl+Shift+Z redoes too");
+}
+
+#[test]
+fn ctrl_s_saves_and_shortcuts_never_type() {
+    let mut document = doc("x");
+    let other = press(&mut document, &[shortcut('s'), shortcut('q')]);
+    assert_eq!(other, vec![Action::Save]);
+    assert_eq!(document.contents(), "x", "no control characters typed");
+}
+
+#[test]
+fn shortcuts_work_on_non_latin_layouts() {
+    // Russian layout: the key labelled S types "ы"; the Latin letter decides.
+    let press = command(KeyPress {
+        latin: Some('s'),
+        text: Some("ы"),
+        ..KeyPress::default()
+    });
+    assert_eq!(action(&press, PAGE), Some(Action::Save));
+}
+
+#[test]
+fn altgr_characters_are_typed() {
+    // AltGr arrives as Ctrl+Alt on Windows; "@" must still be typed.
+    let mut press = text("@");
+    press.modifiers.control = true;
+    press.modifiers.alt = true;
+    assert_eq!(
+        action(&press, PAGE),
+        Some(Action::Edit(Command::InsertText("@".into())))
+    );
+}
+
+#[test]
+fn keys_without_meaning_do_nothing() {
+    let escape = KeyPress::default();
+    assert_eq!(action(&escape, PAGE), None);
+    assert_eq!(
+        action(&text("\u{1b}"), PAGE),
+        None,
+        "control text is not typed"
+    );
+}

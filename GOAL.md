@@ -59,11 +59,11 @@ Es geht **nicht** um Features. Alles außerhalb der Zwischenziele unten ist Scop
 
 ### Z4 – Bearbeiten
 
-- [ ] Cursor mit Pfeiltasten, Pos1/Ende, Strg+Pos1/Ende, Mausklick.
-- [ ] Zeichen eingeben (inkl. Umlaute und Emoji), Enter, Backspace, Entf, Tab.
-- [ ] Strg+S speichert (atomar, Encoding und Zeilenenden erhalten), Strg+Z/Strg+Y.
-- [ ] Cursor bleibt beim Tippen sichtbar (scrollt mit).
-- [ ] Das Widget schickt Befehle an den Kern (`insert_char`, `newline`, `backspace` …) und ändert den Text nicht selbst (Vorbereitung für Mehrfachcursor und automatisches Schließen).
+- [x] Cursor mit Pfeiltasten, Pos1/Ende, Strg+Pos1/Ende, Mausklick.
+- [x] Zeichen eingeben (inkl. Umlaute und Emoji), Enter, Backspace, Entf, Tab.
+- [x] Strg+S speichert (atomar, Encoding und Zeilenenden erhalten), Strg+Z/Strg+Y.
+- [x] Cursor bleibt beim Tippen sichtbar (scrollt mit).
+- [x] Das Widget schickt Befehle an den Kern (`insert_char`, `newline`, `backspace` …) und ändert den Text nicht selbst (Vorbereitung für Mehrfachcursor und automatisches Schließen).
 
 **Prüfen:** Integrationstests für Tastatursequenz → erwarteter Dokumentinhalt, soweit ohne Fenster testbar (Eingabe-Logik von iced trennen). Manuell: Datei öffnen, ändern, speichern, mit Hex-Vergleich prüfen.
 
@@ -112,6 +112,8 @@ Alle Checkboxen Z1–Z6 abgehakt (oder als Blocker dokumentiert), CI grün, `doc
 **Z2 (3. Dezember 2026):** `suni-core` mit `Document` (ropey ohne `unicode_lines`), Zeichensatz-Erkennung mit Herkunft (BOM, gültiges UTF-8, UTF-16-Muster, Rückfall Windows-1252), Binärerkennung, Zeilenende-Statistik, Auswahlliste mit Transaktionen über alle Auswahlen, Undo/Redo (gruppiert Tippen wortweise und Löschen), atomares Speichern (Rechte und Symlinks bleiben erhalten, nicht darstellbare Zeichen werden abgelehnt statt ersetzt). 35 Tests, darunter Round-Trip aller Fixtures. 100-MB-Logdatei: 203 ms bis `Document` bereit (Release, Linux, `cargo test --release -p suni-core -- --ignored`). Auffällig: Cursorbewegung läuft über Graphem-Cluster (unicode-segmentation, steckt über cosmic-text ohnehin im Programm).
 
 **Z3 (3. Dezember 2026):** `suni [datei]` öffnet ein Fenster; Datei und Schriftsuche laufen in eigenen Threads, während der Hauptthread Fenster und Renderer anlegt. Eigenes Widget (`crates/suni-app/src/editor.rs`) holt nur die sichtbaren Zeilen, formt davon nur ein Fenster von Zellen (eine 1-MB-Zeile kostet so viel wie eine kurze) und hält geformte Zeilen zwischen Frames vor. Tabs werden zu Leerzeichen bis zum Tab-Stopp, Steuerzeichen als Symbole (`display.rs`, 6 Tests). Theme-Struktur mit den dunklen Farben und Maßen aus `docs/DESIGN.md` (15,5 px / 29 px, Zeilennummern rechtsbündig, aktuelle Zeile, 2-px-Cursor). Nicht vorhandene Datei: leeres Dokument mit diesem Pfad (`Document::new_file`, Test). Binärdatei oder Lesefehler: Hinweiszeile statt Absturz. Messung Scrollen in der 100-MB-Datei (1 023 828 Zeilen, Release, Linux, `cargo test --release -p suni-app --bin suni -- --ignored --nocapture`): CPU-Arbeit je Frame beim zeilenweisen Scrollen Median 41 µs, p95 45 µs; beim Springen (alle Zeilen neu geformt) Median 0,54 ms, p95 0,57 ms; Präsentieren nicht enthalten. Screenshots: `docs/spike/z3-fenster.png`, `docs/spike/z3-log-100mb.png` (Linux, XWayland). Auffällig: Japanisch/Koreanisch erscheinen hier als Kästchen, weil auf diesem Rechner keine CJK-Schrift installiert ist (`fc-list :lang=ja` leer). GNOME lässt synthetische Eingaben nicht ans Fenster; das Scrollgefühl muss Tim von Hand prüfen. Schrift: erste installierte aus JetBrains Mono, dann Systemschrift je Plattform (nichts mitgeliefert).
+
+**Z4 (3. Dezember 2026):** Tastenbelegung ohne iced in `crates/suni-app/src/keymap.rs` (Taste → `Action`: Befehl an den Kern oder Speichern); das Widget übersetzt nur iced-Ereignisse und ändert den Text nie selbst. Kürzel über den lateinischen Buchstaben der Taste (funktioniert auch mit kyrillischer Belegung), AltGr tippt weiter, Strg+Z/Y und Strg+Umschalt+Z, Eingabemethode (IME-Commit und Vorschau). Mausklick und Ziehen setzen bzw. erweitern die Auswahl, Auswahlen werden gezeichnet, die Ansicht folgt dem Cursor auch seitwärts (1-MB-Zeile). 10 Integrationstests Tastenfolge → Dokument (`crates/suni-app/tests/keys.rs`). Ende-zu-Ende im echten Programm (Software-Renderer auf Xvfb, `docs/spike/e2e-xvfb.py`): Umlaute, Emoji, Enter, Rücktaste, Entf, Strg+Ende, Undo/Redo, Mausklick, Ende in der 1-MB-Zeile, Strg+S; gespeicherte Bytes stimmen in allen 5 Fällen genau (UTF-8, Windows-1252 mit CRLF, UTF-16 LE mit BOM), Titel zeigt `●` und nach dem Speichern nicht mehr. Auffällig: iced 0.14 vergleicht Absätze ohne ihren Text, deshalb hat tiny-skias Schadensverfolgung nach dem Scrollen Zeilen gleicher Breite nicht neu gezeichnet (Zeilennummern 98 → 100). Umgangen mit einer eindeutigen Begrenzungshöhe je Absatz (`unique_height` in `editor.rs`); sollte an iced gemeldet werden. Speichern läuft im Spike synchron im UI-Thread; ein neues Dokument ohne Pfad kann mangels Dialog nicht gespeichert werden (Hinweiszeile).
 
 ## Blocker
 

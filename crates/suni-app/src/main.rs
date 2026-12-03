@@ -11,7 +11,8 @@ use std::thread;
 use iced::futures::channel::oneshot;
 use iced::{Element, Font, Size, Task, Theme};
 
-use suni_core::{Document, Loaded};
+use suni_app::keymap::Action;
+use suni_core::{Document, Loaded, SaveError};
 
 use crate::editor::Editor;
 use crate::theme::{EDITOR_FONT_CANDIDATES, EditorTheme};
@@ -178,11 +179,14 @@ struct App {
     file_name: Option<String>,
     content: Content,
     theme: EditorTheme,
+    /// A message for the user, e.g. why saving failed. Cleared by the next edit.
+    notice: Option<String>,
 }
 
 #[derive(Debug)]
 enum Message {
     Opened(Box<Opened>),
+    Action(Action),
 }
 
 impl App {
@@ -191,6 +195,7 @@ impl App {
             file_name: args.file.as_deref().map(file_name),
             content: Content::Loading,
             theme: EditorTheme::dark(Font::MONOSPACE),
+            notice: None,
         };
         let task = Task::perform(opened, |opened| {
             Message::Opened(Box::new(opened.unwrap_or(Opened {
@@ -209,6 +214,28 @@ impl App {
                 }
                 self.content = opened.content;
             }
+            Message::Action(action) => {
+                let Content::Ready(document) = &mut self.content else {
+                    return Task::none();
+                };
+                match action {
+                    Action::Edit(command) => {
+                        if document.apply(command) {
+                            self.notice = None;
+                        }
+                    }
+                    Action::Save => {
+                        self.notice = match document.save() {
+                            Ok(()) => None,
+                            Err(SaveError::NoPath) => Some(
+                                "Not saved: the spike has no Save As dialog; start with a file name."
+                                    .into(),
+                            ),
+                            Err(error) => Some(format!("Not saved: {error}")),
+                        };
+                    }
+                }
+            }
         }
         Task::none()
     }
@@ -216,10 +243,10 @@ impl App {
     fn view(&self) -> Element<'_, Message> {
         let (document, notice) = match &self.content {
             Content::Loading => (None, None),
-            Content::Ready(document) => (Some(document), None),
+            Content::Ready(document) => (Some(document), self.notice.as_deref()),
             Content::Unavailable(message) => (None, Some(message.as_str())),
         };
-        Editor::new(document, notice, &self.theme).into()
+        Editor::new(document, notice, &self.theme, Message::Action).into()
     }
 
     fn title(&self) -> String {

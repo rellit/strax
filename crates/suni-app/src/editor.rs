@@ -1,23 +1,31 @@
 //! The editor widget. It asks the document only for the visible lines, shapes
 //! only those (and only their visible window) and keeps the shaped lines
 //! between frames, so the size of the file does not matter.
+//!
+//! The widget never changes the text. Keys, typed text and clicks become
+//! [`Action`]s that the application applies to the document.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use iced::advanced::graphics::text::Paragraph;
+use iced::advanced::input_method::{self, InputMethod};
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer::{self, Quad};
 use iced::advanced::text::{self, Paragraph as _, Renderer as _};
 use iced::advanced::widget::{Tree, Widget, tree};
 use iced::advanced::{Clipboard, Renderer as _, Shell};
+use iced::keyboard::key::Named;
 use iced::{
     Element, Event, Length, Pixels, Point, Rectangle, Size, Theme, alignment, keyboard, mouse,
+    window,
 };
 
 use suni_app::display::{DisplayLine, cell_of};
-use suni_core::Document;
+use suni_app::keymap::{self, Action, KeyPress, NamedKey};
+use suni_core::{Command, Document, Motion};
 
 use crate::theme::EditorTheme;
 
@@ -27,37 +35,62 @@ const CELL_MARGIN: usize = 32;
 /// Lines scrolled per notch of the mouse wheel.
 const WHEEL_LINES: f64 = 3.0;
 
-/// Draws a document, or a notice if there is none.
-pub struct Editor<'a> {
+/// Draws a document, or a notice if there is none, and turns input into actions.
+pub struct Editor<'a, Message> {
     document: Option<&'a Document>,
     notice: Option<&'a str>,
     theme: &'a EditorTheme,
+    on_action: fn(Action) -> Message,
 }
 
-impl<'a> Editor<'a> {
+impl<'a, Message> Editor<'a, Message> {
     pub fn new(
         document: Option<&'a Document>,
         notice: Option<&'a str>,
         theme: &'a EditorTheme,
+        on_action: fn(Action) -> Message,
     ) -> Self {
         Self {
             document,
             notice,
             theme,
+            on_action,
         }
     }
 }
 
-/// Scroll position and shaped lines; lives in the widget tree between frames.
-#[derive(Default)]
+/// Scroll position, input state and shaped lines; lives in the widget tree
+/// between frames.
 struct State {
     /// Pixels from the top of the document. `f64` keeps whole pixels exact
     /// even for millions of lines.
     scroll_y: f64,
     scroll_x: f32,
     modifiers: keyboard::Modifiers,
+    /// The document revision the view last followed the cursor for.
+    seen_revision: Option<u64>,
+    /// Last position while the left button is down and extends the selection.
+    dragging: Option<(usize, usize)>,
+    window_focused: bool,
+    /// Text the input method is composing; drawn by iced at the cursor.
+    preedit: Option<input_method::Preedit>,
     /// Filled while drawing, which only gets `&State`.
     cache: RefCell<Cache>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            scroll_y: 0.0,
+            scroll_x: 0.0,
+            modifiers: keyboard::Modifiers::default(),
+            seen_revision: None,
+            dragging: None,
+            window_focused: true,
+            preedit: None,
+            cache: RefCell::default(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -74,6 +107,38 @@ struct ShapedLine {
     paragraph: Paragraph,
 }
 
+impl ShapedLine {
+    fn new(document: &Document, line: usize, window: Range<usize>, theme: &EditorTheme) -> Self {
+        let text = document.line(line).text;
+        let display = DisplayLine::new(&text, document.tab_width(), window);
+        let paragraph = shape(&display.text, theme);
+        Self { display, paragraph }
+    }
+
+    /// The x offset (relative to the paragraph) where `column` is drawn.
+    /// Columns outside the shaped window lie far beyond its edges.
+    fn x_of_column(&self, column: usize) -> f32 {
+        match self.display.byte_of(column) {
+            Some(byte) => x_of_byte(&self.paragraph, byte),
+            None if column < self.display.first_column => -1.0e6,
+            None => 1.0e6,
+        }
+    }
+
+    /// The document column nearest to an x offset relative to the paragraph.
+    fn column_at(&self, x: f32, line_height: f32) -> usize {
+        if x <= 0.0 {
+            return self.display.first_column;
+        }
+        let byte = self
+            .paragraph
+            .buffer()
+            .hit(x, line_height / 2.0)
+            .map_or(self.display.text.len(), |cursor| cursor.index);
+        self.display.column_of(byte)
+    }
+}
+
 impl Cache {
     /// Drops everything shaped with another font or size.
     fn prepare(&mut self, theme: &EditorTheme) {
@@ -85,9 +150,7 @@ impl Cache {
             self.theme = Some(theme.clone());
         }
     }
-}
 
-impl Cache {
     /// Shapes the visible lines that are new or changed and forgets the
     /// others. Unchanged lines are reused, so scrolling by one line shapes one.
     fn shape_visible(
@@ -122,7 +185,7 @@ impl Cache {
 fn shape(content: &str, theme: &EditorTheme) -> Paragraph {
     Paragraph::with_text(text::Text {
         content,
-        bounds: Size::new(f32::INFINITY, theme.line_height),
+        bounds: Size::new(f32::INFINITY, unique_height(theme.line_height)),
         size: Pixels(theme.font_size),
         line_height: text::LineHeight::Absolute(Pixels(theme.line_height)),
         font: theme.font,
@@ -131,6 +194,22 @@ fn shape(content: &str, theme: &EditorTheme) -> Paragraph {
         shaping: text::Shaping::Auto,
         wrapping: text::Wrapping::None,
     })
+}
+
+/// A bounds height that differs for every shaped paragraph.
+///
+/// iced 0.14 compares paragraphs by font, size and bounds, not by their text
+/// (`PartialEq for Internal` in iced_graphics). tiny-skia's damage tracking
+/// relies on that comparison, so after scrolling, a row whose new text has
+/// the same width as the old one was not redrawn and showed stale text. A
+/// single line without wrapping does not depend on the height, so a unique
+/// height makes changed lines compare unequal without changing what is drawn.
+fn unique_height(line_height: f32) -> f32 {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    // Integers up to 2^24 are exact in f32; wrapping after 2^20 shapes only
+    // matters if the same row got the same number in two consecutive frames.
+    let id = NEXT.fetch_add(1, Ordering::Relaxed) % (1 << 20);
+    line_height + 1.0 + id as f32
 }
 
 /// The x offset of a byte position inside a shaped single-line paragraph.
@@ -157,6 +236,8 @@ struct Geometry {
     bounds: Rectangle,
     line_height: f32,
     padding_top: f32,
+    padding_bottom: f32,
+    padding_right: f32,
     char_width: f32,
     /// Right edge of the line numbers.
     gutter_right: f32,
@@ -168,11 +249,14 @@ impl Geometry {
     fn new(bounds: Rectangle, theme: &EditorTheme, char_width: f32, len_lines: usize) -> Self {
         let digits = len_lines.max(1).ilog10() as f32 + 1.0;
         let gutter_right = bounds.x + theme.padding_left + digits * char_width;
-        let text_left = gutter_right + theme.gutter_gap;
+        // Whole pixels, so a glyph cut at the left edge leaves no sliver.
+        let text_left = (gutter_right + theme.gutter_gap).ceil();
         Self {
             bounds,
             line_height: theme.line_height,
             padding_top: theme.padding_top,
+            padding_bottom: theme.padding_bottom,
+            padding_right: theme.padding_right,
             char_width,
             gutter_right,
             text_clip: Rectangle {
@@ -187,6 +271,13 @@ impl Geometry {
     fn line_top(&self, line: usize, scroll_y: f64) -> f32 {
         let offset = self.padding_top as f64 + line as f64 * self.line_height as f64 - scroll_y;
         self.bounds.y + offset as f32
+    }
+
+    /// The line at a y position, clamped to the document.
+    fn line_at(&self, y: f32, scroll_y: f64, len_lines: usize) -> usize {
+        let offset = (y - self.bounds.y - self.padding_top) as f64 + scroll_y;
+        let line = (offset / self.line_height as f64).floor().max(0.0) as usize;
+        line.min(len_lines.saturating_sub(1))
     }
 
     /// Lines that are at least partly visible.
@@ -221,6 +312,12 @@ impl Geometry {
 }
 
 impl State {
+    fn geometry(&self, bounds: Rectangle, theme: &EditorTheme, document: &Document) -> Geometry {
+        let mut cache = self.cache.borrow_mut();
+        cache.prepare(theme);
+        Geometry::new(bounds, theme, cache.char_width, document.len_lines())
+    }
+
     fn clamp_scroll(&mut self, document: &Document, geometry: &Geometry) {
         let max_y = document.len_lines().saturating_sub(1) as f64 * geometry.line_height as f64;
         self.scroll_y = self.scroll_y.clamp(0.0, max_y);
@@ -232,20 +329,109 @@ impl State {
             .map(|line| cell_of(&line.text, usize::MAX, document.tab_width()))
             .max()
             .unwrap_or(0);
-        let max_x = (widest as f32 * geometry.char_width + geometry.char_width
+        let max_x = (widest as f32 * geometry.char_width + geometry.padding_right
             - geometry.text_clip.width)
             .max(0.0);
         self.scroll_x = self.scroll_x.clamp(0.0, max_x);
     }
 
-    fn geometry(&self, bounds: Rectangle, theme: &EditorTheme, document: &Document) -> Geometry {
-        let mut cache = self.cache.borrow_mut();
-        cache.prepare(theme);
-        Geometry::new(bounds, theme, cache.char_width, document.len_lines())
+    /// Scrolls just enough to show the primary cursor.
+    fn reveal_cursor(&mut self, document: &Document, geometry: &Geometry, theme: &EditorTheme) {
+        let (line, column) = document.cursor_line_col();
+        let line_height = geometry.line_height as f64;
+        let top = geometry.padding_top as f64 + line as f64 * line_height;
+        let view = (geometry.bounds.height - geometry.padding_bottom) as f64;
+        if top - (geometry.padding_top as f64) < self.scroll_y {
+            self.scroll_y = top - geometry.padding_top as f64;
+        } else if top + line_height > self.scroll_y + view {
+            self.scroll_y = top + line_height - view;
+        }
+
+        let cell = cell_of(&document.line(line).text, column, document.tab_width());
+        let x = cell as f32 * geometry.char_width;
+        let width = geometry.text_clip.width - geometry.padding_right;
+        if x < self.scroll_x {
+            self.scroll_x = (x - 4.0 * geometry.char_width).max(0.0);
+        } else if x + theme.cursor_width > self.scroll_x + width {
+            self.scroll_x = x + theme.cursor_width - width;
+        }
+    }
+
+    /// Document position (line, column) under a point in window coordinates.
+    fn position_at(
+        &self,
+        point: Point,
+        document: &Document,
+        geometry: &Geometry,
+        theme: &EditorTheme,
+    ) -> (usize, usize) {
+        let line = geometry.line_at(point.y, self.scroll_y, document.len_lines());
+        let cache = self.cache.borrow();
+        let fresh;
+        let shaped = match cache.lines.get(&line) {
+            Some(shaped) => shaped,
+            None => {
+                let window = geometry.cell_window(self.scroll_x);
+                fresh = ShapedLine::new(document, line, window, theme);
+                &fresh
+            }
+        };
+        let x = point.x - geometry.text_origin(&shaped.display, self.scroll_x);
+        (line, shaped.column_at(x, geometry.line_height))
+    }
+
+    /// Where the input method should open its window.
+    fn caret_rectangle(&self, document: &Document, geometry: &Geometry) -> Rectangle {
+        let (line, column) = document.cursor_line_col();
+        let cell = cell_of(&document.line(line).text, column, document.tab_width());
+        Rectangle {
+            x: geometry.text_clip.x - self.scroll_x + cell as f32 * geometry.char_width,
+            y: geometry.line_top(line, self.scroll_y),
+            width: 1.0,
+            height: geometry.line_height,
+        }
     }
 }
 
-impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_> {
+/// Translates an iced key event into the toolkit-independent form.
+fn key_press<'a>(
+    key: &keyboard::Key,
+    physical_key: keyboard::key::Physical,
+    modifiers: keyboard::Modifiers,
+    text: Option<&'a str>,
+) -> KeyPress<'a> {
+    let named = match key {
+        keyboard::Key::Named(named) => match named {
+            Named::Enter => Some(NamedKey::Enter),
+            Named::Tab => Some(NamedKey::Tab),
+            Named::Backspace => Some(NamedKey::Backspace),
+            Named::Delete => Some(NamedKey::Delete),
+            Named::ArrowLeft => Some(NamedKey::ArrowLeft),
+            Named::ArrowRight => Some(NamedKey::ArrowRight),
+            Named::ArrowUp => Some(NamedKey::ArrowUp),
+            Named::ArrowDown => Some(NamedKey::ArrowDown),
+            Named::Home => Some(NamedKey::Home),
+            Named::End => Some(NamedKey::End),
+            Named::PageUp => Some(NamedKey::PageUp),
+            Named::PageDown => Some(NamedKey::PageDown),
+            _ => None,
+        },
+        _ => None,
+    };
+    KeyPress {
+        named,
+        latin: key.to_latin(physical_key),
+        modifiers: keymap::Modifiers {
+            shift: modifiers.shift(),
+            control: modifiers.control(),
+            alt: modifiers.alt(),
+            logo: modifiers.logo(),
+        },
+        text,
+    }
+}
+
+impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_, Message> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
     }
@@ -279,16 +465,129 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_> {
         _viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-            state.modifiers = *modifiers;
+        match event {
+            Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+                state.modifiers = *modifiers;
+            }
+            Event::Window(window::Event::Focused) => state.window_focused = true,
+            Event::Window(window::Event::Unfocused) => state.window_focused = false,
+            _ => {}
         }
         let Some(document) = self.document else {
             return;
         };
+        let theme = self.theme;
         let bounds = layout.bounds();
-        let geometry = state.geometry(bounds, self.theme, document);
+        let geometry = state.geometry(bounds, theme, document);
+        let on_action = self.on_action;
+        let act = |shell: &mut Shell<'_, Message>, action: Action| {
+            shell.publish(on_action(action));
+            shell.capture_event();
+        };
 
         let (dx, dy) = match event {
+            Event::Window(window::Event::RedrawRequested(_)) => {
+                let revision = document.revision();
+                if state.seen_revision != Some(revision) {
+                    state.seen_revision = Some(revision);
+                    state.reveal_cursor(document, &geometry, theme);
+                    state.clamp_scroll(document, &geometry);
+                }
+                if state.window_focused {
+                    shell.request_input_method(&InputMethod::Enabled {
+                        cursor: state.caret_rectangle(document, &geometry),
+                        purpose: input_method::Purpose::Normal,
+                        preedit: state.preedit.as_ref().map(input_method::Preedit::as_ref),
+                    });
+                }
+                return;
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                physical_key,
+                modifiers,
+                text,
+                ..
+            }) => {
+                let press = key_press(key, *physical_key, *modifiers, text.as_deref());
+                let Some(action) = keymap::action(&press, geometry.page_lines()) else {
+                    return;
+                };
+                // The view moves by a page together with the cursor.
+                let page = geometry.page_lines() as f64 * geometry.line_height as f64;
+                let page_scroll = match &action {
+                    Action::Edit(Command::Move {
+                        motion: Motion::PageDown(_),
+                        ..
+                    }) => page,
+                    Action::Edit(Command::Move {
+                        motion: Motion::PageUp(_),
+                        ..
+                    }) => -page,
+                    _ => 0.0,
+                };
+                act(shell, action);
+                (0.0, page_scroll)
+            }
+            Event::InputMethod(event) => {
+                match event {
+                    input_method::Event::Opened => {
+                        state.preedit = Some(input_method::Preedit::new());
+                    }
+                    input_method::Event::Preedit(content, selection) => {
+                        state.preedit = Some(input_method::Preedit {
+                            content: content.clone(),
+                            selection: selection.clone(),
+                            text_size: Some(Pixels(theme.font_size)),
+                        });
+                    }
+                    input_method::Event::Commit(text) => {
+                        act(shell, Action::Edit(Command::InsertText(text.clone())));
+                    }
+                    input_method::Event::Closed => state.preedit = None,
+                }
+                shell.request_redraw();
+                return;
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                let Some(point) = cursor.position_over(bounds) else {
+                    return;
+                };
+                let (line, column) = state.position_at(point, document, &geometry, theme);
+                state.dragging = Some((line, column));
+                let extend = state.modifiers.shift();
+                act(
+                    shell,
+                    Action::Edit(Command::PlaceCursor {
+                        line,
+                        column,
+                        extend,
+                    }),
+                );
+                return;
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
+                let (Some(last), Some(point)) = (state.dragging, cursor.position()) else {
+                    return;
+                };
+                let (line, column) = state.position_at(point, document, &geometry, theme);
+                if (line, column) != last {
+                    state.dragging = Some((line, column));
+                    act(
+                        shell,
+                        Action::Edit(Command::PlaceCursor {
+                            line,
+                            column,
+                            extend: true,
+                        }),
+                    );
+                }
+                return;
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                state.dragging = None;
+                return;
+            }
             Event::Mouse(mouse::Event::WheelScrolled { delta }) if cursor.is_over(bounds) => {
                 let (x, y) = match *delta {
                     mouse::ScrollDelta::Lines { x, y } => (
@@ -297,22 +596,12 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_> {
                     ),
                     mouse::ScrollDelta::Pixels { x, y } => (x as f64, y as f64),
                 };
+                shell.capture_event();
                 // Shift turns the wheel sideways.
                 if state.modifiers.shift() && x == 0.0 {
                     (-y, 0.0)
                 } else {
                     (-x, -y)
-                }
-            }
-            Event::Keyboard(keyboard::Event::KeyPressed {
-                key: keyboard::Key::Named(named),
-                ..
-            }) => {
-                let page = geometry.page_lines() as f64 * geometry.line_height as f64;
-                match named {
-                    keyboard::key::Named::PageDown => (0.0, page),
-                    keyboard::key::Named::PageUp => (0.0, -page),
-                    _ => return,
                 }
             }
             _ => return,
@@ -324,7 +613,6 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_> {
         if (state.scroll_x, state.scroll_y) != (old_x, old_y) {
             shell.request_redraw();
         }
-        shell.capture_event();
     }
 
     fn draw(
@@ -340,13 +628,16 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_> {
         let state = tree.state.downcast_ref::<State>();
         let theme = self.theme;
         let bounds = layout.bounds();
-        renderer.fill_quad(
-            Quad {
-                bounds,
-                ..Quad::default()
-            },
-            theme.background,
-        );
+        let fill = |renderer: &mut iced::Renderer, bounds: Rectangle, color| {
+            renderer.fill_quad(
+                Quad {
+                    bounds,
+                    ..Quad::default()
+                },
+                color,
+            );
+        };
+        fill(renderer, bounds, theme.background);
 
         let Some(document) = self.document else {
             if let Some(notice) = self.notice {
@@ -361,21 +652,45 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_> {
         let mut cache = state.cache.borrow_mut();
         cache.shape_visible(document, theme, visible.clone(), window);
 
-        let (cursor_line, cursor_column) = document.cursor_line_col();
-        let full_width = |top: f32| Rectangle {
-            x: bounds.x,
-            y: top,
-            width: bounds.width,
+        let line_rectangle = |line: usize, x0: f32, x1: f32| Rectangle {
+            x: x0,
+            y: geometry.line_top(line, state.scroll_y),
+            width: (x1 - x0).max(0.0),
             height: geometry.line_height,
         };
+        let origin = |shaped: &ShapedLine| geometry.text_origin(&shaped.display, state.scroll_x);
+
+        let (cursor_line, _) = document.cursor_line_col();
         if visible.contains(&cursor_line) {
-            renderer.fill_quad(
-                Quad {
-                    bounds: full_width(geometry.line_top(cursor_line, state.scroll_y)),
-                    ..Quad::default()
-                },
-                theme.current_line,
-            );
+            let row = line_rectangle(cursor_line, bounds.x, bounds.x + bounds.width);
+            fill(renderer, row, theme.current_line);
+        }
+
+        // Selections, line by line; a selected line break shows as one cell.
+        for selection in document.selections().iter().filter(|s| !s.is_empty()) {
+            let (start_line, start_column) = document.char_to_line_col(selection.start());
+            let (end_line, end_column) = document.char_to_line_col(selection.end());
+            let last_visible = visible.end.saturating_sub(1);
+            for line in start_line.max(visible.start)..=end_line.min(last_visible) {
+                let Some(shaped) = cache.lines.get(&line) else {
+                    continue;
+                };
+                let x0 = if line == start_line {
+                    origin(shaped) + shaped.x_of_column(start_column)
+                } else {
+                    geometry.text_clip.x - state.scroll_x
+                };
+                let x1 = if line == end_line {
+                    origin(shaped) + shaped.x_of_column(end_column)
+                } else {
+                    origin(shaped)
+                        + shaped.x_of_column(shaped.display.columns().end)
+                        + geometry.char_width
+                };
+                if let Some(area) = line_rectangle(line, x0, x1).intersection(&geometry.text_clip) {
+                    fill(renderer, area, theme.selection);
+                }
+            }
         }
 
         for index in visible.clone() {
@@ -393,34 +708,24 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for Editor<'_> {
                 bounds,
             );
             let shaped = &cache.lines[&index];
-            let origin = geometry.text_origin(&shaped.display, state.scroll_x);
             renderer.fill_paragraph(
                 &shaped.paragraph,
-                Point::new(origin, top),
+                Point::new(origin(shaped), top),
                 theme.foreground,
                 geometry.text_clip,
             );
         }
 
-        // The cursor: a thin bar in the accent colour.
-        if let Some(shaped) = cache.lines.get(&cursor_line)
-            && let Some(byte) = shaped.display.byte_of(cursor_column)
-        {
-            let origin = geometry.text_origin(&shaped.display, state.scroll_x);
-            let caret = Rectangle {
-                x: origin + x_of_byte(&shaped.paragraph, byte) - theme.cursor_width / 2.0,
-                y: geometry.line_top(cursor_line, state.scroll_y),
-                width: theme.cursor_width,
-                height: geometry.line_height,
+        // Cursors: thin bars in the accent colour.
+        for selection in document.selections().iter() {
+            let (line, column) = document.char_to_line_col(selection.head);
+            let Some(shaped) = cache.lines.get(&line) else {
+                continue;
             };
+            let x = origin(shaped) + shaped.x_of_column(column) - theme.cursor_width / 2.0;
+            let caret = line_rectangle(line, x, x + theme.cursor_width);
             if let Some(caret) = caret.intersection(&geometry.text_clip) {
-                renderer.fill_quad(
-                    Quad {
-                        bounds: caret,
-                        ..Quad::default()
-                    },
-                    theme.cursor,
-                );
+                fill(renderer, caret, theme.cursor);
             }
         }
 
@@ -487,8 +792,8 @@ fn draw_notice(
     );
 }
 
-impl<'a, Message: 'a> From<Editor<'a>> for Element<'a, Message, Theme, iced::Renderer> {
-    fn from(editor: Editor<'a>) -> Self {
+impl<'a, Message: 'a> From<Editor<'a, Message>> for Element<'a, Message, Theme, iced::Renderer> {
+    fn from(editor: Editor<'a, Message>) -> Self {
         Element::new(editor)
     }
 }

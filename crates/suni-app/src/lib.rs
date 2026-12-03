@@ -2,3 +2,4 @@
 //! tested without a window.
 
 pub mod display;
+pub mod keymap;
