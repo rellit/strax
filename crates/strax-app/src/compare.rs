@@ -259,9 +259,9 @@ impl Alignment {
     pub fn hunk_at(&self, side: Side, line: usize) -> Option<usize> {
         let index = self
             .hunks
-            .partition_point(|hunk| range(hunk, side).end <= line);
+            .partition_point(|hunk| hunk_lines(hunk, side).end <= line);
         let hunk = self.hunks.get(index)?;
-        (range(hunk, side).start <= line).then_some(index)
+        (hunk_lines(hunk, side).start <= line).then_some(index)
     }
 
     /// What a line of a side is.
@@ -270,7 +270,7 @@ impl Alignment {
             return LineKind::Equal;
         };
         let hunk = &self.hunks[index];
-        if line - range(hunk, side).start < hunk.a.len().min(hunk.b.len()) {
+        if line - hunk_lines(hunk, side).start < hunk.a.len().min(hunk.b.len()) {
             LineKind::Changed
         } else {
             match side {
@@ -285,18 +285,18 @@ impl Alignment {
     pub fn partner(&self, side: Side, line: usize) -> Option<usize> {
         let index = self
             .hunks
-            .partition_point(|hunk| range(hunk, side).end <= line);
+            .partition_point(|hunk| hunk_lines(hunk, side).end <= line);
         if let Some(hunk) = self.hunks.get(index)
-            && range(hunk, side).start <= line
+            && hunk_lines(hunk, side).start <= line
         {
-            let offset = line - range(hunk, side).start;
+            let offset = line - hunk_lines(hunk, side).start;
             return (offset < hunk.a.len().min(hunk.b.len()))
-                .then(|| range(hunk, side.other()).start + offset);
+                .then(|| hunk_lines(hunk, side.other()).start + offset);
         }
         let Some(before) = index.checked_sub(1).map(|index| &self.hunks[index]) else {
             return Some(line);
         };
-        Some(line - range(before, side).end + range(before, side.other()).end)
+        Some(line - hunk_lines(before, side).end + hunk_lines(before, side.other()).end)
     }
 
     /// The rows a hunk covers, the same on both sides.
@@ -304,6 +304,31 @@ impl Alignment {
         let hunk = &self.hunks[index];
         let start = self.starts[index];
         start..start + hunk.a.len().max(hunk.b.len())
+    }
+
+    /// The hunk a line of a side belongs to, or the hunk whose lines on this
+    /// side are empty and stand right before it (the placeholders across).
+    /// For taking the block at the cursor.
+    pub fn hunk_near(&self, side: Side, line: usize) -> Option<usize> {
+        self.hunk_at(side, line).or_else(|| {
+            let index = self
+                .hunks
+                .partition_point(|hunk| hunk_lines(hunk, side).start < line);
+            let hunk = self.hunks.get(index)?;
+            (hunk_lines(hunk, side) == (line..line)).then_some(index)
+        })
+    }
+
+    /// The hunks that cover at least one of `rows`, as a range of indices.
+    pub fn hunks_in(&self, rows: Range<usize>) -> Range<usize> {
+        let first = self.starts.partition_point(|&start| start < rows.start);
+        // The hunk before may reach into the rows.
+        let first = match first.checked_sub(1) {
+            Some(before) if self.hunk_rows(before).end > rows.start => before,
+            _ => first,
+        };
+        let end = self.starts.partition_point(|&start| start < rows.end);
+        first..end.max(first)
     }
 
     /// The first hunk that starts below `row` (F7).
@@ -319,23 +344,26 @@ impl Alignment {
             .checked_sub(1)
     }
 
+    /// What a hunk does.
+    pub fn hunk_kind(&self, index: usize) -> HunkKind {
+        let hunk = &self.hunks[index];
+        if hunk.is_insertion() {
+            HunkKind::Inserted
+        } else if hunk.is_deletion() {
+            HunkKind::Deleted
+        } else {
+            HunkKind::Changed
+        }
+    }
+
     /// Every hunk with its rows and kind, for the overview bar.
     pub fn overview(&self) -> impl Iterator<Item = (Range<usize>, HunkKind)> + '_ {
-        self.hunks.iter().enumerate().map(|(index, hunk)| {
-            let kind = if hunk.is_insertion() {
-                HunkKind::Inserted
-            } else if hunk.is_deletion() {
-                HunkKind::Deleted
-            } else {
-                HunkKind::Changed
-            };
-            (self.hunk_rows(index), kind)
-        })
+        (0..self.hunks.len()).map(|index| (self.hunk_rows(index), self.hunk_kind(index)))
     }
 }
 
 /// The lines of a side of a hunk.
-fn range(hunk: &Hunk, side: Side) -> Range<usize> {
+pub fn hunk_lines(hunk: &Hunk, side: Side) -> Range<usize> {
     match side {
         Side::Left => hunk.a.clone(),
         Side::Right => hunk.b.clone(),

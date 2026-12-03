@@ -205,6 +205,27 @@ fn lines_find_the_hunk_they_belong_to() {
     assert_eq!(alignment.hunk_at(Side::Right, 7), None);
 }
 
+#[test]
+fn a_line_after_placeholders_takes_the_hunk_across() {
+    // a b | a x y b: the left side has two placeholders before line 1.
+    let alignment = alignment(vec![hunk(1..1, 1..3)], [2, 4]);
+    assert_eq!(alignment.hunk_near(Side::Left, 1), Some(0));
+    assert_eq!(alignment.hunk_near(Side::Left, 0), None);
+    assert_eq!(alignment.hunk_near(Side::Right, 2), Some(0));
+    assert_eq!(alignment.hunk_near(Side::Right, 3), None);
+}
+
+#[test]
+fn the_hunks_in_rows_include_one_reaching_in_from_above() {
+    // Hunk rows: 1..4 and 7..9.
+    let alignment = alignment(vec![hunk(1..2, 1..4), hunk(5..7, 7..7)], [8, 8]);
+    assert_eq!(alignment.hunks_in(0..1), 0..0);
+    assert_eq!(alignment.hunks_in(2..5), 0..1);
+    assert_eq!(alignment.hunks_in(4..7), 1..1);
+    assert_eq!(alignment.hunks_in(3..8), 0..2);
+    assert_eq!(alignment.hunks_in(9..20), 2..2);
+}
+
 // ---------------------------------------------------------------------------
 // F7 and Shift+F7, the overview bar
 
