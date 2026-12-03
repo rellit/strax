@@ -159,7 +159,15 @@ impl core::text::Paragraph for Paragraph {
                 (span.text.as_ref(), attrs.metadata(i))
             }),
             &text::to_attributes(text.font),
-            cosmic_text::Shaping::Advanced,
+            // Strax: an explicit `Shaping::Basic` is kept (upstream always
+            // shapes rich text with `Advanced`), so coloured ASCII lines of
+            // the editor shape as fast and without ligatures like plain ones.
+            match text.shaping {
+                Shaping::Basic => cosmic_text::Shaping::Basic,
+                Shaping::Auto | Shaping::Advanced => {
+                    cosmic_text::Shaping::Advanced
+                }
+            },
             None,
         );
 
