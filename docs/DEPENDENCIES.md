@@ -32,6 +32,7 @@ iced läuft **ohne** Standard-Features. Eingeschaltet: `wgpu`, `tiny-skia`, `cri
 | Crate | Lizenz | Zweck |
 | --- | --- | --- |
 | encoding_rs | s. o. | Windows-1252-Fixture erzeugen |
+| suni-testdata | MIT (eigene Crate) | `cargo xtask gen-testdata` schreibt dieselben Fixtures wie die Kern-Tests |
 
 ## Werkzeuge (nicht im Programm)
 

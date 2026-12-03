@@ -48,12 +48,12 @@ Es geht **nicht** um Features. Alles außerhalb der Zwischenziele unten ist Scop
 
 ### Z3 – Fenster und Anzeige (`suni-app`)
 
-- [ ] `suni <datei>` öffnet ein Fenster mit dem Dateiinhalt; ohne Argument ein leeres Dokument.
-- [ ] Eigenes Editor-Widget (nicht iceds `text_editor`), das **nur sichtbare Zeilen** layoutet und zeichnet. Monospace-Schrift, Zeilennummern.
-- [ ] Schriftgröße, Zeilenhöhe und Farben sind Laufzeitwerte aus einer Theme-Struktur, keine Konstanten (Vorbereitung für Zoom und Themes).
-- [ ] Vertikales Scrollen (Mausrad, Bild auf/ab), flüssig auch bei der 100-MB-Datei.
-- [ ] Ruhiges, modernes Standard-Theme (dunkel), keine Toolbar, keine Menüleiste im Spike.
-- [ ] Fenstertitel: Dateiname, `●` bei ungespeicherten Änderungen.
+- [x] `suni <datei>` öffnet ein Fenster mit dem Dateiinhalt; ohne Argument ein leeres Dokument.
+- [x] Eigenes Editor-Widget (nicht iceds `text_editor`), das **nur sichtbare Zeilen** layoutet und zeichnet. Monospace-Schrift, Zeilennummern.
+- [x] Schriftgröße, Zeilenhöhe und Farben sind Laufzeitwerte aus einer Theme-Struktur, keine Konstanten (Vorbereitung für Zoom und Themes).
+- [x] Vertikales Scrollen (Mausrad, Bild auf/ab), flüssig auch bei der 100-MB-Datei.
+- [x] Ruhiges, modernes Standard-Theme (dunkel), keine Toolbar, keine Menüleiste im Spike.
+- [x] Fenstertitel: Dateiname, `●` bei ungespeicherten Änderungen.
 
 **Prüfen:** manuell starten mit den Fixtures aus Z5; Screenshot unter `docs/spike/` ablegen.
 
@@ -110,6 +110,8 @@ Alle Checkboxen Z1–Z6 abgehakt (oder als Blocker dokumentiert), CI grün, `doc
 **Z1 (3. Dezember 2026):** Workspace mit `suni-core`, `suni-app` (Binary `suni`), `xtask` und zusätzlich `suni-testdata` (gemeinsame Fixtures für Kern-Tests und `gen-testdata`). `cargo xtask check-core-deps` prüft, dass der Kern weder iced noch winit, wgpu, tiny-skia, softbuffer oder cosmic-text kennt. CI-Workflow `.github/workflows/ci.yml` (fmt, clippy, Tests, Release-Build, Binärgröße) und Lizenzprüfung mit `cargo-deny` (`deny.toml`, lokal: „licenses ok, bans ok, sources ok“); `about.toml`/`about.hbs` erzeugen `THIRD-PARTY-LICENSES.html`. Release-Profil: 21,3 MB → 9,8 MB (Platzhalter-Fenster). Auffällig: Der Programmname steht in `crates/suni-app/Cargo.toml` (`[[bin]]`), weil Cargo `[[bin]]` im virtuellen Workspace-Manifest nicht erlaubt. Die CI ist geschrieben, aber noch nie auf GitHub gelaufen (noch kein Repository).
 
 **Z2 (3. Dezember 2026):** `suni-core` mit `Document` (ropey ohne `unicode_lines`), Zeichensatz-Erkennung mit Herkunft (BOM, gültiges UTF-8, UTF-16-Muster, Rückfall Windows-1252), Binärerkennung, Zeilenende-Statistik, Auswahlliste mit Transaktionen über alle Auswahlen, Undo/Redo (gruppiert Tippen wortweise und Löschen), atomares Speichern (Rechte und Symlinks bleiben erhalten, nicht darstellbare Zeichen werden abgelehnt statt ersetzt). 35 Tests, darunter Round-Trip aller Fixtures. 100-MB-Logdatei: 203 ms bis `Document` bereit (Release, Linux, `cargo test --release -p suni-core -- --ignored`). Auffällig: Cursorbewegung läuft über Graphem-Cluster (unicode-segmentation, steckt über cosmic-text ohnehin im Programm).
+
+**Z3 (3. Dezember 2026):** `suni [datei]` öffnet ein Fenster; Datei und Schriftsuche laufen in eigenen Threads, während der Hauptthread Fenster und Renderer anlegt. Eigenes Widget (`crates/suni-app/src/editor.rs`) holt nur die sichtbaren Zeilen, formt davon nur ein Fenster von Zellen (eine 1-MB-Zeile kostet so viel wie eine kurze) und hält geformte Zeilen zwischen Frames vor. Tabs werden zu Leerzeichen bis zum Tab-Stopp, Steuerzeichen als Symbole (`display.rs`, 6 Tests). Theme-Struktur mit den dunklen Farben und Maßen aus `docs/DESIGN.md` (15,5 px / 29 px, Zeilennummern rechtsbündig, aktuelle Zeile, 2-px-Cursor). Nicht vorhandene Datei: leeres Dokument mit diesem Pfad (`Document::new_file`, Test). Binärdatei oder Lesefehler: Hinweiszeile statt Absturz. Messung Scrollen in der 100-MB-Datei (1 023 828 Zeilen, Release, Linux, `cargo test --release -p suni-app --bin suni -- --ignored --nocapture`): CPU-Arbeit je Frame beim zeilenweisen Scrollen Median 41 µs, p95 45 µs; beim Springen (alle Zeilen neu geformt) Median 0,54 ms, p95 0,57 ms; Präsentieren nicht enthalten. Screenshots: `docs/spike/z3-fenster.png`, `docs/spike/z3-log-100mb.png` (Linux, XWayland). Auffällig: Japanisch/Koreanisch erscheinen hier als Kästchen, weil auf diesem Rechner keine CJK-Schrift installiert ist (`fc-list :lang=ja` leer). GNOME lässt synthetische Eingaben nicht ans Fenster; das Scrollgefühl muss Tim von Hand prüfen. Schrift: erste installierte aus JetBrains Mono, dann Systemschrift je Plattform (nichts mitgeliefert).
 
 ## Blocker
 

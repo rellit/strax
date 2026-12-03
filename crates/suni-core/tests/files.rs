@@ -279,6 +279,19 @@ fn characters_missing_in_the_target_encoding_are_refused() {
 }
 
 #[test]
+fn a_new_file_gets_its_path_and_is_created_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("neu.txt");
+    let mut document = Document::new_file(&path);
+    assert_eq!(document.path(), Some(path.as_path()));
+    assert!(!document.is_dirty());
+    assert!(!path.exists(), "nothing is written before saving");
+    document.apply(Command::InsertText("hallo".into()));
+    document.save().unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"hallo");
+}
+
+#[test]
 fn visible_lines_are_served_without_line_endings() {
     let Loaded::Text(document) = Document::from_bytes(b"a\r\nbb\nccc\rdddd") else {
         panic!()

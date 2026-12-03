@@ -1,0 +1,4 @@
+//! Parts of Suni that do not depend on the window toolkit, so they can be
+//! tested without a window.
+
+pub mod display;

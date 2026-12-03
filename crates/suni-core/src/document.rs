@@ -65,6 +65,13 @@ impl Document {
         Self::from_text(Rope::new(), EncodingInfo::NEW, false)
     }
 
+    /// An empty document for a file that does not exist yet. Saving creates it.
+    pub fn new_file(path: &std::path::Path) -> Self {
+        let mut document = Self::new();
+        document.path = Some(path.to_path_buf());
+        document
+    }
+
     /// Detects encoding and binary content, then decodes.
     pub fn from_bytes(bytes: &[u8]) -> Loaded {
         match encoding::detect(bytes) {

@@ -1,12 +1,20 @@
 //! Development helpers for Suni. Run with `cargo xtask <command>`.
 
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "\
 usage: cargo xtask <command>
 
 commands:
-  check-core-deps   fail if suni-core depends on a GUI, window or graphics crate";
+  check-core-deps   fail if suni-core depends on a GUI, window or graphics crate
+  gen-testdata      write the test files to testdata/generated/";
+
+/// Size of the large log file (Leistungsziel: 100 MB bis erste Ansicht < 1 s).
+const LOG_SIZE: u64 = 100 * 1024 * 1024;
+/// Size of the file that is one long line.
+const LONG_LINE_SIZE: usize = 1024 * 1024;
 
 /// Crates the editor core must never depend on (CLAUDE.md, architecture rules).
 const FORBIDDEN_IN_CORE: &[&str] = &[
@@ -22,6 +30,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("check-core-deps") => check_core_deps(),
+        Some("gen-testdata") => gen_testdata(),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -72,4 +81,34 @@ fn check_core_deps() -> Result<(), String> {
             found.join(", ")
         ))
     }
+}
+
+/// The workspace root (xtask lives one level below it).
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("xtask is inside the workspace")
+        .to_path_buf()
+}
+
+fn testdata_dir() -> PathBuf {
+    workspace_root().join("testdata").join("generated")
+}
+
+fn gen_testdata() -> Result<(), String> {
+    let dir = testdata_dir();
+    let io = |what: &Path, error: std::io::Error| format!("{}: {error}", what.display());
+    fs::create_dir_all(&dir).map_err(|error| io(&dir, error))?;
+    for fixture in suni_testdata::small_fixtures() {
+        let path = dir.join(fixture.file_name);
+        fs::write(&path, &fixture.bytes).map_err(|error| io(&path, error))?;
+        println!("{:>12} bytes  {}", fixture.bytes.len(), path.display());
+    }
+    let log = dir.join("log-100mb.log");
+    suni_testdata::write_log(&log, LOG_SIZE).map_err(|error| io(&log, error))?;
+    println!("{LOG_SIZE:>12} bytes  {}", log.display());
+    let long = dir.join("long-line-1mb.txt");
+    suni_testdata::write_long_line(&long, LONG_LINE_SIZE).map_err(|error| io(&long, error))?;
+    println!("{LONG_LINE_SIZE:>12} bytes  {}", long.display());
+    Ok(())
 }
