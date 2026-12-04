@@ -227,9 +227,6 @@ impl App {
             UiAction::Redo => self.command(id, Command::Redo),
             UiAction::DuplicateLines => self.command(id, Command::DuplicateLines),
             UiAction::DeleteLines => self.command(id, Command::DeleteLines),
-            UiAction::TabsTop => self.set_settings(&[("tab_position", Some("\"top\""))]),
-            UiAction::TabsLeft => self.set_settings(&[("tab_position", Some("\"left\""))]),
-            UiAction::TabsRight => self.set_settings(&[("tab_position", Some("\"right\""))]),
             UiAction::Whitespace => {
                 let value = if self.settings.show_invisibles == Invisibles::All {
                     "\"selection\""
@@ -245,17 +242,6 @@ impl App {
                     "true"
                 };
                 self.set_settings(&[("show_line_endings", Some(value))])
-            }
-            UiAction::ThemeLight => self.choose_theme("light"),
-            UiAction::ThemeDark => self.choose_theme("dark"),
-            UiAction::ThemeHighContrast => self.choose_theme("high-contrast"),
-            UiAction::ThemeSystem => self.set_settings(&[
-                ("theme_light", Some("\"light\"")),
-                ("theme_dark", Some("\"dark\"")),
-            ]),
-            UiAction::ToggleDarkLight => {
-                let dark = self.theme.source.editor.background.relative_luminance() < 0.2;
-                self.choose_theme(if dark { "light" } else { "dark" })
             }
             UiAction::LineFeed => self.command(id, Command::ConvertLineEndings(LineEnding::Lf)),
             UiAction::CarriageReturnLineFeed => {
@@ -557,17 +543,6 @@ impl App {
             },
             text,
         });
-    }
-
-    /// The theme as the only one: the system's appearance no longer
-    /// chooses.
-    fn choose_theme(&mut self, name: &str) -> Task<Message> {
-        let value = format!("\"{name}\"");
-        self.set_settings(&[
-            ("theme", Some(value.as_str())),
-            ("theme_light", None),
-            ("theme_dark", None),
-        ])
     }
 
     /// Writes settings to settings.toml, keeping everything else in it, and

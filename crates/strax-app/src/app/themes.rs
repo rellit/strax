@@ -19,7 +19,6 @@ use strax_core::{LoadedTheme, Settings, Theme, ThemeProblem};
 
 use super::background::after;
 use super::look::Look;
-use super::ribbon_view::follows_system;
 use super::workspace::{Prompt, Question};
 use super::{App, Message};
 use crate::fonts;
@@ -27,6 +26,11 @@ use crate::theme::EditorTheme;
 
 /// Editors often save in several steps; wait before reading again.
 const SETTLE: Duration = Duration::from_millis(150);
+
+/// Light and dark come from the system's appearance.
+pub(super) fn follows_system(settings: &Settings) -> bool {
+    settings.theme_light.is_some() || settings.theme_dark.is_some()
+}
 
 /// What the application knows about its themes.
 #[derive(Default)]

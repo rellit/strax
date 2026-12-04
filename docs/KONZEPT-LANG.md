@@ -416,7 +416,7 @@ Kriterien:
 - Der Tab zeigt den Dateinamen, `●` bei ungespeicherten Änderungen und einen Schließen-Knopf. Bei gleichen Namen kommt der unterscheidende Ordner dazu („index.html · src“). Tooltip: voller Pfad.
 - Bedienung: Strg+Tab / Strg+Umschalt+Tab (zuletzt benutzte Reihenfolge), Strg+Bild auf/ab (Reihenfolge der Leiste), Strg+W schließt, Strg+Umschalt+T öffnet zuletzt geschlossene wieder, Mittelklick schließt, Ziehen ordnet um, Doppelklick auf die freie Leiste öffnet einen neuen Tab.
 - Viele Tabs: Die Leiste scrollt, ein Knopf zeigt die Liste aller Tabs.
-- **Position:** `tab_position = "top" | "left" | "right"`, Standard oben, umschaltbar über Ansicht › Tabs ohne Neustart. Links oder rechts werden die Tabs zu einer Spalte, die nur offene Tabs zeigt (keine Dateiliste). Form und Maße: `docs/DESIGN.md`, Abschnitt „Tabs“.
+- **Position:** `tab_position = "top" | "left" | "right"`, Standard oben, umschaltbar in den Einstellungen ohne Neustart. Links oder rechts werden die Tabs zu einer Spalte, die nur offene Tabs zeigt (keine Dateiliste). Form und Maße: `docs/DESIGN.md`, Abschnitt „Tabs“.
 - Kontextmenü: Schließen, Andere schließen, Rechts schließen, Pfad kopieren, Im Dateimanager zeigen, Mit aktivem Tab vergleichen.
 - **Sitzung:** Beim Beenden bleiben alle Tabs erhalten, auch ungespeicherte (siehe Absturz-Wiederherstellung). Beim Start lädt Strax **nur den aktiven Tab**, die übrigen erst beim Anklicken. Eine Sitzung mit 50 Tabs startet so schnell wie eine mit einem.
 

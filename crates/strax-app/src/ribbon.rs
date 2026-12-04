@@ -1,5 +1,5 @@
 //! What the ribbon and the menu offer (docs/DESIGN.md, "Menüband" and
-//! "Das Datei-Menü"), as fixed data: tabs, groups, buttons with icon, key
+//! "Das Menü"), as fixed data: tabs, groups, buttons with icon, key
 //! tip, shortcut and a sentence of explanation. Only groups that are
 //! decided ("beschlossen") or approved ("freigegeben") are here; line
 //! wrapping and hiding line numbers are not approved and therefore absent.
@@ -13,16 +13,14 @@ use crate::icons::Icon;
 pub enum RibbonTab {
     #[default]
     Home,
-    View,
     Encoding,
     Language,
     Tools,
 }
 
 impl RibbonTab {
-    pub const ALL: [RibbonTab; 5] = [
+    pub const ALL: [RibbonTab; 4] = [
         RibbonTab::Home,
-        RibbonTab::View,
         RibbonTab::Encoding,
         RibbonTab::Language,
         RibbonTab::Tools,
@@ -32,7 +30,6 @@ impl RibbonTab {
     pub fn name(self) -> &'static str {
         match self {
             RibbonTab::Home => "Home",
-            RibbonTab::View => "View",
             RibbonTab::Encoding => "Encoding",
             RibbonTab::Language => "Language",
             RibbonTab::Tools => "Tools",
@@ -43,7 +40,6 @@ impl RibbonTab {
     pub fn key_tip(self) -> &'static str {
         match self {
             RibbonTab::Home => "H",
-            RibbonTab::View => "V",
             RibbonTab::Encoding => "E",
             RibbonTab::Language => "L",
             RibbonTab::Tools => "T",
@@ -54,7 +50,6 @@ impl RibbonTab {
     pub fn groups(self) -> &'static [Group] {
         match self {
             RibbonTab::Home => HOME,
-            RibbonTab::View => VIEW,
             RibbonTab::Encoding => ENCODING,
             RibbonTab::Language => LANGUAGE,
             RibbonTab::Tools => TOOLS,
@@ -113,20 +108,12 @@ pub enum UiAction {
     DeleteLines,
     SortLines,
     ChangeCase,
-    // View
-    TabsTop,
-    TabsLeft,
-    TabsRight,
     FileTree,
     Whitespace,
     LineEndingMarks,
     ZoomIn,
     ZoomOut,
     ZoomReset,
-    ThemeLight,
-    ThemeDark,
-    ThemeHighContrast,
-    ThemeSystem,
     // Encoding
     EncodingMenu,
     LineFeed,
@@ -156,7 +143,6 @@ pub enum UiAction {
     PlayMacro,
     // Header
     ToggleRibbon,
-    ToggleDarkLight,
 }
 
 /// How a button is drawn.
@@ -472,38 +458,6 @@ const HOME: &[Group] = &[
             ),
         ],
     },
-];
-
-const VIEW: &[Group] = &[
-    Group {
-        name: "Tabs",
-        items: &[
-            large(
-                UiAction::TabsTop,
-                "Top",
-                Icon::TabsTop,
-                "TT",
-                None,
-                "Shows the tabs in a bar above the text.",
-            ),
-            large(
-                UiAction::TabsLeft,
-                "Left",
-                Icon::TabsLeft,
-                "TL",
-                None,
-                "Shows the tabs in a column left of the text.",
-            ),
-            large(
-                UiAction::TabsRight,
-                "Right",
-                Icon::TabsRight,
-                "TR",
-                None,
-                "Shows the tabs in a column right of the text.",
-            ),
-        ],
-    },
     Group {
         name: "Show",
         items: &[
@@ -511,7 +465,7 @@ const VIEW: &[Group] = &[
                 UiAction::FileTree,
                 "File tree",
                 Icon::Folder,
-                "F",
+                "T",
                 Some(Shortcut::command("B")),
                 "Shows the opened folder in a column beside the text; without a folder it asks for one.",
             ),
@@ -540,7 +494,7 @@ const VIEW: &[Group] = &[
                 UiAction::ZoomIn,
                 "Larger",
                 Icon::ZoomIn,
-                "I",
+                "L",
                 Some(Shortcut::command("+")),
                 "Makes the text larger in every tab.",
             ),
@@ -559,43 +513,6 @@ const VIEW: &[Group] = &[
                 "0",
                 Some(Shortcut::command("0")),
                 "Shows the text at its normal size.",
-            ),
-        ],
-    },
-    Group {
-        name: "Theme",
-        items: &[
-            small(
-                UiAction::ThemeLight,
-                "Light",
-                Icon::Sun,
-                "L",
-                None,
-                "Light colours.",
-            ),
-            small(
-                UiAction::ThemeDark,
-                "Dark",
-                Icon::Moon,
-                "D",
-                None,
-                "Dark colours.",
-            ),
-            small(
-                UiAction::ThemeHighContrast,
-                "High contrast",
-                Icon::Contrast,
-                "H",
-                None,
-                "Black and white with strong colours, for low vision and bright rooms.",
-            ),
-            small(
-                UiAction::ThemeSystem,
-                "Like the system",
-                Icon::System,
-                "S",
-                None,
-                "Light or dark as the system is set.",
             ),
         ],
     },
@@ -1024,11 +941,15 @@ mod tests {
     fn the_ribbon_has_every_decided_and_approved_group() {
         assert_eq!(
             labels(RibbonTab::Home),
-            ["Clipboard", "History", "Selection", "Find", "Lines"]
-        );
-        assert_eq!(
-            labels(RibbonTab::View),
-            ["Tabs", "Show", "Font size", "Theme"]
+            [
+                "Clipboard",
+                "History",
+                "Selection",
+                "Find",
+                "Lines",
+                "Show",
+                "Font size"
+            ]
         );
         assert_eq!(
             labels(RibbonTab::Encoding),

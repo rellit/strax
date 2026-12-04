@@ -13,7 +13,7 @@ use iced::{Alignment, Element, Length, Padding, Vector};
 
 use strax_app::icons::Icon;
 use strax_app::ribbon::{Group, Item, ItemSize, MENU_KEY_TIP, RibbonTab, UiAction};
-use strax_core::{Document, Indentation, LineEnding, Settings};
+use strax_core::{Document, Indentation, LineEnding};
 
 use super::App;
 use super::WindowEvent;
@@ -73,17 +73,9 @@ impl App {
                 | UiAction::NewWindow
                 | UiAction::Settings
                 | UiAction::Exit
-                | UiAction::TabsTop
-                | UiAction::TabsLeft
-                | UiAction::TabsRight
                 | UiAction::Whitespace
                 | UiAction::LineEndingMarks
-                | UiAction::ThemeLight
-                | UiAction::ThemeDark
-                | UiAction::ThemeHighContrast
-                | UiAction::ThemeSystem
                 | UiAction::ToggleRibbon
-                | UiAction::ToggleDarkLight
                 | UiAction::SaveAll
                 | UiAction::ZoomIn
                 | UiAction::ZoomOut
@@ -93,25 +85,12 @@ impl App {
             state.enabled = false;
         }
         match action {
-            UiAction::TabsTop => state.on = settings.tab_position == strax_core::TabPosition::Top,
-            UiAction::TabsLeft => {
-                state.on = settings.tab_position == strax_core::TabPosition::Left;
-            }
-            UiAction::TabsRight => {
-                state.on = settings.tab_position == strax_core::TabPosition::Right;
-            }
             UiAction::Whitespace => {
                 state.on = settings.show_invisibles == strax_core::Invisibles::All;
             }
             UiAction::LineEndingMarks => state.on = settings.show_line_endings,
             UiAction::FileTree => state.on = window.folder.is_some() && window.file_tree_open,
             UiAction::FindInFiles => state.enabled &= window.folder.is_some(),
-            UiAction::ThemeLight => state.on = theme_choice(settings) == Some("light"),
-            UiAction::ThemeDark => state.on = theme_choice(settings) == Some("dark"),
-            UiAction::ThemeHighContrast => {
-                state.on = theme_choice(settings) == Some("high-contrast");
-            }
-            UiAction::ThemeSystem => state.on = follows_system(settings),
             UiAction::EncodingMenu => {
                 state.label = document.map(|document| document.encoding().encoding.name().into());
             }
@@ -164,8 +143,8 @@ impl App {
         state
     }
 
-    /// Header: logo, File, ribbon tabs, the file, and the buttons on the
-    /// right. With the ribbon collapsed and opened, the ribbon hangs below.
+    /// Header: logo, menu button, ribbon tabs, the file, and the buttons on
+    /// the right. With the ribbon collapsed and opened, the ribbon hangs below.
     pub(super) fn header<'a>(&'a self, window: &'a Window, look: Look) -> Element<'a, WindowEvent> {
         let chrome = &window.chrome;
         let tips = chrome
@@ -220,20 +199,8 @@ impl App {
                 .wrapping(text::Wrapping::None)
         });
         let collapsed = self.session.ribbon_collapsed;
-        let dark = self.theme.source.editor.background.relative_luminance() < 0.2;
         let right = row![
             self.header_button(window, UiAction::Find, Icon::Search, "Find", look),
-            self.header_button(
-                window,
-                UiAction::ToggleDarkLight,
-                if dark { Icon::Sun } else { Icon::Moon },
-                if dark {
-                    "Light colours"
-                } else {
-                    "Dark colours"
-                },
-                look,
-            ),
             self.header_button(
                 window,
                 UiAction::ToggleRibbon,
@@ -590,16 +557,6 @@ pub(super) fn key_tip<'a>(
             .align_y(Alignment::End),
     ]
     .into()
-}
-
-/// The theme the settings name when they do not follow the system.
-fn theme_choice(settings: &Settings) -> Option<&str> {
-    (!follows_system(settings)).then_some(settings.theme.as_str())
-}
-
-/// Light and dark come from the system's appearance.
-pub(super) fn follows_system(settings: &Settings) -> bool {
-    settings.theme_light.is_some() || settings.theme_dark.is_some()
 }
 
 fn document_eol(document: Option<&Document>) -> Option<LineEnding> {

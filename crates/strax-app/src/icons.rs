@@ -28,18 +28,11 @@ pub enum Icon {
     DeleteLines,
     SortLines,
     Case,
-    TabsTop,
-    TabsLeft,
-    TabsRight,
     Whitespace,
     LineEndings,
     ZoomIn,
     ZoomOut,
     ZoomReset,
-    Sun,
-    Moon,
-    Contrast,
-    System,
     Encoding,
     Reopen,
     Save,
@@ -80,7 +73,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 63] = [
+    pub const ALL: [Icon; 56] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -97,18 +90,11 @@ impl Icon {
         Icon::DeleteLines,
         Icon::SortLines,
         Icon::Case,
-        Icon::TabsTop,
-        Icon::TabsLeft,
-        Icon::TabsRight,
         Icon::Whitespace,
         Icon::LineEndings,
         Icon::ZoomIn,
         Icon::ZoomOut,
         Icon::ZoomReset,
-        Icon::Sun,
-        Icon::Moon,
-        Icon::Contrast,
-        Icon::System,
         Icon::Encoding,
         Icon::Reopen,
         Icon::Save,
@@ -177,15 +163,6 @@ impl Icon {
             Icon::Case => {
                 "M3 19l5-13 5 13 M5 15h6 M20.5 12v7 M20.5 16.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z"
             }
-            Icon::TabsTop => {
-                "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 9h18 M9 4v5 M15 4v5"
-            }
-            Icon::TabsLeft => {
-                "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M9 4v16 M3 9h6 M3 14h6"
-            }
-            Icon::TabsRight => {
-                "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M15 4v16 M15 9h6 M15 14h6"
-            }
             Icon::Whitespace => "M18 4h-7.5a4 4 0 0 0 0 8H12 M12 4v16 M16 4v16",
             Icon::LineEndings => "M20 5v7a3 3 0 0 1-3 3H5 M9 11l-4 4 4 4",
             Icon::ZoomIn => {
@@ -194,16 +171,6 @@ impl Icon {
             Icon::ZoomOut => "M18 11a7 7 0 1 1-14 0a7 7 0 1 1 14 0z M20.5 20.5L16 16 M8 11h6",
             Icon::ZoomReset => {
                 "M4 9V5a1 1 0 0 1 1-1h4 M15 4h4a1 1 0 0 1 1 1v4 M20 15v4a1 1 0 0 1-1 1h-4 M9 20H5a1 1 0 0 1-1-1v-4 M9 12h6"
-            }
-            Icon::Sun => {
-                "M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0z M12 2.5v2 M12 19.5v2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M2.5 12h2 M19.5 12h2 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4"
-            }
-            Icon::Moon => "M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
-            Icon::Contrast => {
-                "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0z M12 3v18 M12 7.5h7.5 M12 12h9 M12 16.5h7.5"
-            }
-            Icon::System => {
-                "M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M8 20h8 M12 16v4"
             }
             Icon::Encoding => {
                 "M3 19l4.5-12 4.5 12 M4.7 15h5.6 M15 10c1-1.3 2-1.3 3 0c1 1.3 2 1.3 3 0 M15 15c1-1.3 2-1.3 3 0c1 1.3 2 1.3 3 0"

@@ -22,7 +22,8 @@ use strax_core::{
 };
 
 use super::look::{self, Look};
-use super::ribbon_view::{follows_system, muted};
+use super::ribbon_view::muted;
+use super::themes::follows_system;
 use super::themes::themes_dir;
 use super::{App, Message, WindowEvent};
 use crate::fonts;
@@ -434,11 +435,8 @@ fn appearance<'a>(
     column![
         heading("Theme", look),
         theme_cards(dialog, settings, look),
-        muted(
-            "Like the system: light or dark as the system is set. The sun and moon in the header switch at once.",
-            look
-        )
-        .wrapping(text::Wrapping::Word),
+        muted("Like the system: light or dark as the system is set.", look)
+            .wrapping(text::Wrapping::Word),
         Space::new().height(6),
         setting(
             "Tabs",
@@ -463,7 +461,12 @@ fn appearance<'a>(
             look,
         ),
         setting("Font", None, font_choice(dialog, settings, look), look),
-        setting("Font size", Some("At 100 % zoom."), font_size(settings, look), look),
+        setting(
+            "Font size",
+            Some("At 100 % zoom."),
+            font_size(settings, look),
+            look
+        ),
         setting(
             "Zoom step",
             Some("Ctrl+Plus and Ctrl+Minus."),

@@ -108,7 +108,7 @@ pub struct Settings {
     pub tab_position: TabPosition,
     pub show_invisibles: Invisibles,
     /// Draw `LF`, `CRLF` or `CR` at the end of every line, whatever
-    /// `show_invisibles` says (View › Show › Line endings).
+    /// `show_invisibles` says (Home › Show › Line endings).
     pub show_line_endings: bool,
     pub auto_close: bool,
     pub auto_close_tags: bool,

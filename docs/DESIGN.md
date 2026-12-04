@@ -32,7 +32,7 @@ Begründung in Tims Worten: A ist optisch am schönsten, das Menü aus B wird ge
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────┐
-│ ▣ ☰  Start  Ansicht  Kodierung  Sprache  Werkzeuge         server.js  ⌕ ◐ ⌃ │  Kopfzeile   54 px
+│ ▣ ☰  Start  Kodierung  Sprache  Werkzeuge                  server.js    ⌕ ⌃ │  Kopfzeile   54 px
 │ ╭───────────────────────────────────────────────────────────────────────╮ │
 │ │ Zwischenablage │ Verlauf │ Auswahl │ Suchen …                           │ │  Menüband   118 px (+10 Rand)
 │ ╰───────────────────────────────────────────────────────────────────────╯ │
@@ -51,14 +51,15 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 
 ## Kopfzeile
 
-- Von links: Logo (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), der Menüknopf ☰, die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen, Hell/Dunkel, Menüband ein-/ausklappen.
+- Von links: Logo (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), der Menüknopf ☰, die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen und Menüband ein-/ausklappen.
+- Einen Knopf Hell/Dunkel gibt es nicht mehr (Tim, 4. Dezember 2026: „das ist Theming“); das Theme wählt man in den Einstellungen.
 - Der aktive Reiter ist eine Pille in `ui.ribbon` mit 1-px-Rand, inaktive Reiter sind Text in `ui.text_muted`.
 - Die Kopfzeile dient als Titelleiste: Ziehen verschiebt das Fenster, Doppelklick maximiert. Fensterknöpfe plattformgerecht: Windows und Linux rechts, macOS links (Ampel), dann rückt das Logo nach rechts.
 - **Vorbehalt:** Eine eigene Titelleiste braucht Client-Side-Decorations über winit/iced. Klappt das auf einer Plattform nicht sauber (Einrasten unter Windows, Wayland), bleibt die native Titelleiste und die Kopfzeile wird eine normale Leiste darunter. Geprüft mit M10: vorerst native Titelleiste auf allen Plattformen, Begründung unter „Offene Punkte“.
 
 ### Das Menü
 
-Der Menüknopf ☰ öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Er ist ein flacher 42-px-Knopf wie Suchen und Hell/Dunkel rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier ein in Akzentfarbe gefüllter Knopf **Datei**; neben den Reiter-Pillen sah er aus wie ein gewählter Reiter (Tim).
+Der Menüknopf ☰ öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Er ist ein flacher 42-px-Knopf wie Suchen rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier ein in Akzentfarbe gefüllter Knopf **Datei**; neben den Reiter-Pillen sah er aus wie ein gewählter Reiter (Tim).
 
 Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Beenden
 
@@ -87,27 +88,27 @@ Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 | Start | Suchen | Suchen (groß), Ersetzen, Gehe zu Zeile | beschlossen |
 | Start | Suchen | In Dateien suchen (braucht einen geöffneten Ordner) | freigegeben |
 | Start | Zeilen | Duplizieren, Löschen, Sortieren, Groß/klein | freigegeben |
-| Ansicht | Tabs | Oben, Links, Rechts (groß, als Auswahl) | beschlossen |
-| Ansicht | Anzeigen | Dateibaum, Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
-| Ansicht | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
-| Ansicht | Design | Hell, Dunkel, Hoher Kontrast, Wie System | beschlossen |
+| Start | Anzeigen | Dateibaum, Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
+| Start | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
 | Kodierung | Zeichensatz | aktueller Zeichensatz (groß), Neu öffnen mit …, Speichern mit … | beschlossen |
 | Kodierung | Zeilenende | LF, CRLF, CR (groß, als Auswahl; Umwandeln ist ein Undo-Schritt) | beschlossen |
 | Kodierung | Einrückung | Leerzeichen, Tabs, Breite | beschlossen |
 | Sprache | Sprache | aktuelle Sprache (groß), Automatisch erkennen, Alle Sprachen … | beschlossen |
 | Sprache | Kommentare | Zeile kommentieren, Block kommentieren | freigegeben |
-| Werkzeuge | Vergleichen | Mit Datei vergleichen, Mit aktivem Tab vergleichen | beschlossen |
+| Werkzeuge | Vergleichen | Mit Datei vergleichen, Mit Tab vergleichen (groß), Mit gespeicherter Fassung, Mit Zwischenablage | beschlossen |
 | Werkzeuge | Text | Duplikate entfernen, Leerzeichen am Zeilenende entfernen, Leerzeilen entfernen | freigegeben |
 | Werkzeuge | Umwandeln | Base64, URL-Kodierung, JSON formatieren | freigegeben |
 | Werkzeuge | Makro | Aufnehmen, Abspielen | freigegeben |
 
 Tim hat am 3. Dezember 2026 freigegeben: Zeilen und Kommentare, Text-Werkzeuge und Umwandeln, In Dateien suchen, Makros. Nicht freigegeben: Zeilenumbruch und abschaltbare Zeilennummern; sie entfallen. Damit bleibt der Reiter „Werkzeuge“.
 
+Am 4. Dezember 2026 hat Tim den Reiter „Ansicht“ aufgelöst: Tab-Position und Theme stehen in den Einstellungen, weil sie selten geändert werden und das Theme später dort auch bearbeitet wird; Anzeigen und Schriftgröße sind in „Start“ aufgegangen. „Start“ ist damit rund 1700 px breit und scrollt in schmaleren Fenstern waagerecht (siehe „Aufbau“).
+
 ### Verhalten
 
 - **Einklappen:** Strg+F1 oder der Pfeil rechts in der Kopfzeile. Eingeklappt bleiben nur die Reiter sichtbar; ein Klick auf einen Reiter öffnet das Menüband vorübergehend über dem Text, bis eine Aktion gewählt oder Esc gedrückt wird. Der Zustand bleibt in der Sitzung erhalten.
 - **Standard:** ausgeklappt.
-- **Tastatur:** Alt (macOS: Ctrl+F2) zeigt Zugriffsbuchstaben an Reitern und Knöpfen (wie Office-KeyTips), zum Beispiel Alt, A, T, L für Ansicht › Tabs › Links. Pfeiltasten wandern zwischen Knöpfen, Tab zwischen Gruppen.
+- **Tastatur:** Alt (macOS: Ctrl+F2) zeigt Zugriffsbuchstaben an Reitern und Knöpfen (wie Office-KeyTips), zum Beispiel Alt, H, T für Start › Anzeigen › Dateibaum. Pfeiltasten wandern zwischen Knöpfen, Tab zwischen Gruppen.
 - **Tooltips:** Name, Tastenkürzel und ein Satz Erklärung, nach 600 ms.
 - Das Menüband enthält keine Eingabefelder und keine Galerien. Was eine Eingabe braucht (Gehe zu Zeile, Zeichensatz wählen), öffnet eine kleine Auswahl am Knopf.
 
@@ -123,7 +124,7 @@ Tim hat am 3. Dezember 2026 freigegeben: Zeilen und Kommentare, Text-Werkzeuge u
 
 ### Position
 
-Einstellung `tab_position = "top" | "left" | "right"`, Standard `"top"`. Umschaltbar über Ansicht › Tabs, wirkt sofort ohne Neustart.
+Einstellung `tab_position = "top" | "left" | "right"`, Standard `"top"`. Umschaltbar in den Einstellungen (Appearance › Tabs), wirkt sofort ohne Neustart.
 
 - **Oben:** Tableiste unter dem Menüband in `ui.chrome`. Viele Tabs: Die Leiste scrollt waagerecht, ein Knopf am Ende zeigt die Liste aller Tabs.
 - **Links / rechts:** Spalte in `ui.chrome`, 236 px breit, per Ziehen 180–400 px, mit 1-px-Linie zum Editor. Tabs 46 px hoch, untereinander, mit 4 px Abstand; der Ordner bei gleichen Namen steht als zweite Zeile darunter. Am Ende „Neuer Tab“ mit gestricheltem Rand. Viele Tabs: Die Spalte scrollt senkrecht.
@@ -151,7 +152,7 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 - **Kopf:** Ordnername (Schrift 600) und ein ×-Knopf (28 px), der den Baum ausblendet.
 - **Zeilen:** 14 px Einzug je Ebene. Ordner mit Pfeil (zu ›, auf ⌄; 16 px) und Schrift 500; Dateien in Schrift 400 ohne Pfeil, dessen Platz frei bleibt, damit die Namen einer Ebene bündig stehen. Ordner, die nicht gelesen werden können, gedämpft. Reihenfolge: Ordner zuerst, dann Dateien, je nach Name ohne Groß-/Kleinschreibung.
 - **Was fehlt:** was `.gitignore` (in einem Repository) oder `.ignore` ausschließt, und die Ordner der Versionsverwaltung. Versteckte Dateien wie `.gitignore` oder `.github` stehen im Baum, wie in anderen Editoren.
-- **Ein- und ausblenden:** Ansicht › Anzeigen › Dateibaum (Schalter) oder Strg+B, je Fenster; der Zustand bleibt in der Sitzung. Nach Datei › Ordner öffnen ist der Baum offen. Ohne Ordner fragen Schalter und Strg+B nach einem Ordner. Standard: kein Ordner, also kein Baum.
+- **Ein- und ausblenden:** Start › Anzeigen › Dateibaum (Schalter) oder Strg+B, je Fenster; der Zustand bleibt in der Sitzung. Nach Datei › Ordner öffnen ist der Baum offen. Ohne Ordner fragen Schalter und Strg+B nach einem Ordner. Standard: kein Ordner, also kein Baum.
 - **Lesen:** Ein Ordner wird erst gelesen, wenn er aufgeklappt wird (eine Ebene, im Hintergrund); bis dahin steht „Reading …“. Was auf der Platte dazukommt, verschwindet oder umbenannt wird, erscheint nach 150 ms Ruhe von selbst. Beobachtet werden nur die sichtbaren Ordner, jeder für sich und nicht rekursiv. Ausgeblendet beobachtet der Baum nichts; beim Einblenden liest er die sichtbaren Ordner neu.
 - **Maus:** Klick auf eine Datei öffnet sie in einem Tab oder zeigt ihren Tab; Klick auf einen Ordner klappt ihn auf oder zu.
 - **Tastatur:** Ein Klick in den Baum gibt ihm die Tastatur, Strg+B beim Einblenden ebenso. Pfeil auf/ab wandert, Bild auf/ab seitenweise, Pos1/Ende zum ersten und letzten Eintrag. Pfeil rechts klappt einen Ordner auf, bei offenem Ordner geht es zum ersten Eintrag darin; Pfeil links klappt zu, sonst geht es zum Elternordner. Enter öffnet die Datei (die Tastatur geht an den Text) oder klappt den Ordner. Esc oder ein Klick in den Text gibt die Tastatur an den Text zurück.
@@ -377,7 +378,7 @@ Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare n
 
 - Eigene Linien-Icons im 24-px-Raster, Strichstärke 1,8 (klein) bzw. 1,7 (groß), runde Enden, Farbe = Textfarbe.
 - Im Programm als Vektorpfade (SVG-Pfaddaten, zur Build-Zeit eingebettet). Keine PNG-Dateien, kein Icon-Font, nichts wird beim Start dekodiert.
-- Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Spaltenauswahl, Tabs oben/links/rechts, Leerraum (¶), Größer, Kleiner, Sonne, Mond, Kontrast, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab, Pfeil rechts/unten und Ordner (Dateibaum, M14).
+- Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Spaltenauswahl, Leerraum (¶), Größer, Kleiner, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab, Pfeil rechts/unten und Ordner (Dateibaum, M14).
 - Die Pfade aus den Entwürfen sind Platzhalter. Die Icons entstehen mit Claude Design (Entscheidung im Konzept); das Logo steht (siehe „Logo“).
 
 ## Logo
