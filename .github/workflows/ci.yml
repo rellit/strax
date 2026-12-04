@@ -51,27 +51,64 @@ jobs:
           fi
 
   grammars:
-    name: WebAssembly grammars
-    runs-on: ubuntu-latest
+    # Exactly the "Build from source" commands of README.md, on all three
+    # systems.
+    name: Build from source with grammars (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Install clang and wasm-ld
+      - name: Install clang and wasm-ld (Linux)
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Install clang and wasm-ld (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm lld
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      - name: Clang and wasm-ld (Windows, preinstalled LLVM)
+        if: runner.os == 'Windows'
+        run: |
+          clang --version
+          wasm-ld --version
+      - name: Release build
+        run: cargo build --release
       - name: Build the grammars
         run: cargo xtask build-grammars
       - name: Syntax tests on the built grammars
         env:
           STRAX_GRAMMARS: ${{ github.workspace }}/target/grammars
+        shell: bash
         run: |
           cargo test -p strax-core --lib syntax
           cargo test -p strax-core --test built_grammars -- --ignored
       - name: Grammar folder size
+        if: runner.os == 'Linux'
         run: |
           raw=$(du -sb target/grammars | cut -f1)
           packed=$(tar -C target -cf - grammars | xz -9 | wc -c)
           echo "Grammars: $raw bytes, $packed bytes with xz -9" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  links:
+    # Every link in the Markdown files works (docs/KONZEPT-LANG.md, "README
+    # und Auftritt auf GitHub").
+    name: Links in the documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          args: >-
+            --no-progress --include-fragments
+            --exclude-path target --exclude-path .claude --exclude-path patches
+            './**/*.md'
+          fail: true
 
   licenses:
     name: Licenses and sources
