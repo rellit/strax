@@ -115,13 +115,15 @@ or the interface busier? If it does, it does not belong in the core.
 
 ## Build from source
 
-You need Rust 1.100 or newer (stable, edition 2024). For the syntax colours
-you also need clang with the WebAssembly target and wasm-ld:
+You need Rust 1.100 or newer (stable, edition 2024) and CMake, which a build
+script of the WebAssembly runtime calls. For the syntax colours you also need
+clang with the WebAssembly target and wasm-ld:
 
-- Debian, Ubuntu: `sudo apt-get install clang lld`
-- Arch Linux: `sudo pacman -S clang lld`
-- macOS: `brew install llvm lld`, then put both `bin` folders on your `PATH`
-- Windows: `winget install LLVM.LLVM`
+- Debian, Ubuntu: `sudo apt-get install cmake clang lld`
+- Arch Linux: `sudo pacman -S cmake clang lld`
+- macOS: `brew install cmake llvm lld`, then put both `bin` folders of
+  `llvm` and `lld` on your `PATH`
+- Windows: `winget install Kitware.CMake LLVM.LLVM`
 
 ```sh
 cargo build --release
