@@ -32,6 +32,7 @@ mod syntax;
 mod tab_bar;
 mod themes;
 mod view;
+mod window_frame;
 mod workspace;
 
 use std::collections::HashMap;
@@ -70,6 +71,7 @@ use self::persistence::Persistence;
 use self::settings_dialog::SettingsEvent;
 use self::syntax::SyntaxState;
 use self::themes::Themes;
+use self::window_frame::FrameEvent;
 use self::workspace::{Answer, Content, Tab, Window};
 
 /// The smallest and largest zoom of the editor text, in percent.
@@ -173,6 +175,9 @@ impl Message {
         if let Self::Window(_, WindowEvent::Folder(event)) = self {
             return event.changes_state();
         }
+        if let Self::Window(_, WindowEvent::Frame(event)) = self {
+            return matches!(event, FrameEvent::Close);
+        }
         !matches!(
             self,
             Self::WindowOpened
@@ -221,6 +226,8 @@ pub enum WindowEvent {
     Compare(CompareEvent),
     /// The settings dialog.
     Settings(SettingsEvent),
+    /// The title bar's window buttons and the edges of the window.
+    Frame(FrameEvent),
 }
 
 /// The application state.
@@ -453,6 +460,8 @@ impl App {
         Subscription::batch([
             window::close_requests().map(Message::CloseRequested),
             window::close_events().map(Message::WindowClosed),
+            window::resize_events()
+                .map(|(id, _)| Message::Window(id, WindowEvent::Frame(FrameEvent::Resized))),
             event::listen_with(window_event),
             iced::system::theme_changes().map(Message::SystemTheme),
             event::listen_with(shift_event),
@@ -545,6 +554,7 @@ impl App {
             WindowEvent::Folder(event) => self.on_folder_event(id, event),
             WindowEvent::Compare(event) => self.on_compare_event(id, event),
             WindowEvent::Settings(event) => self.on_settings_event(id, event),
+            WindowEvent::Frame(event) => self.on_frame_event(id, event),
         }
     }
 
@@ -847,12 +857,12 @@ impl App {
 }
 
 fn window_settings() -> window::Settings {
-    window::Settings {
+    window_frame::window_settings(window::Settings {
         size: Size::new(1200.0, 800.0),
         // Closing asks about unsaved tabs or keeps them for the next start.
         exit_on_close_request: false,
         ..window::Settings::default()
-    }
+    })
 }
 
 /// Events the application needs from every window, whatever has the focus.

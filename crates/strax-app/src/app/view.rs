@@ -12,6 +12,7 @@ use super::compare_view;
 use super::find_in_files::FindView;
 use super::folder_view::{Focus, FolderEvent};
 use super::look::{self, Look};
+use super::window_frame;
 use super::workspace::{Content, Tab};
 use super::{App, Message, WindowEvent};
 use crate::editor::Editor;
@@ -176,6 +177,10 @@ impl App {
         // A question (a broken theme, say) comes above the settings.
         if let Some(prompt) = &window.prompt {
             layers = layers.push(super::dialog::dialog(prompt, look));
+        }
+        // The edges resize the window even with a dialog open.
+        if let Some(edges) = window_frame::resize_edges(window, look) {
+            layers = layers.push(edges);
         }
         Element::from(layers).map(move |event| Message::Window(id, event))
     }

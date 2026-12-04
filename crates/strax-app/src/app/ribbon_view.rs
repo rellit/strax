@@ -19,6 +19,7 @@ use super::App;
 use super::WindowEvent;
 use super::chrome::{Origin, Popup, TipLevel, UiEvent};
 use super::look::{self, Look};
+use super::window_frame::{self, SYSTEM_BUTTONS_WIDTH};
 use super::workspace::{Tab, Window};
 use crate::icon::icon;
 use crate::logo_mark;
@@ -145,8 +146,10 @@ impl App {
         state
     }
 
-    /// Header: the logo as the menu button, ribbon tabs, the file, and the
-    /// buttons on the right. With the ribbon collapsed and opened, the ribbon hangs below.
+    /// Header: the logo as the menu button, ribbon tabs, the file, the
+    /// buttons on the right and the window buttons; free space in it is the
+    /// title bar. With the ribbon collapsed and opened, the ribbon hangs
+    /// below.
     pub(super) fn header<'a>(&'a self, window: &'a Window, look: Look) -> Element<'a, WindowEvent> {
         let chrome = &window.chrome;
         let tips = chrome
@@ -220,6 +223,14 @@ impl App {
         ]
         .spacing(2)
         .align_y(Alignment::Center);
+        let window_buttons = window_frame::window_buttons(window, look);
+        // The window buttons reach into the window's corner; on macOS the
+        // system's sit left of the logo.
+        let padding = Padding {
+            left: 10.0 + SYSTEM_BUTTONS_WIDTH,
+            right: if window_buttons.is_some() { 0.0 } else { 10.0 },
+            ..Padding::ZERO
+        };
         let bar = row![
             left,
             container(title.map_or_else(|| Element::from(Space::new()), Element::from))
@@ -229,9 +240,11 @@ impl App {
                 .clip(true),
             right,
         ]
+        .push(window_buttons.map(|buttons| row![Space::new().width(8), buttons]))
         .align_y(Alignment::Center)
         .height(look::HEADER_HEIGHT)
-        .padding(Padding::from([0, 10]));
+        .padding(padding);
+        let bar = window_frame::title_bar(bar);
         let peek = (collapsed && chrome.peek).then(|| {
             container(self.ribbon(window, look))
                 .padding([0, look::RIBBON_MARGIN as u16])
@@ -584,7 +597,7 @@ pub(super) fn muted<'a>(content: impl text::IntoFragment<'a>, look: Look) -> tex
 }
 
 /// A header button with its name below it after the tooltip delay.
-fn header_tooltip<'a>(
+pub(super) fn header_tooltip<'a>(
     content: impl Into<Element<'a, WindowEvent>>,
     name: &'a str,
     look: Look,

@@ -32,7 +32,7 @@ Begründung in Tims Worten: A ist optisch am schönsten, das Menü aus B wird ge
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────┐
-│ ▣  Start  Kodierung  Sprache  Werkzeuge                    server.js    ⌕ ⌃ │  Kopfzeile   54 px
+│ ▣  Start  Kodierung  Sprache  Werkzeuge              server.js    ⌕ ⌃ – □ × │  Kopfzeile   54 px
 │ ╭───────────────────────────────────────────────────────────────────────╮ │
 │ │ Zwischenablage │ Verlauf │ Auswahl │ Suchen …                           │ │  Menüband   118 px (+10 Rand)
 │ ╰───────────────────────────────────────────────────────────────────────╯ │
@@ -51,11 +51,21 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 
 ## Kopfzeile
 
-- Von links: das Logo als Menüknopf (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen und Menüband ein-/ausklappen.
+- Von links: das Logo als Menüknopf (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen und Menüband ein-/ausklappen und ganz rechts die Fensterknöpfe.
 - Einen Knopf Hell/Dunkel gibt es nicht mehr (Tim, 4. Dezember 2026: „das ist Theming“); das Theme wählt man in den Einstellungen.
 - Der aktive Reiter ist eine Pille in `ui.ribbon` mit 1-px-Rand, inaktive Reiter sind Text in `ui.text_muted`.
-- Die Kopfzeile dient als Titelleiste: Ziehen verschiebt das Fenster, Doppelklick maximiert. Fensterknöpfe plattformgerecht: Windows und Linux rechts, macOS links (Ampel), dann rückt das Logo nach rechts.
-- **Vorbehalt:** Eine eigene Titelleiste braucht Client-Side-Decorations über winit/iced. Klappt das auf einer Plattform nicht sauber (Einrasten unter Windows, Wayland), bleibt die native Titelleiste und die Kopfzeile wird eine normale Leiste darunter. Geprüft mit M10: vorerst native Titelleiste auf allen Plattformen, Begründung unter „Offene Punkte“.
+
+### Eigene Titelleiste
+
+Seit dem 4. Dezember 2026 ist die Kopfzeile die Titelleiste; die des Systems entfällt (Wunsch von Tim: „bauen wir unsere Titlebar selbst und verzichten auf die vom System“). Das spart rund 30 px Höhe. Code: `crates/strax-app/src/app/window_frame.rs`.
+
+- **Freie Fläche** der Kopfzeile (Titel, Lücken zwischen den Knöpfen) verschiebt das Fenster. Zwei Klicks innerhalb von 500 ms maximieren es oder stellen es wieder her. Rechtsklick öffnet das Fenstermenü des Systems (Windows, Wayland; unter X11 gibt winit es nicht her).
+- **Fensterknöpfe** (Windows und Linux) ganz rechts, ohne Abstand zum Rand, damit Schließen in der Ecke liegt: Minimieren, Maximieren bzw. Wiederherstellen, Schließen. Je 46 px breit wie unter Windows und so hoch wie die Kopfzeile; Icons 22 px, eine Stufe kleiner gezeichnet als die übrigen. Hover in `ui.tab_hover`, Schließen in Rot `#C42B1C` mit weißem Kreuz wie unter Windows 11, in jedem Theme. Tooltips „Minimize“, „Maximize“/„Restore“, „Close“. Schließen fragt wie das Schließen über das System nach ungespeicherten Tabs.
+- **Ränder:** Unsichtbare Streifen, 4 px breit, an allen Kanten ändern die Größe, in den Ecken je 12 px entlang beider Kanten diagonal. Dünn, weil sie über der Kopfzeile und dem Schließen-Knopf liegen. Sie liegen über allem, auch über Dialogen. Im maximierten Fenster gibt es sie nicht.
+- **Linux** (X11 und Wayland): Ohne Rahmen des Systems bekommt das Fenster einen 1-px-Rand in `ui.border`, sonst verschwimmt es mit Fenstern derselben Farbe. Maximiert entfällt er.
+- **Windows:** winit behält für ein Fenster ohne Rahmen die Fensterstile des Systems (Beschriftung, Systemmenü, Größenrand) und blendet nur den Rahmen aus. Einrasten durch Ziehen an den Bildschirmrand, Win+Pfeiltasten, Alt+F4 und Minimieren über die Taskleiste bleiben deshalb. Windows 11 zeichnet Schatten und runde Ecken (`undecorated_shadow`, `CornerPreference::Round`). Preis des Schattens: eine 1-px-Linie oben, ein bekannter Behelf in winit.
+- **macOS:** Die Ampel des Systems bleibt; der Inhalt reicht unter die durchsichtige Titelleiste (`fullsize_content_view`, `titlebar_transparent`, `title_hidden`), und die Kopfzeile lässt links 72 px für die Ampel frei.
+- **Grenzen:** Das Einrastmenü von Windows 11 beim Verweilen über Maximieren fehlt, denn es erscheint nur für einen Knopf, den das Fenster dem System als `HTMAXBUTTON` meldet, und diese Rückmeldung (`WM_NCHITTEST`) bietet winit nicht an. Windows+Z öffnet die Einrastlayouts trotzdem. Unter Linux sehen die Knöpfe aus wie die von Strax, nicht wie die des Desktops.
 
 ### Das Menü
 
@@ -491,11 +501,7 @@ Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste
 
 - **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links. Umgesetzt mit M14, siehe „Ordner“.
 - **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Zeilenumbruch und abschaltbare Zeilennummern sind nicht freigegeben und entfallen.
-- **Eigene Titelleiste** oder native: geprüft mit M10 (3. Dezember 2026) an iced 0.14 und winit 0.30.13. Vorerst bleibt auf allen Plattformen die native Titelleiste; die Kopfzeile ist eine normale Leiste darunter. iced bietet für ein Fenster ohne Rahmen `decorations: false`, `window::drag`, `window::drag_resize`, `window::toggle_maximize` und `window::show_system_menu`. Das reicht nicht für eine saubere eigene Titelleiste:
-  - **Windows:** winit entfernt bei einem Fenster ohne Rahmen den Nicht-Client-Bereich (`WM_NCCALCSIZE`) und beantwortet `WM_NCHITTEST` nicht selbst; eine Rückmeldung für eigene Bereiche gibt es in winit nicht. Damit fehlen die Größenänderung am Rand (müsste über `drag_resize` aus unsichtbaren Randflächen nachgebaut werden) und das Einrastmenü von Windows 11, das nur erscheint, wenn der Maximieren-Knopf `HTMAXBUTTON` meldet. Beides ginge nur über eine eigene Fensterprozedur am iced vorbei (unsafe, Plattformcode im Fenster), genau das „Einrasten“, das der Vorbehalt oben nennt. Ziehen an den Bildschirmrand würde mit `window::drag` funktionieren.
-  - **Linux:** Unter X11 und unter Wayland ohne Server-Rahmen (GNOME) zeichnet sonst der Fenstermanager bzw. winit (sctk-adwaita) Rahmen und Knöpfe passend zum System. Ohne Rahmen müssten Ränder, Knöpfe, Doppelklick und das Fenstermenü nachgebaut werden, und die Knöpfe sähen anders aus als bei den anderen Programmen auf demselben Desktop.
-  - **macOS:** möglich über `fullsize_content_view`, `titlebar_transparent` und `title_hidden`; die Ampel bleibt dann vom System und liegt über der Kopfzeile. Hier nicht prüfbar (kein Mac, die CI baut nur), darum noch nicht eingebaut. Das ist der naheliegende erste Schritt, wenn Tim es auf einem Mac ansehen kann.
-  - Die native Titelleiste kostet keine Startzeit und verhält sich in VMs und über Remote Desktop wie bei jedem anderen Programm. Preis: etwa 30 px Höhe mehr als im Entwurf. Neu prüfen, wenn winit eine Rückmeldung für Hit-Tests anbietet.
+- **Eigene Titelleiste:** mit M10 (3. Dezember 2026) noch verworfen, weil winit unter Windows keine Hit-Test-Rückmeldung bietet und unter Linux Rahmen und Knöpfe nachgebaut werden müssen. Am 4. Dezember 2026 auf Tims Wunsch doch eingebaut, mit den Grenzen unter „Eigene Titelleiste“. Neu prüfen, wenn winit Hit-Tests anbietet: dann ginge das Einrastmenü von Windows 11.
 - **Schriften:** entschieden (3. Dezember 2026): JetBrains Mono wird mitgeliefert; die Oberfläche nutzt die Systemschrift, gefunden über feste Pfade je Plattform ohne Suche.
 
 ## Prüfschritte für Tim
@@ -512,3 +518,4 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 8. In Dateien suchen (Strg+Umschalt+F): Reichen acht Zeilen Ergebnisliste? Stört es, dass der Text nach unten rückt, wenn die Karte über der Cursorzeile aufgeht?
 9. Tastatur zwischen Text, Baum und Karte: Ist jederzeit klar, wohin getippt wird? Der Cursor im Text blinkt weiter, auch wenn der Baum die Tastatur hat.
 10. Vergleichsansicht mit zwei echten Fassungen einer Datei, in allen drei Themes: Sind Platzhalter, Zeilenfarben und Zeichenmarkierung auf einen Blick zu unterscheiden? Treffen sich die Pfeile der Leiste ohne Zielen? Fühlt sich das gemeinsame Scrollen beider Seiten ruhig an?
+11. Eigene Titelleiste unter Windows 11: Fenster an der Kopfzeile ziehen, an den Bildschirmrand ziehen (Einrasten), Doppelklick, Rechtsklick (Fenstermenü), Win+Pfeiltasten, Alt+F4, Klick aufs Taskleistensymbol. An allen vier Kanten und Ecken die Größe ändern: Trifft man die 4-px-Ränder, ohne zu suchen? Schließen mit der Maus in die obere rechte Ecke werfen, maximiert und nicht maximiert. Stört die 1-px-Linie oben im hellen Theme? Dasselbe kurz unter GNOME (Wayland) und über Remote Desktop.

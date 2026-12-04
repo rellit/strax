@@ -16,6 +16,7 @@ use super::compare::Comparison;
 use super::folder_view::FolderView;
 use super::settings_dialog::SettingsDialog;
 use super::syntax::TabSyntax;
+use super::window_frame::WindowFrame;
 use crate::editor::ViewState;
 use crate::measure::FrameProbe;
 
@@ -245,6 +246,8 @@ pub struct Window {
     pub closing: bool,
     /// Menus, key tips and dragging in the header, ribbon and tab bar.
     pub chrome: Chrome,
+    /// The title bar's window buttons and the edges.
+    pub frame: WindowFrame,
 }
 
 impl Window {

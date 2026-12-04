@@ -67,11 +67,15 @@ pub enum Icon {
     Folder,
     Window,
     Settings,
+    Minimize,
+    Maximize,
+    Restore,
+    CloseWindow,
 }
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 55] = [
+    pub const ALL: [Icon; 59] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -127,6 +131,10 @@ impl Icon {
         Icon::Folder,
         Icon::Window,
         Icon::Settings,
+        Icon::Minimize,
+        Icon::Maximize,
+        Icon::Restore,
+        Icon::CloseWindow,
     ];
 
     /// The SVG path data on the 24-pixel grid.
@@ -231,6 +239,12 @@ impl Icon {
             Icon::Settings => {
                 "M4 7h10 M18 7h2 M4 17h2 M10 17h10 M18 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0z M10 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0z"
             }
+            // The window buttons are a size smaller than the other icons,
+            // like the system's, so they sit quietly at the window's edge.
+            Icon::Minimize => "M7 12h10",
+            Icon::Maximize => "M7 7h10v10H7z",
+            Icon::Restore => "M7 9h8v8H7z M9 9V7h8v8h-2",
+            Icon::CloseWindow => "M7 7l10 10 M17 7L7 17",
         }
     }
 }

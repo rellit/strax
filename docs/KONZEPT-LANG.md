@@ -689,7 +689,7 @@ Kriterien für die erste Fassung:
 - [x] **Design-Dokument:** `docs/DESIGN.md` (3. Dezember 2026). Gewählt ist Entwurf D „Fokus + Menüband“: ruhige Optik, Menüband statt Menüleiste, Tabs oben, links oder rechts, keine Dateiliste neben den Tabs.
 - [x] **Dateibaum:** eigene Spalte, standardmäßig geschlossen und umschaltbar (entschieden 3. Dezember 2026).
 - [x] **Menüband-Kandidaten:** freigegeben sind Zeilen und Kommentare, Text-Werkzeuge und Umwandeln, In Dateien suchen, Makros; Zeilenumbruch und abschaltbare Zeilennummern entfallen (entschieden 3. Dezember 2026, Liste in `docs/DESIGN.md`).
-- [ ] **Titelleiste:** eigene Kopfzeile mit Menüband-Reitern (Client-Side-Decorations) oder native Titelleiste. Prüfung in Phase 1.
+- [x] **Titelleiste:** eigene Kopfzeile mit Menüband-Reitern als Titelleiste, unter macOS mit der Ampel des Systems (entschieden 4. Dezember 2026; mit M10 zunächst native, Grenzen in `docs/DESIGN.md`, „Eigene Titelleiste“).
 - [x] **Lizenzrahmen der Abhängigkeiten:** Strax vollständig MIT, Abhängigkeiten nur freizügig, kein Copyleft, bei Wahlmöglichkeit MIT, geprüft per `cargo-deny` (Details unter „Lizenzen der Abhängigkeiten“). Streng „jede Abhängigkeit nur MIT“ ist mit iced nicht machbar (winit: Apache-2.0, tiny-skia: BSD-3-Clause).
 - [ ] **Schrift:** eine Schrift mitliefern (fast immer OFL-1.1) oder nur Systemschriften nutzen. Hängt auch an der Messung, wie teuer die Schriftsuche über das System vor dem ersten Bild ist.
 - [x] crates.io: nicht nötig, Strax ist ein Programm, keine Bibliothek
