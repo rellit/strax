@@ -170,7 +170,7 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 
 ### Schnell öffnen
 
-- Datei › Schnell öffnen … oder Strg+P. Eine Karte, 640 px breit, waagerecht mittig, 6 px unter der Kopfzeile, also über Menüband und Text. Ein Klick daneben oder Esc schließt sie; solange sie offen ist, gehen alle Tasten in ihr Feld.
+- Datei › Schnell öffnen … oder Strg+P. Eine Karte, 640 px breit, waagerecht mittig, 6 px unter der Kopfzeile, also über Menüband und Text. Ein Klick daneben oder Esc schließt sie; solange sie offen ist, gehen alle Tasten in ihr Feld. Ausgenommen sind die Tastenkürzel des Programms wie in der Suchleiste (Strg+, öffnet die Einstellungen, statt ein Komma zu tippen), und solange Alt die Zugriffsbuchstaben zeigt oder ein Menü oder Dialog offen ist, bekommt das Feld keine Tasten.
 - **Liste:** bis zu 12 Zeilen (in einem niedrigen Fenster weniger, mindestens 3), höchstens 100 Vorschläge. Je Zeile der Dateiname (Schrift 500) und dahinter der Ordner relativ zum geöffneten Ordner, gedämpft; gefundene Buchstaben in beiden hervorgehoben. Pfeil auf/ab und Bild auf/ab wählen, Enter oder Klick öffnet, die Karte schließt sich.
 - **Rangfolge** (`rank_matches` im Kern): Die Buchstaben müssen in dieser Reihenfolge vorkommen, Lücken sind erlaubt; durch Leerzeichen getrennte Wörter in beliebiger Reihenfolge. Vorne liegt, was am Anfang eines Pfadteils oder Worts trifft, was zusammenhängend trifft und wessen Wort ganz im Dateinamen steht; bei Gleichstand der kürzere Pfad. Ohne Suchtext stehen die zuletzt geöffneten Dateien des Ordners oben, danach alle Dateien in der Reihenfolge des Ordners.
 - **Dateiliste:** Beim ersten Öffnen wird der Ordner im Hintergrund durchlaufen (Regeln wie im Baum); im Feld steht so lange „Listing …“. Bei jedem weiteren Öffnen erscheint sofort die vorige Liste, und der Ordner wird im Hintergrund erneut durchlaufen; hat sich etwas geändert, wird neu sortiert. Ein anderer Ordner bricht das Durchlaufen ab. Bei mehr als 100 000 Dateien wird in den ersten 100 000 gesucht, ein Hinweis sagt das.
@@ -190,7 +190,7 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 
 ### Tastatur und Fokus
 
-Die Tastatur gehört genau einem von drei Orten: dem Text, dem Dateibaum oder der Karte „In Dateien suchen“; Schnell öffnen nimmt sie, solange es offen ist. Ein Klick wählt den Ort, Esc kehrt zum Text zurück. Tastenkürzel wie Strg+S, Strg+B, Strg+P oder Strg+Tab wirken überall, Bearbeitungsbefehle nur im Text: Strg+V im Baum fügt nichts in den Text ein.
+Die Tastatur gehört genau einem von drei Orten: dem Text, dem Dateibaum oder der Karte „In Dateien suchen“; Schnell öffnen nimmt sie, solange es offen ist. Ein Klick wählt den Ort, Esc kehrt zum Text zurück. Tastenkürzel wie Strg+S, Strg+B, Strg+P oder Strg+Tab wirken überall, auch aus den Feldern der Suchleiste und der Karte (siehe „Suchleiste“), Bearbeitungsbefehle nur im Text: Strg+V im Baum fügt nichts in den Text ein.
 
 ## Editor-Fläche
 
@@ -207,6 +207,7 @@ Die Tastatur gehört genau einem von drei Orten: dem Text, dem Dateibaum oder de
 - Suchfeld 42 px hoch mit 1,5-px-Rand in Akzentfarbe, Trefferzähler im Feld („3 Treffer“, „2 von 5“).
 - Knöpfe: vorheriger, nächster Treffer, Groß-/Kleinschreibung, ganzes Wort, regulärer Ausdruck, Ersetzen (klappt ein zweites Feld darunter auf), Schließen.
 - Strg+F öffnet und markiert den Suchbegriff, Esc schließt und gibt den Fokus an den Text zurück. Die Suchleiste verdeckt nie die Cursorzeile; liegt sie darunter, scrollt der Text.
+- **Tastatur im Suchfeld:** Die Tastenkürzel des Programms wirken auch, während ein Feld der Suchleiste die Tastatur hat: Strg+, öffnet die Einstellungen (statt ein Komma zu tippen), Strg+P, Strg+B, Strg+Tab, Strg+S, F3, Strg+Plus/Minus/0 und Strg+Umschalt+8 wirken wie im Text. Beim Feld bleiben Tippen, die Bearbeitungstasten und seine eigenen Strg+A, Strg+C, Strg+X und Strg+V. Was das Feld davon nicht nutzt (Strg+Z, Strg+D, Strg+/, Bild ab, Pfeil ab, Strg+K), verfällt und ändert nie den Text dahinter. Tab und Umschalt+Tab wandern im Kreis zwischen Such- und Ersetzungsfeld, mit nur einem Feld bleibt der Fokus dort; nach einem Klick auf eine Option führt Tab zurück ins Suchfeld. Enter sucht weiter, Umschalt+Enter zurück. Zeigt Alt die Zugriffsbuchstaben oder ist ein Menü oder Dialog offen, bekommt das Feld keine Tasten: Alt, F, T öffnet auch aus dem Suchfeld die Einstellungen, und was im Dialog getippt wird, landet nicht im Suchfeld dahinter. Die Tastenkürzel und die Sperre wirken genauso im Feld von „In Dateien suchen“; dort bewegen Pfeiltasten, Bild auf/ab und Enter aber die Ergebnisliste. Regel im Code: `keymap::field_key`.
 - Suchleiste und „In Dateien suchen“ (siehe „Ordner“) stehen am selben Platz; es ist immer nur eine von beiden offen.
 
 ## Vergleichsansicht

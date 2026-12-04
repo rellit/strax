@@ -28,6 +28,7 @@ use strax_app::highlights::Highlights;
 use strax_app::keymap::Action;
 use strax_core::{Document, Invisibles, Matcher};
 
+use crate::key_event;
 use crate::measure::FrameProbe;
 use crate::theme::EditorTheme;
 
@@ -438,7 +439,7 @@ impl Widget<EditorEvent, Theme, iced::Renderer> for Editor<'_> {
         let Some(document) = self.document else {
             // Still loading or not shown: shortcuts work, typing does not.
             if self.interactive
-                && let Some(action) = input::key_action(event, 1)
+                && let Some(action) = key_event::action(event, 1)
                 && !matches!(action, Action::Edit(_))
             {
                 input::act(shell, action);

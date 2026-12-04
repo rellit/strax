@@ -7,12 +7,13 @@ use iced::advanced::input_method;
 use iced::keyboard::key::Named;
 use iced::{Event, Pixels, Point, keyboard, mouse};
 
-use strax_app::keymap::{self, Action, KeyPress, NamedKey};
+use strax_app::keymap::{self, Action};
 use strax_core::{Command, Document, Motion, describe_char};
 
 use super::geometry::{Geometry, ZoomAnchor};
 use super::shaping::ShapedLine;
 use super::{Editor, EditorEvent, State};
+use crate::key_event::key_press;
 
 /// Lines scrolled per notch of the mouse wheel.
 const WHEEL_LINES: f64 = 3.0;
@@ -58,63 +59,6 @@ impl Hover {
 pub(super) fn act(shell: &mut Shell<'_, EditorEvent>, action: Action) {
     shell.publish(EditorEvent::Action(action));
     shell.capture_event();
-}
-
-/// The action of a key press event, if it has one.
-pub(super) fn key_action(event: &Event, page_lines: usize) -> Option<Action> {
-    let Event::Keyboard(keyboard::Event::KeyPressed {
-        key,
-        physical_key,
-        modifiers,
-        text,
-        ..
-    }) = event
-    else {
-        return None;
-    };
-    let press = key_press(key, *physical_key, *modifiers, text.as_deref());
-    keymap::action(&press, page_lines)
-}
-
-/// Translates an iced key event into the toolkit-independent form.
-fn key_press<'a>(
-    key: &keyboard::Key,
-    physical_key: keyboard::key::Physical,
-    modifiers: keyboard::Modifiers,
-    text: Option<&'a str>,
-) -> KeyPress<'a> {
-    let named = match key {
-        keyboard::Key::Named(named) => match named {
-            Named::Enter => Some(NamedKey::Enter),
-            Named::Tab => Some(NamedKey::Tab),
-            Named::Backspace => Some(NamedKey::Backspace),
-            Named::Delete => Some(NamedKey::Delete),
-            Named::ArrowLeft => Some(NamedKey::ArrowLeft),
-            Named::ArrowRight => Some(NamedKey::ArrowRight),
-            Named::ArrowUp => Some(NamedKey::ArrowUp),
-            Named::ArrowDown => Some(NamedKey::ArrowDown),
-            Named::Home => Some(NamedKey::Home),
-            Named::End => Some(NamedKey::End),
-            Named::PageUp => Some(NamedKey::PageUp),
-            Named::PageDown => Some(NamedKey::PageDown),
-            Named::Escape => Some(NamedKey::Escape),
-            Named::F3 => Some(NamedKey::F3),
-            Named::F7 => Some(NamedKey::F7),
-            _ => None,
-        },
-        _ => None,
-    };
-    KeyPress {
-        named,
-        latin: key.to_latin(physical_key),
-        modifiers: keymap::Modifiers {
-            shift: modifiers.shift(),
-            control: modifiers.control(),
-            alt: modifiers.alt(),
-            logo: modifiers.logo(),
-        },
-        text,
-    }
 }
 
 fn is_modifier(key: &keyboard::Key) -> bool {
