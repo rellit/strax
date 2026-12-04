@@ -125,8 +125,8 @@ pub struct SearchBar {
     /// Numbers the counts asked for; a counting thread stops when a newer
     /// one was asked for.
     pub latest_count: Arc<AtomicU64>,
-    /// A field of the bar has the keyboard focus: keys that reach the editor
-    /// anyway (Tab, Page Up) are not for the text.
+    /// The bar has the keyboard, though perhaps none of its fields (after
+    /// a click on an option): Tab in the text then goes back to the bar.
     pub focused: bool,
 }
 

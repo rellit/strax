@@ -2,8 +2,8 @@
 //! core, checked against the resulting document (docs/spike/GOAL-SPIKE.md, Z4). No window needed.
 
 use strax_app::keymap::{
-    Action, KeyPress, NamedKey, action, chord_action, chord_prefix, compare_action,
-    passes_text_field,
+    Action, FieldKey, KeyPress, NamedKey, action, chord_action, chord_prefix, compare_action,
+    field_key,
 };
 use strax_core::{Command, Document, Loaded};
 
@@ -454,30 +454,46 @@ fn command_text(text: &str) -> KeyPress<'_> {
 #[test]
 fn ctrl_comma_and_zoom_keys_pass_a_text_field_instead_of_typing() {
     for key in [",", "0", "-", "=", "+"] {
-        assert!(passes_text_field(&command_text(key)), "Ctrl+{key}");
+        assert_eq!(
+            field_key(&command_text(key)),
+            FieldKey::Application,
+            "Ctrl+{key}"
+        );
     }
-    assert!(passes_text_field(&shift(command_text("8"))), "Ctrl+Shift+8");
+    assert_eq!(
+        field_key(&shift(command_text("8"))),
+        FieldKey::Application,
+        "Ctrl+Shift+8"
+    );
 }
 
 #[test]
 fn window_tab_and_folder_shortcuts_pass_a_text_field() {
-    for letter in ['s', 'o', 'n', 'w', 'p', 'b', 'f', 'h', 'g'] {
-        assert!(passes_text_field(&shortcut(letter)), "Ctrl+{letter}");
+    let mut keys: Vec<_> = ['s', 'o', 'n', 'w', 'p', 'b', 'f', 'h', 'g']
+        .into_iter()
+        .map(shortcut)
+        .collect();
+    keys.extend([
+        shift(shortcut('f')),
+        shift(shortcut('t')),
+        control(named(NamedKey::Tab)),
+        shift(control(named(NamedKey::Tab))),
+        control(named(NamedKey::PageDown)),
+        named(NamedKey::F3),
+    ]);
+    for key in keys {
+        assert_eq!(field_key(&key), FieldKey::Application, "{key:?}");
     }
-    assert!(passes_text_field(&shift(shortcut('f'))), "Ctrl+Shift+F");
-    assert!(passes_text_field(&shift(shortcut('t'))), "Ctrl+Shift+T");
-    assert!(
-        passes_text_field(&control(named(NamedKey::Tab))),
-        "Ctrl+Tab"
-    );
-    assert!(passes_text_field(&control(named(NamedKey::PageDown))));
-    assert!(passes_text_field(&named(NamedKey::F3)), "F3");
 }
 
 #[test]
 fn a_text_field_keeps_select_all_and_the_clipboard_keys() {
     for letter in ['a', 'c', 'x', 'v'] {
-        assert!(!passes_text_field(&shortcut(letter)), "Ctrl+{letter}");
+        assert_eq!(
+            field_key(&shortcut(letter)),
+            FieldKey::Field,
+            "Ctrl+{letter}"
+        );
     }
 }
 
@@ -490,14 +506,52 @@ fn typing_and_editing_keys_stay_in_a_text_field() {
         named(NamedKey::Enter),
         shift(named(NamedKey::Enter)),
         named(NamedKey::Tab),
-        shift(named(NamedKey::Tab)),
         named(NamedKey::Backspace),
         named(NamedKey::Home),
         command(named(NamedKey::ArrowLeft)),
         named(NamedKey::Escape),
     ];
     for key in keys {
-        assert!(!passes_text_field(&key), "{key:?}");
+        assert_eq!(field_key(&key), FieldKey::Field, "{key:?}");
+    }
+}
+
+#[test]
+fn editing_shortcuts_in_a_text_field_are_for_the_field_not_the_text() {
+    // The field has no use for them; they must not edit the text behind it.
+    let keys = [
+        shortcut('z'),
+        shortcut('y'),
+        shift(shortcut('z')),
+        shortcut('d'),
+        shortcut('u'),
+        shift(shortcut('k')),
+        shift(shortcut('l')),
+        // Ctrl+/ as X11 reports it: a control character.
+        command(KeyPress {
+            latin: Some('/'),
+            text: Some("\u{1f}"),
+            ..KeyPress::default()
+        }),
+        named(NamedKey::PageDown),
+        named(NamedKey::ArrowDown),
+    ];
+    for key in keys {
+        assert_eq!(field_key(&key), FieldKey::Field, "{key:?}");
+    }
+}
+
+#[test]
+fn ctrl_k_in_a_text_field_starts_no_two_key_shortcut() {
+    assert_eq!(field_key(&shortcut('k')), FieldKey::Field);
+}
+
+#[test]
+fn keys_without_a_meaning_are_left_to_the_chrome() {
+    let mut alt_alone = KeyPress::default();
+    alt_alone.modifiers.alt = true;
+    for key in [alt_alone, KeyPress::default(), shift(named(NamedKey::Tab))] {
+        assert_eq!(field_key(&key), FieldKey::Other, "{key:?}");
     }
 }
 
@@ -507,5 +561,5 @@ fn altgr_characters_stay_in_a_text_field() {
     let mut press = text(",");
     press.modifiers.control = true;
     press.modifiers.alt = true;
-    assert!(!passes_text_field(&press));
+    assert_eq!(field_key(&press), FieldKey::Field);
 }

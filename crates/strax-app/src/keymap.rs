@@ -151,14 +151,30 @@ pub fn action(press: &KeyPress<'_>, page_lines: usize) -> Option<Action> {
     (!text.is_empty()).then_some(Action::Edit(Command::InsertText(text)))
 }
 
-/// Whether a key press in a text field (the search field, say) is for the
-/// application rather than for the field: its shortcuts such as Ctrl+,
-/// Ctrl+P or Ctrl+Tab work from a field too. Typing, editing keys and the
-/// field's own Ctrl+A, Ctrl+C, Ctrl+X and Ctrl+V stay with the field.
-pub fn passes_text_field(press: &KeyPress<'_>) -> bool {
+/// Who a key press in a text field (the search field, say) is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldKey {
+    /// A shortcut of the application, such as Ctrl+, Ctrl+P or Ctrl+Tab: it
+    /// works from a field too.
+    Application,
+    /// Typing, editing keys and the field's own Ctrl+A, Ctrl+C, Ctrl+X and
+    /// Ctrl+V. What the field has no use for (Ctrl+Z, Page Down, Ctrl+K) is
+    /// lost; it never edits the text behind the field.
+    Field,
+    /// A key without a meaning here (Alt alone, Ctrl+F1, Shift+Tab), for
+    /// whoever else wants it, such as the key tips of the chrome.
+    Other,
+}
+
+/// Who a key press in a text field is for; see [`FieldKey`].
+pub fn field_key(press: &KeyPress<'_>) -> FieldKey {
+    if chord_prefix(press).is_some() {
+        return FieldKey::Field;
+    }
     match action(press, 1) {
-        None | Some(Action::Edit(_) | Action::Copy | Action::Cut | Action::Paste) => false,
-        Some(_) => true,
+        None => FieldKey::Other,
+        Some(Action::Edit(_) | Action::Copy | Action::Cut | Action::Paste) => FieldKey::Field,
+        Some(_) => FieldKey::Application,
     }
 }
 

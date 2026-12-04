@@ -570,10 +570,7 @@ impl App {
         }
         let active = window.tabs.active_id();
         match action {
-            Action::Edit(Command::Tab) if search_has_focus => {
-                // Tab in the search bar moves between its fields.
-                iced::widget::operation::focus_next()
-            }
+            Action::Edit(Command::Tab) if search_has_focus => self.refocus_search(id),
             Action::Edit(command) => {
                 if matches!(
                     command,

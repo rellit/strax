@@ -81,23 +81,30 @@ impl App {
         } else {
             0.0
         };
-        let card = if let Some(card) = self.find_in_files_card(window, look) {
-            Some(card)
-        } else {
-            search.map(|bar| {
-                let bar_look = search_bar::Look {
-                    ui: self.theme.source.ui,
-                    font: look.font,
-                    shadow: look.popup_shadow(),
-                };
-                bar.view(bar_look).map(WindowEvent::Search)
-            })
+        // Find in files is no group of fields: the arrows and Enter of its
+        // field reach the application, which moves through the results.
+        let (card, field_group) = match self.find_in_files_card(window, look) {
+            Some(card) => (Some(card), false),
+            None => {
+                let bar = search.map(|bar| {
+                    let bar_look = search_bar::Look {
+                        ui: self.theme.source.ui,
+                        font: look.font,
+                        shadow: look.popup_shadow(),
+                    };
+                    bar.view(bar_look).map(WindowEvent::Search)
+                });
+                (bar, true)
+            }
         };
         if let Some(card) = card {
             // Its fields get no keys while key tips, a menu or a dialog
             // have them, and never the application's shortcuts: those go
             // on to the editor below or to the application.
-            let card = FocusArea::new(card).keys(interactive).shortcuts(false);
+            let card = FocusArea::new(card)
+                .keys(interactive)
+                .shortcuts(false)
+                .field_group(field_group);
             editor = editor.push(container(card).padding(iced::Padding::default().top(below)));
         }
 

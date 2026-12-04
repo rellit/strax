@@ -113,10 +113,21 @@ impl App {
         Task::none()
     }
 
-    /// Whether keys that reach the editor although a field of the bar has
-    /// the focus are for the bar: Tab moves between its fields.
+    /// Whether the bar has the keyboard although Tab reached the editor:
+    /// none of its fields has the focus (an option was clicked).
     pub(super) fn search_has_focus(&self, id: window::Id) -> bool {
         self.searches.get(&id).is_some_and(|bar| bar.focused)
+    }
+
+    /// Tab while the bar has the keyboard but none of its fields: back to
+    /// its first field. Between the fields Tab moves in the bar itself
+    /// (`FocusArea::field_group`).
+    pub(super) fn refocus_search(&self, id: window::Id) -> Task<Message> {
+        let line = self
+            .searches
+            .get(&id)
+            .is_some_and(|bar| bar.mode == Mode::GoToLine);
+        operation::focus(if line { LINE_FIELD } else { FIND_FIELD })
     }
 
     /// A click in the text takes the focus from the bar.
