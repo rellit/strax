@@ -132,6 +132,31 @@ fn removing_a_color_deletes_its_line() {
 }
 
 #[test]
+fn taking_back_the_only_color_of_a_table_leaves_the_file_as_it_was() {
+    let fresh = new_theme_file("My Light", "light");
+    let changed = set(&fresh, "editor.foreground", 0x000000);
+    assert_eq!(remove(&changed, "editor.foreground"), fresh);
+}
+
+#[test]
+fn a_table_that_empties_goes_with_its_gap() {
+    let text = "extends = \"dark\"\n\n[editor]\nbackground = \"#2A1F3D\"\n\n[syntax]\ncomment = \"#938D9F\"\n";
+    assert_eq!(
+        remove(text, "editor.background"),
+        "extends = \"dark\"\n\n[syntax]\ncomment = \"#938D9F\"\n"
+    );
+}
+
+#[test]
+fn a_table_with_a_comment_stays_when_it_empties() {
+    let text = "[editor]\n# Warmer than Dark\nbackground = \"#2A1F3D\"\n";
+    assert_eq!(
+        remove(text, "editor.background"),
+        "[editor]\n# Warmer than Dark\n"
+    );
+}
+
+#[test]
 fn removing_a_color_the_file_does_not_set_changes_nothing() {
     let text = "extends = \"light\"\n[editor]\ncursor = \"#AA3300\"\n";
     assert_eq!(remove(text, "editor.background"), text);

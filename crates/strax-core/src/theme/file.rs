@@ -295,6 +295,30 @@ impl Lines {
             Some(line) => self.lines[index] = line,
             None => {
                 self.lines.remove(index);
+                self.drop_if_empty(place.header);
+            }
+        }
+    }
+
+    /// Removes the table whose header is at `header` when nothing but blank
+    /// lines is left in it, so taking back the last colour of a table leaves
+    /// the file as it was before. A table with comments stays: they are the
+    /// user's.
+    fn drop_if_empty(&mut self, header: usize) {
+        let end = (header + 1..self.lines.len())
+            .find(|&index| header_name(&self.lines[index]).is_some())
+            .unwrap_or(self.lines.len());
+        let bare_header = self.lines[header].trim_end().ends_with(']');
+        let empty = self.lines[header + 1..end]
+            .iter()
+            .all(|line| line.trim().is_empty());
+        if !bare_header || !empty {
+            return;
+        }
+        self.lines.drain(header..end);
+        if header == self.lines.len() {
+            while self.lines.last().is_some_and(|line| line.trim().is_empty()) {
+                self.lines.pop();
             }
         }
     }
