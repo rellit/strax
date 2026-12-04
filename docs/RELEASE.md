@@ -50,7 +50,7 @@ Die Skripte unter `packaging/` bauen je System aus fertigem Programm, Grammatike
 
 Läuft der Workflow für einen Tag erneut, ersetzt er die Dateien des Entwurfs; ein veröffentlichtes Release fasst er nicht an.
 
-**Probelauf:** *Actions › Release › Run workflow* baut alle Pakete aus dem gewählten Branch, ohne Release; die Pakete liegen als Artefakte am Lauf. Vor dem ersten Tag damit prüfen, dass Windows und macOS durchlaufen: Beide Jobs sind bisher nie gelaufen.
+**Probelauf:** *Actions › Release › Run workflow* baut alle Pakete aus dem gewählten Branch, ohne Release; die Pakete liegen als Artefakte am Lauf. Nach Änderungen unter `packaging/` oder an `release.yml` vor dem nächsten Tag damit prüfen: Bei 0.1.0 scheiterte das MSI erst nach dem Tag, zweimal an der WiX-Prüfung, und der Tag musste zweimal versetzt werden.
 
 ## AUR
 
@@ -125,6 +125,6 @@ Neue Versionen von appimagetool und Laufzeit: URL und Prüfsumme in `packaging/l
 
 ## Offen
 
-- **Windows-Konsole von Hand prüfen:** Das Release-Programm ist unter Windows ein GUI-Programm (`windows_subsystem` in `crates/strax-app/src/main.rs`) und öffnet kein Konsolenfenster mehr. Ausgaben fürs Terminal (`--help`, `--version`, Aufruffehler, `--verbose`, `--bench-startup`) bindet `crates/strax-app/src/console.rs` an die Konsole des aufrufenden Terminals; in eine Datei oder Pipe umgeleitete Ausgaben bleiben dort. Die CI prüft nur die Pipe (`$(strax.exe --version)` im Job „Windows“). Start aus dem Startmenü, per Doppelklick, über „Öffnen mit“ und die Ausgabe in cmd und PowerShell vor dem ersten veröffentlichten MSI auf einem Windows-Rechner prüfen.
+- **Windows-Konsole von Hand prüfen:** Das Release-Programm ist unter Windows ein GUI-Programm (`windows_subsystem` in `crates/strax-app/src/main.rs`) und öffnet kein Konsolenfenster mehr. Ausgaben fürs Terminal (`--help`, `--version`, Aufruffehler, `--verbose`, `--bench-startup`) bindet `crates/strax-app/src/console.rs` an die Konsole des aufrufenden Terminals; in eine Datei oder Pipe umgeleitete Ausgaben bleiben dort. Die CI prüft nur die Pipe (`$(strax.exe --version)` im Job „Windows“). Start aus dem Startmenü, per Doppelklick, über „Öffnen mit“ und die Ausgabe in cmd und PowerShell mit dem MSI von 0.1.0 auf einem Windows-Rechner prüfen; ebenso, dass Deinstallieren den Startmenü-Eintrag, den `PATH`-Eintrag und „Öffnen mit“ wieder entfernt.
 - **AppImage-Aufschlag:** Laut Konzept zu messen und zu dokumentieren (FUSE-Mount beim Start); noch nicht gemessen.
 - **Weitere Pakete:** Windows auf ARM64 (wasmtime und Winch dort ungeprüft), `.deb` und `.rpm` (laut Konzept der Hauptweg unter Linux), Flatpak und Homebrew. Für die offiziellen Homebrew-Casks braucht die App eine Notarisierung.
