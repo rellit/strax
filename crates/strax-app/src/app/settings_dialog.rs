@@ -3,7 +3,8 @@
 //! is written into the file at once with `set_setting`, which keeps its
 //! comments, and applies like a saved file. What has no place here (settings
 //! per language, a pair of own themes for light and dark) stays in the file,
-//! which a button opens as a tab. Built only while open.
+//! which a button opens as a tab. Appearance turns into the theme editor
+//! (`theme_editor`) on request. Built only while open.
 
 use std::fmt;
 use std::path::Path;
@@ -23,6 +24,7 @@ use strax_core::{
 
 use super::look::{self, Look};
 use super::ribbon_view::muted;
+use super::theme_editor::{self, ThemeEditor, ThemeEditorEvent};
 use super::themes::follows_system;
 use super::themes::themes_dir;
 use super::{App, Message, WindowEvent};
@@ -65,6 +67,18 @@ pub struct SettingsDialog {
     themes: Vec<ThemeEntry>,
     /// Monospaced families of the system, without the bundled one.
     fonts: Vec<String>,
+    /// The theme editor, shown in place of Appearance while open.
+    pub(super) theme_editor: Option<ThemeEditor>,
+    /// What the last action said (an error, a file exported), in the
+    /// footer.
+    pub(super) message: Option<String>,
+}
+
+impl SettingsDialog {
+    /// Reads the theme files again, after one was made, changed or added.
+    pub(super) fn reload_themes(&mut self, dir: Option<&Path>) {
+        self.themes = theme_entries(dir);
+    }
 }
 
 /// A theme to choose, with the colours of its preview.
@@ -121,6 +135,8 @@ pub enum SettingsEvent {
     /// Opens settings.toml as a tab and closes the dialog.
     EditFile,
     Close,
+    /// The theme editor and "Add theme file …".
+    Theme(ThemeEditorEvent),
 }
 
 impl App {
@@ -140,6 +156,8 @@ impl App {
             section: Section::default(),
             themes: theme_entries(dir.as_deref()),
             fonts,
+            theme_editor: None,
+            message: None,
         });
         Task::none()
     }
@@ -171,6 +189,7 @@ impl App {
                 self.close_settings_dialog(id);
                 Task::none()
             }
+            SettingsEvent::Theme(event) => self.on_theme_editor_event(id, event),
         }
     }
 
@@ -187,10 +206,15 @@ impl App {
         look: Look,
     ) -> Element<'a, WindowEvent> {
         let settings = &self.settings;
-        let body = match dialog.section {
-            Section::Appearance => appearance(dialog, settings, look),
-            Section::Editor => editor_options(settings, look),
-            Section::Start => start_options(settings, look),
+        let current = settings.theme_for(self.themes.system_dark);
+        let body = match (dialog.section, &dialog.theme_editor) {
+            // The editor page scrolls its colours below a fixed head.
+            (Section::Appearance, Some(page)) => self.theme_editor_page(page, look),
+            (section, _) => scrolled(match section {
+                Section::Appearance => appearance(dialog, settings, current, look),
+                Section::Editor => editor_options(settings, look),
+                Section::Start => start_options(settings, look),
+            }),
         };
         let title = text("Settings")
             .font(look.weight(Weight::Semibold))
@@ -198,17 +222,12 @@ impl App {
             .color(look.text);
         let content = row![
             container(navigation(dialog.section, look)).width(NAV_WIDTH),
-            scrollable(container(body).padding(iced::Padding::default().right(14)))
-                .direction(scrollable::Direction::Vertical(
-                    scrollable::Scrollbar::new().width(4).scroller_width(4),
-                ))
-                .width(Length::Fill)
-                .height(Length::Fill),
+            container(body).width(Length::Fill).height(Length::Fill),
         ]
         .spacing(20)
         .height(Length::Fill);
         let card = container(
-            column![title, content, footer(look)]
+            column![title, content, footer(dialog, look)]
                 .spacing(18)
                 .height(Length::Fill),
         )
@@ -241,13 +260,24 @@ fn event(event: SettingsEvent) -> WindowEvent {
     WindowEvent::Settings(event)
 }
 
+/// A section that scrolls as a whole.
+fn scrolled(body: Element<'_, WindowEvent>) -> Element<'_, WindowEvent> {
+    scrollable(container(body).padding(iced::Padding::default().right(14)))
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::new().width(4).scroller_width(4),
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
+}
+
 /// One change of one key.
 fn change(key: &'static str, value: impl Into<String>) -> SettingsEvent {
     SettingsEvent::Change(vec![(key, Some(value.into()))])
 }
 
 /// A TOML string.
-fn quoted(value: &str) -> String {
+pub(super) fn quoted(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
@@ -268,7 +298,8 @@ fn navigation<'a>(chosen: Section, look: Look) -> Element<'a, WindowEvent> {
     Column::with_children(entries).spacing(2).into()
 }
 
-fn footer<'a>(look: Look) -> Element<'a, WindowEvent> {
+/// What the last action said, else where changes go.
+fn footer<'a>(dialog: &'a SettingsDialog, look: Look) -> Element<'a, WindowEvent> {
     let edit = button(
         text("Edit settings.toml")
             .font(look.font)
@@ -285,15 +316,22 @@ fn footer<'a>(look: Look) -> Element<'a, WindowEvent> {
     .padding([9, 18])
     .on_press(event(SettingsEvent::Close))
     .style(move |_, status| look.accent_button(status, 9.0));
-    row![
-        muted("Saved to settings.toml at once.", look),
-        Space::new().width(Length::Fill),
-        edit,
-        done,
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center)
-    .into()
+    let note: Element<'a, WindowEvent> = match &dialog.message {
+        Some(said) => text(said)
+            .font(look.font)
+            .size(look::TEXT_STATUS)
+            .color(look.text)
+            .wrapping(text::Wrapping::Word)
+            .into(),
+        None if dialog.theme_editor.is_some() && dialog.section == Section::Appearance => {
+            muted("Saved to the theme file at once.", look).into()
+        }
+        None => muted("Saved to settings.toml at once.", look).into(),
+    };
+    row![container(note).width(Length::Fill), edit, done]
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .into()
 }
 
 fn heading<'a>(name: &'a str, look: Look) -> Element<'a, WindowEvent> {
@@ -443,10 +481,25 @@ fn stepper<'a>(
 fn appearance<'a>(
     dialog: &'a SettingsDialog,
     settings: &'a Settings,
+    current: &str,
     look: Look,
 ) -> Element<'a, WindowEvent> {
+    let customize: Element<'a, WindowEvent> =
+        match dialog.themes.iter().find(|theme| theme.name == current) {
+            Some(theme) => theme_editor::customize_button(
+                &theme.label,
+                theme.origin != ThemeOrigin::File,
+                look,
+            ),
+            None => Space::new().into(),
+        };
     column![
-        heading("Theme", look),
+        row![
+            heading("Theme", look),
+            Space::new().width(Length::Fill),
+            customize
+        ]
+        .align_y(Alignment::Center),
         theme_cards(dialog, settings, look),
         muted("Like the system: light or dark as the system is set.", look)
             .wrapping(text::Wrapping::Word),
@@ -495,23 +548,35 @@ fn appearance<'a>(
     .into()
 }
 
-/// The theme files of the themes folder, if there are any.
+/// The theme files of the themes folder, and "Add theme file …".
 fn your_themes<'a>(
     dialog: &'a SettingsDialog,
     settings: &'a Settings,
     look: Look,
 ) -> Element<'a, WindowEvent> {
-    if !dialog
+    let files: Element<'a, WindowEvent> = if dialog
         .themes
         .iter()
         .any(|theme| theme.origin == ThemeOrigin::File)
     {
-        return Space::new().into();
-    }
+        theme_grid(dialog, settings, ThemeOrigin::File, Vec::new(), look)
+    } else {
+        muted(
+            "Themes you customize or add are files of their own and appear here.",
+            look,
+        )
+        .wrapping(text::Wrapping::Word)
+        .into()
+    };
     column![
         Space::new().height(4),
-        heading("Your themes", look),
-        theme_grid(dialog, settings, ThemeOrigin::File, Vec::new(), look),
+        row![
+            heading("Your themes", look),
+            Space::new().width(Length::Fill),
+            theme_editor::add_file_button(look),
+        ]
+        .align_y(Alignment::Center),
+        files,
     ]
     .spacing(14)
     .into()
@@ -574,7 +639,7 @@ fn theme_grid<'a>(
 }
 
 /// Whether `name` comes with Strax; a file of that name changes it.
-fn is_builtin(name: &str) -> bool {
+pub(super) fn is_builtin(name: &str) -> bool {
     Theme::BUILTIN.contains(&name) || Theme::PORTED.iter().any(|ported| ported.name == name)
 }
 
@@ -1027,7 +1092,8 @@ fn theme_entries(dir: Option<&Path>) -> Vec<ThemeEntry> {
         let loaded = Theme::load(&name, dir);
         entries.push(ThemeEntry {
             preview: Preview::of(&loaded.theme),
-            label: name.clone(),
+            // The `name` in the file, else the file name.
+            label: loaded.theme.name.clone(),
             origin: ThemeOrigin::File,
             name,
         });
@@ -1035,7 +1101,8 @@ fn theme_entries(dir: Option<&Path>) -> Vec<ThemeEntry> {
     entries
 }
 
-fn builtin_label(name: &str) -> &str {
+/// The name of one of Strax's own themes in the dialog.
+pub(super) fn builtin_label(name: &str) -> &str {
     match name {
         "light" => "Light",
         "dark" => "Dark",
