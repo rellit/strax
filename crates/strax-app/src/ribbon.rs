@@ -65,12 +65,12 @@ impl RibbonTab {
 /// The key tip of the menu button.
 pub const MENU_KEY_TIP: &str = "F";
 
-/// How to select a column. Column selection is a drag, not a mode, so its
-/// button explains it instead of switching something on.
-pub const COLUMN_SELECTION_HINT: &str = if cfg!(target_os = "macos") {
-    "Drag with Shift+Option held, or with the middle mouse button, to select a rectangle across lines."
+/// The tooltip of "All occurrences", which also says how to select a
+/// column: that is a drag, not a command, so it has no button.
+const ALL_OCCURRENCES_EXPLANATION: &str = if cfg!(target_os = "macos") {
+    "Puts a cursor on every place with the same text. For a column, drag with Shift+Option held or with the middle mouse button."
 } else {
-    "Drag with Shift+Alt held, or with the middle mouse button, to select a rectangle across lines."
+    "Puts a cursor on every place with the same text. For a column, drag with Shift+Alt held or with the middle mouse button."
 };
 
 /// What a button of the ribbon, an entry of the menu or a field of the
@@ -99,7 +99,6 @@ pub enum UiAction {
     Redo,
     NextOccurrence,
     AllOccurrences,
-    ColumnSelection,
     Find,
     Replace,
     GoToLine,
@@ -116,16 +115,12 @@ pub enum UiAction {
     ZoomReset,
     // Encoding
     EncodingMenu,
-    LineFeed,
-    CarriageReturnLineFeed,
-    CarriageReturn,
+    LineEndingMenu,
     IndentSpaces,
     IndentTabs,
     IndentWidth,
     // Language
     LanguageMenu,
-    DetectLanguage,
-    AllLanguages,
     ToggleLineComment,
     ToggleBlockComment,
     // Tools
@@ -372,15 +367,7 @@ const HOME: &[Group] = &[
                 Icon::AllOccurrences,
                 "A",
                 Some(Shortcut::command_shift("L")),
-                "Puts a cursor on every place with the same text.",
-            ),
-            small(
-                UiAction::ColumnSelection,
-                "Column selection",
-                Icon::ColumnSelection,
-                "B",
-                Some(Shortcut::shift_alt("Drag")),
-                COLUMN_SELECTION_HINT,
+                ALL_OCCURRENCES_EXPLANATION,
             ),
         ],
     },
@@ -550,32 +537,14 @@ const ENCODING: &[Group] = &[
     },
     Group {
         name: "Line ending",
-        items: &[
-            large(
-                UiAction::LineFeed,
-                "LF",
-                Icon::LineFeed,
-                "LF",
-                None,
-                "Linux and macOS. Converting is one undo step.",
-            ),
-            large(
-                UiAction::CarriageReturnLineFeed,
-                "CRLF",
-                Icon::CarriageReturnLineFeed,
-                "LC",
-                None,
-                "Windows. Converting is one undo step.",
-            ),
-            large(
-                UiAction::CarriageReturn,
-                "CR",
-                Icon::CarriageReturn,
-                "LR",
-                None,
-                "Classic Mac OS. Converting is one undo step.",
-            ),
-        ],
+        items: &[large(
+            UiAction::LineEndingMenu,
+            "LF",
+            Icon::LineFeed,
+            "L",
+            None,
+            "The line ending of the file: LF for Linux and macOS, CRLF for Windows. Choose to convert it in one undo step.",
+        )],
     },
     Group {
         name: "Indentation",
@@ -611,32 +580,14 @@ const ENCODING: &[Group] = &[
 const LANGUAGE: &[Group] = &[
     Group {
         name: "Language",
-        items: &[
-            large(
-                UiAction::LanguageMenu,
-                "Text",
-                Icon::Language,
-                "L",
-                None,
-                "The language of the file, for colours, comments and closing brackets.",
-            ),
-            small(
-                UiAction::DetectLanguage,
-                "Detect",
-                Icon::DetectLanguage,
-                "D",
-                None,
-                "Detects the language from the file name and the first line.",
-            ),
-            small(
-                UiAction::AllLanguages,
-                "All languages …",
-                Icon::AllLanguages,
-                "A",
-                None,
-                "Chooses the language by hand.",
-            ),
-        ],
+        items: &[large(
+            UiAction::LanguageMenu,
+            "Text",
+            Icon::Language,
+            "L",
+            None,
+            "The language of the file, for colours, comments and closing brackets. Choose another one, or let Strax detect it again.",
+        )],
     },
     Group {
         name: "Comments",

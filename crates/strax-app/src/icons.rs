@@ -19,7 +19,6 @@ pub enum Icon {
     Redo,
     NextOccurrence,
     AllOccurrences,
-    ColumnSelection,
     Search,
     Replace,
     GoToLine,
@@ -37,14 +36,10 @@ pub enum Icon {
     Reopen,
     Save,
     LineFeed,
-    CarriageReturnLineFeed,
-    CarriageReturn,
     IndentSpaces,
     IndentTabs,
     IndentWidth,
     Language,
-    DetectLanguage,
-    AllLanguages,
     LineComment,
     BlockComment,
     Compare,
@@ -77,7 +72,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 61] = [
+    pub const ALL: [Icon; 56] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -85,7 +80,6 @@ impl Icon {
         Icon::Redo,
         Icon::NextOccurrence,
         Icon::AllOccurrences,
-        Icon::ColumnSelection,
         Icon::Search,
         Icon::Replace,
         Icon::GoToLine,
@@ -103,14 +97,10 @@ impl Icon {
         Icon::Reopen,
         Icon::Save,
         Icon::LineFeed,
-        Icon::CarriageReturnLineFeed,
-        Icon::CarriageReturn,
         Icon::IndentSpaces,
         Icon::IndentTabs,
         Icon::IndentWidth,
         Icon::Language,
-        Icon::DetectLanguage,
-        Icon::AllLanguages,
         Icon::LineComment,
         Icon::BlockComment,
         Icon::Compare,
@@ -159,7 +149,6 @@ impl Icon {
             Icon::AllOccurrences => {
                 "M3 5h4 M5 5v14 M3 19h4 M10 5h4 M12 5v14 M10 19h4 M17 5h4 M19 5v14 M17 19h4"
             }
-            Icon::ColumnSelection => "M4 6h16 M4 12h16 M4 18h16 M9 3h6v18H9z",
             Icon::Search => "M18 11a7 7 0 1 1-14 0a7 7 0 1 1 14 0z M20.5 20.5L16 16",
             Icon::Replace => "M4 7h12 M13 4l3 3-3 3 M20 17H8 M11 14l-3 3 3 3",
             Icon::GoToLine => "M4 12h11 M11 8l4 4-4 4 M20 5v14",
@@ -191,16 +180,10 @@ impl Icon {
                 "M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M8 4v5h7V4 M8 20v-6h8v6"
             }
             Icon::LineFeed => "M12 4v15 M7 14l5 5 5-5",
-            Icon::CarriageReturnLineFeed => "M20 5v7a3 3 0 0 1-3 3H5 M9 11l-4 4 4 4",
-            Icon::CarriageReturn => "M20 12H5 M10 7l-5 5 5 5",
             Icon::IndentSpaces => "M4 6h16 M4 18h16 M5 12h0.01 M8.5 12h0.01 M12 12h8",
             Icon::IndentTabs => "M4 6h16 M4 18h16 M4 12h6 M7.5 9l3 3-3 3 M14 12h6",
             Icon::IndentWidth => "M4 7v10 M20 7v10 M4 12h16 M8 9l-3 3 3 3 M16 9l3 3-3 3",
             Icon::Language => "M8 7l-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16",
-            Icon::DetectLanguage => {
-                "M4 20L14 10 M17 3v3 M17 9v3 M13.5 7.5H15 M19 7.5h1.5 M7 4v2 M6 5h2"
-            }
-            Icon::AllLanguages => "M9 6h11 M9 12h11 M9 18h11 M4 6h0.01 M4 12h0.01 M4 18h0.01",
             Icon::LineComment => "M11 4L7 20 M18 4l-4 16",
             Icon::BlockComment => "M7 5L3 19 M21 5l-4 14 M12 8v8 M8.5 10l7 4 M15.5 10l-7 4",
             Icon::Compare => "M3 4h7v16H3z M14 4h7v16h-7z M5.5 9h2 M5.5 13h2 M16.5 9h2 M16.5 13h2",

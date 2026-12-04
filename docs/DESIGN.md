@@ -94,16 +94,16 @@ Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 | --- | --- | --- | --- |
 | Start | Zwischenablage | Einfügen (groß), Ausschneiden, Kopieren | beschlossen |
 | Start | Verlauf | Rückgängig, Wiederholen | beschlossen |
-| Start | Auswahl | Nächstes Vorkommen (Strg+D), Alle Vorkommen (Strg+Umschalt+L), Spaltenauswahl | beschlossen |
+| Start | Auswahl | Nächstes Vorkommen (Strg+D), Alle Vorkommen (Strg+Umschalt+L); der Tooltip von „Alle Vorkommen“ nennt die Spaltenauswahl (Umschalt+Alt+Ziehen) | beschlossen |
 | Start | Suchen | Suchen (groß), Ersetzen, Gehe zu Zeile | beschlossen |
 | Start | Suchen | In Dateien suchen (im Ordner des Fensters, sonst im Ordner der Datei oder einem gewählten) | freigegeben |
 | Start | Zeilen | Duplizieren, Löschen, Sortieren, Groß/klein | freigegeben |
 | Start | Anzeigen | Dateibaum, Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
 | Start | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
 | Kodierung | Zeichensatz | aktueller Zeichensatz (groß), Neu öffnen mit …, Speichern mit … | beschlossen |
-| Kodierung | Zeilenende | LF, CRLF, CR (groß, als Auswahl; Umwandeln ist ein Undo-Schritt) | beschlossen |
+| Kodierung | Zeilenende | aktuelles Zeilenende (groß), öffnet dieselbe Auswahl wie die Statusleiste; Umwandeln ist ein Undo-Schritt | beschlossen |
 | Kodierung | Einrückung | Leerzeichen, Tabs, Breite | beschlossen |
-| Sprache | Sprache | aktuelle Sprache (groß), Automatisch erkennen, Alle Sprachen … | beschlossen |
+| Sprache | Sprache | aktuelle Sprache (groß); ihre Liste beginnt mit „Detect automatically“ | beschlossen |
 | Sprache | Kommentare | Zeile kommentieren, Block kommentieren | freigegeben |
 | Werkzeuge | Vergleichen | Mit Datei vergleichen, Mit Tab vergleichen (groß), Mit gespeicherter Fassung, Mit Zwischenablage; jede Beschriftung sagt „Compare with …“, das Icon allein reicht nicht (Tim) | beschlossen |
 | Werkzeuge | Text | Duplikate entfernen, Leerzeichen am Zeilenende entfernen, Leerzeilen entfernen | freigegeben |
@@ -113,6 +113,8 @@ Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 Tim hat am 3. Dezember 2026 freigegeben: Zeilen und Kommentare, Text-Werkzeuge und Umwandeln, In Dateien suchen, Makros. Nicht freigegeben: Zeilenumbruch und abschaltbare Zeilennummern; sie entfallen. Damit bleibt der Reiter „Werkzeuge“.
 
 Am 4. Dezember 2026 hat Tim den Reiter „Ansicht“ aufgelöst: Tab-Position und Theme stehen in den Einstellungen, weil sie selten geändert werden und das Theme später dort auch bearbeitet wird; Anzeigen und Schriftgröße sind in „Start“ aufgegangen. „Start“ ist damit rund 1700 px breit und scrollt in schmaleren Fenstern waagerecht (siehe „Aufbau“).
+
+Ebenfalls am 4. Dezember 2026 hat Tim Knöpfe gestrichen, die nur wiederholen, was einen Klick entfernt schon da ist: „Spaltenauswahl“ (zeigte nur einen Hinweis, wie man zieht; der steht jetzt im Tooltip von „Alle Vorkommen“), „Automatisch erkennen“ und „Alle Sprachen …“ (dieselbe Liste wie der große Sprachknopf) sowie die drei großen Knöpfe LF, CRLF und CR (jetzt ein Knopf mit der Auswahl der Statusleiste). Das spart in Kodierung rund 160 px.
 
 ### Verhalten
 
@@ -531,7 +533,7 @@ Die Fensterfarben dagegen werden geschoben, bis sie lesbar sind, denn für Menü
 
 - Eigene Linien-Icons im 24-px-Raster, Strichstärke 1,8 (klein) bzw. 1,7 (groß), runde Enden, Farbe = Textfarbe.
 - Im Programm als Vektorpfade (SVG-Pfaddaten, zur Build-Zeit eingebettet). Keine PNG-Dateien, kein Icon-Font, nichts wird beim Start dekodiert.
-- Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Spaltenauswahl, Leerraum (¶), Größer, Kleiner, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab, Pfeil rechts/unten und Ordner (Dateibaum, M14).
+- Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Leerraum (¶), Größer, Kleiner, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab, Pfeil rechts/unten und Ordner (Dateibaum, M14).
 - Die Pfade aus den Entwürfen sind Platzhalter. Die Icons entstehen mit Claude Design (Entscheidung im Konzept); das Logo steht (siehe „Logo“).
 
 ## Logo

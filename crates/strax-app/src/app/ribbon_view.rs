@@ -19,6 +19,7 @@ use super::App;
 use super::WindowEvent;
 use super::chrome::{Origin, Popup, TipLevel, UiEvent};
 use super::look::{self, Look};
+use super::menus::ending_name;
 use super::window_frame::{self, SYSTEM_BUTTONS_WIDTH};
 use super::workspace::{Tab, Window};
 use crate::icon::icon;
@@ -100,11 +101,14 @@ impl App {
             UiAction::ReopenWithEncoding => {
                 state.enabled &= document.is_some_and(|document| document.path().is_some());
             }
-            UiAction::LineFeed => state.on = document_eol(document) == Some(LineEnding::Lf),
-            UiAction::CarriageReturnLineFeed => {
-                state.on = document_eol(document) == Some(LineEnding::CrLf);
+            UiAction::LineEndingMenu => {
+                // As in the status bar: a file with several line endings says so.
+                state.label = document.map(|document| {
+                    document_eol(Some(document))
+                        .map_or("Mixed", ending_name)
+                        .into()
+                });
             }
-            UiAction::CarriageReturn => state.on = document_eol(document) == Some(LineEnding::Cr),
             UiAction::IndentSpaces => {
                 state.on = document.is_some_and(|document| {
                     matches!(document.indentation(), Indentation::Spaces(_))

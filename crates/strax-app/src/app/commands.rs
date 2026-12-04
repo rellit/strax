@@ -8,12 +8,12 @@ use iced::{Task, window};
 
 use strax_app::keymap::Action;
 use strax_app::restore::WindowPlan;
-use strax_app::ribbon::{COLUMN_SELECTION_HINT, RibbonTab, UiAction};
+use strax_app::ribbon::{RibbonTab, UiAction};
 use strax_app::settings_file;
 use strax_app::tabs::TabId;
 use strax_core::{
-    ClipboardText, Command, Document, Indentation, Invisibles, Language, LineEnding, Paste,
-    TextEncoding, Transform, write_file_atomically,
+    ClipboardText, Command, Document, Indentation, Invisibles, Language, Paste, TextEncoding,
+    Transform, write_file_atomically,
 };
 
 use super::chrome::{EncodingUse, Origin, Picker, Popup, TabCommand, UiEvent};
@@ -167,7 +167,8 @@ impl App {
             UiAction::SortLines => Some(Picker::SortOrder),
             UiAction::ChangeCase => Some(Picker::Case),
             UiAction::IndentWidth => Some(Picker::IndentWidth),
-            UiAction::LanguageMenu | UiAction::AllLanguages => Some(Picker::Language),
+            UiAction::LanguageMenu => Some(Picker::Language),
+            UiAction::LineEndingMenu => Some(Picker::LineEnding),
             UiAction::Base64 => Some(Picker::Base64),
             UiAction::UrlEncoding => Some(Picker::Url),
             UiAction::CompareWithActiveTab => Some(Picker::CompareTab),
@@ -203,16 +204,6 @@ impl App {
             UiAction::Undo => self.command(id, Command::Undo),
             UiAction::NextOccurrence => self.command(id, Command::AddNextOccurrence),
             UiAction::AllOccurrences => self.command(id, Command::SelectAllOccurrences),
-            UiAction::ColumnSelection => {
-                // Column selection is a drag, not a mode: the button says how.
-                if let Some(tab) = self
-                    .window_mut(id)
-                    .and_then(|window| window.tabs.active_mut())
-                {
-                    tab.notice = Some(COLUMN_SELECTION_HINT.to_owned());
-                }
-                Task::none()
-            }
             UiAction::Find => self.open_search(id, Mode::Find),
             UiAction::Replace => self.open_search(id, Mode::Replace),
             UiAction::GoToLine => self.open_search(id, Mode::GoToLine),
@@ -243,13 +234,6 @@ impl App {
                 };
                 self.set_settings(&[("show_line_endings", Some(value))])
             }
-            UiAction::LineFeed => self.command(id, Command::ConvertLineEndings(LineEnding::Lf)),
-            UiAction::CarriageReturnLineFeed => {
-                self.command(id, Command::ConvertLineEndings(LineEnding::CrLf))
-            }
-            UiAction::CarriageReturn => {
-                self.command(id, Command::ConvertLineEndings(LineEnding::Cr))
-            }
             UiAction::IndentSpaces | UiAction::IndentTabs => {
                 let width = self
                     .active_document(id)
@@ -260,10 +244,6 @@ impl App {
                     Indentation::Spaces(width)
                 };
                 self.command(id, Command::ConvertIndentation(indentation))
-            }
-            UiAction::DetectLanguage => {
-                self.choose_language(id, None);
-                Task::none()
             }
             UiAction::ToggleLineComment => self.command(id, Command::ToggleLineComment),
             UiAction::ToggleBlockComment => self.command(id, Command::ToggleBlockComment),
