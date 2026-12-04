@@ -1,4 +1,9 @@
-# Strax
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/strax-logo-dark.svg">
+    <img alt="Strax" src="assets/logo/strax-logo.svg" width="160">
+  </picture>
+</h1>
 
 **The image viewer among text editors.** Double-click a file, and you can type
 in under 150 ms.
@@ -74,14 +79,20 @@ Available in the 0.1 work in progress:
 - Syntax colours for 20 languages with tree-sitter, parsed in the
   background. The grammars are WebAssembly files loaded at run time, so
   you can add your own.
-- Search and replace with regular expressions, find in files, go to line.
+- Search and replace with regular expressions, find in files (in the
+  open folder or any folder you pick), go to line.
 - Line tools, comments, text tools (remove duplicates, trailing spaces,
   empty lines), Base64, URL encoding, JSON formatting, macros.
 - Side-by-side comparison of two files, the saved version or the
   clipboard, live while you edit, with taking blocks over.
 - Folder with a file tree, quick open (Ctrl+P).
-- Invisible characters, font zoom, three built-in themes (light, dark, high
-  contrast) and your own theme files.
+- Invisible characters, font zoom, three own themes (light, dark, high
+  contrast), 14 popular free ones (Catppuccin, Dracula, Nord, Gruvbox,
+  Solarized, One Dark, Tokyo Night, Rosé Pine) and your own theme files.
+  The logo in the header takes the theme's colours.
+- A settings dialog for everyday settings; `settings.toml` stays the source
+  and changes take effect at once.
+- Its own title bar: the header with the ribbon tabs is the title bar.
 - Several windows, one running instance, crash recovery for unsaved text.
 - Remote mode without animations and shadows for remote desktop and VMs.
 
@@ -146,7 +157,7 @@ Ctrl stands for Cmd on macOS.
 | Ctrl+Shift+8 | show invisible characters |
 | F7, Shift+F7, Alt+Right / Left | next / previous difference, take a block over |
 | Ctrl+F1, Alt | collapse the ribbon, show KeyTips |
-| Ctrl+, | settings |
+| Ctrl+, | settings dialog |
 
 The ribbon shows every command with its shortcut in a tooltip; the full
 table, per system, is in

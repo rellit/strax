@@ -21,7 +21,7 @@ each milestone.
 - Themes (light, dark, high contrast) and theme files with `extends`.
 - Syntax highlighting for 20 languages with tree-sitter; the grammars are
   WebAssembly folders loaded at run time (`cargo xtask build-grammars`).
-- Window with header, File menu, ribbon (collapsible with Ctrl+F1, KeyTips
+- Window with header, menu, ribbon (collapsible with Ctrl+F1, KeyTips
   with Alt), tabs at the top, left or right, and a status bar whose fields
   open their choices.
 - Several windows, a single running instance that takes over files from
@@ -34,3 +34,28 @@ each milestone.
   placeholders, word and character marks, an overview bar, F7 and
   Shift+F7, and taking blocks over with Alt+arrows.
 - `settings.toml` with live reload and a separate session state.
+- The logo: in the header it is the menu button and takes the colours of
+  the theme; the README shows it in light and dark.
+- A settings dialog (Ctrl+, or Menu › Settings) for appearance, editor and
+  start-up; every change is written to `settings.toml` at once.
+- 14 popular free themes: Catppuccin Latte, Frappé, Macchiato and Mocha,
+  Dracula, Nord, Gruvbox Dark and Light, Solarized Dark and Light, One
+  Dark, Tokyo Night, Rosé Pine and Rosé Pine Dawn. Theme files can extend
+  them.
+- Find in files without an open folder: it searches the folder of the
+  active file or the home folder, and a button picks another folder.
+- An own title bar: the header moves and maximises the window, the edges
+  resize it, and minimise, maximise and close sit in the top right corner.
+  On macOS the system's buttons stay.
+
+### Changed
+
+- Light and dark take their accent from the blue of the logo instead of
+  indigo.
+- The logo replaces the File button as the menu button.
+- The View tab of the ribbon is merged into Home. Theme and tab position
+  moved to the settings dialog, and the light/dark button in the header is
+  gone.
+- The file tree runs from the ribbon to the status bar; the tab bar sits
+  above the text only.
+- The compare buttons say "Compare with …" next to their icons.

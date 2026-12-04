@@ -86,6 +86,8 @@ M10 und M12 (Kopfzeile, Menüband, Menüs, Tabs, Statusleiste, Dialoge, Themes) 
 
 M14 (Dateibaum, Schnell öffnen, In Dateien suchen) vergrößert das Programm um 478 208 Bytes (21 925 424 → 22 403 632, +2,2 %, Linux x86_64, Release, Commit ac1299b gegen cf5fcf1). Neue Abhängigkeiten kommen nicht dazu: Ordner lesen und durchsuchen übernimmt das schon vorhandene ignore im Kern, Änderungen meldet notify.
 
+M16 (Logo, Einstellungsdialog, 14 mitgelieferte Themes, eigene Titelleiste) vergrößert das Programm um 124 288 Bytes (22 658 512 → 22 782 800, +0,55 %, Linux x86_64, Release, Commit 26a5e6b gegen d48b868). Neue Abhängigkeiten kommen nicht dazu: Fensterknöpfe, Ziehen und Größe ändern bietet iced selbst (`window::drag`, `drag_resize`, `toggle_maximize`), der Ordnerdialog ist das schon vorhandene rfd.
+
 iced läuft **ohne** Standard-Features. Eingeschaltet: `wgpu`, `tiny-skia`, `crisp`, `thread-pool`, `x11`, `wayland`, `advanced`, `canvas` (Icons, siehe lyon oben). Bewusst weggelassen:
 
 - `linux-theme-detection`: fragt beim Start über D-Bus das Systemthema ab (Crate mundy, Apache-2.0) und wartet dafür bis zu 200 ms – Startzeit und weitere Abhängigkeiten. Hell/Dunkel nach System (M12, `theme_light`/`theme_dark`) kommt ohne sie aus: Unter Windows und macOS meldet winit das Erscheinungsbild (`iced::system::theme`, `theme_changes`), unter Linux fragt Strax erst nach dem ersten Frame das xdg-desktop-portal über das Programm `gdbus` (ein Aufruf, für Änderungen `gdbus monitor`; `crates/strax-app/src/appearance.rs`). Ohne `gdbus` oder Portal bleibt `theme` maßgeblich.
@@ -101,7 +103,7 @@ Die Oberflächenschrift wird nicht mitgeliefert: Strax liest genau eine Datei de
 
 ## Farbpaletten (im Programm)
 
-Die 14 mitgelieferten Themes (docs/DESIGN.md, „Mitgelieferte Themes“) übernehmen die veröffentlichten Farbwerte, keinen Code. Alle stehen unter MIT; die Hinweise stehen in `about.hbs` und damit in `THIRD-PARTY-LICENSES.html`. Größe: 14 Paletten zu je 14 Farben plus Ableitung, zusammen wenige Kilobyte; nichts davon läuft vor dem ersten Frame, außer das gewählte Theme ist eines davon (dann eine Ableitung, Mikrosekunden).
+Die 14 mitgelieferten Themes (docs/DESIGN.md, „Mitgelieferte Themes“) übernehmen die veröffentlichten Farbwerte, keinen Code. Alle stehen unter MIT; die Hinweise stehen in `about.hbs` und damit in `THIRD-PARTY-LICENSES.html`. Vor dem ersten Frame läuft davon nur etwas, wenn das gewählte Theme eines davon ist: Dann wird seine Palette einmal abgeleitet. Größe: siehe M16 unter „strax-app“.
 
 | Themes | Quelle der Werte | Lizenz |
 | --- | --- | --- |
