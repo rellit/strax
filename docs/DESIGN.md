@@ -45,7 +45,7 @@ Begründung in Tims Worten: A ist optisch am schönsten, das Menü aus B wird ge
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-Kopfzeile, Menüband und Tableiste (oben) teilen sich eine Fläche in der Farbe `ui.chrome`. Das Menüband liegt darin als abgerundete Karte. Der Editor hat die Farbe `editor.background` und ist die größte Fläche. Bei Tabs links oder rechts entfällt die Tableiste; an der gewählten Seite erscheint eine Tab-Spalte. Hat das Fenster einen Ordner, kann auf der anderen Seite der Dateibaum stehen (siehe „Ordner“).
+Kopfzeile, Menüband und Tableiste (oben) teilen sich eine Fläche in der Farbe `ui.chrome`. Unter dem Menüband teilt sich das Fenster in Spalten: Dateibaum und Tab-Spalte (wenn da) reichen bis zur Statusleiste, die Tableiste steht nur über dem Text. Das Menüband liegt darin als abgerundete Karte. Der Editor hat die Farbe `editor.background` und ist die größte Fläche. Bei Tabs links oder rechts entfällt die Tableiste; an der gewählten Seite erscheint eine Tab-Spalte. Hat das Fenster einen Ordner, kann auf der anderen Seite der Dateibaum stehen (siehe „Ordner“).
 
 Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 100 %), mit eingeklapptem Menüband rund 650 px.
 
@@ -148,6 +148,7 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 ### Dateibaum
 
 - Eigene Spalte, 236 px breit wie die Tab-Spalte, Fläche `ui.chrome`, 1-px-Linie zum Editor, Innenabstand 10 px oben und unten, 8 px seitlich.
+- **Höhe:** vom Menüband bis zur Statusleiste. Bei Tabs oben steht die Tableiste nur über dem Text, nicht über dem Baum; der Ordnername steht auf einer Höhe mit den Tabs (Tim, 4. Dezember 2026: „die volle Höhe haben und nicht unter den Tabs sitzen“). Die 1-px-Linie unter der Tableiste reicht ebenfalls nur über den Text.
 - **Seite:** gegenüber der Tab-Spalte. Tabs oben oder rechts: Baum links. Tabs links: Baum rechts. Baum und Tabs teilen sich nie eine Spalte.
 - **Kopf:** Ordnername (Schrift 600) und ein ×-Knopf (28 px), der den Baum ausblendet.
 - **Zeilen:** 14 px Einzug je Ebene. Ordner mit Pfeil (zu ›, auf ⌄; 16 px) und Schrift 500; Dateien in Schrift 400 ohne Pfeil, dessen Platz frei bleibt, damit die Namen einer Ebene bündig stehen. Ordner, die nicht gelesen werden können, gedämpft. Reihenfolge: Ordner zuerst, dann Dateien, je nach Name ohne Groß-/Kleinschreibung.

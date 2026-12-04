@@ -3,7 +3,7 @@
 //! bar at the bottom, and a dialog over everything when a question is open.
 //! With the tabs left or right, a column beside the text replaces the bar.
 
-use iced::widget::{Column, Row, Space, Stack, container, text};
+use iced::widget::{Column, Row, Space, Stack, column, container, text};
 use iced::{Element, Font, Length, window};
 
 use strax_core::TabPosition;
@@ -126,16 +126,21 @@ impl App {
         };
         page = page.push(ribbon);
         let position = self.settings.tab_position;
-        page = page.push(match position {
+        // The tab bar sits above the text only; the file tree beside it
+        // runs from the ribbon down to the status bar.
+        let tab_bar = match position {
             TabPosition::Top if shaped => self.tab_bar(window, look),
             TabPosition::Top => Space::new().height(look::TAB_BAR_HEIGHT).into(),
             _ => Space::new().into(),
-        });
+        };
         let line = container(Space::new())
             .width(Length::Fill)
             .height(1)
             .style(move |_| look.fill(look.border));
-        let column = |side: TabPosition| -> Element<'_, WindowEvent> {
+        let text_column = column![tab_bar, line, editor]
+            .width(Length::Fill)
+            .height(Length::Fill);
+        let tab_column = |side: TabPosition| -> Element<'_, WindowEvent> {
             if position == side && shaped {
                 self.tab_column(window, look)
             } else {
@@ -145,11 +150,11 @@ impl App {
         let middle = Row::new()
             .height(Length::Fill)
             .push(self.file_tree_column(window, TabPosition::Left, look))
-            .push(column(TabPosition::Left))
-            .push(editor)
-            .push(column(TabPosition::Right))
+            .push(tab_column(TabPosition::Left))
+            .push(text_column)
+            .push(tab_column(TabPosition::Right))
             .push(self.file_tree_column(window, TabPosition::Right, look));
-        page = page.push(line).push(middle);
+        page = page.push(middle);
         page = page.push(if shaped {
             self.status_bar(window, look)
         } else {
