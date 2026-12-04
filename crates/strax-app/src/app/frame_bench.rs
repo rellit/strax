@@ -51,7 +51,10 @@ pub struct FrameBench {
 impl FrameBench {
     /// The benchmark the environment asks for, if any.
     pub fn from_env() -> Option<Self> {
-        let scenario = match std::env::var(SCENARIO_VARIABLE).ok()?.as_str() {
+        let scenario = std::env::var(SCENARIO_VARIABLE).ok()?;
+        // The result goes to the terminal the benchmark was started from.
+        crate::console::attach();
+        let scenario = match scenario.as_str() {
             "zoom" => Scenario::Zoom,
             "scroll" => Scenario::Scroll,
             "cursors" => Scenario::Cursors,

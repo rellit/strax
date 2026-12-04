@@ -60,7 +60,10 @@ pub struct FolderBench {
 impl FolderBench {
     /// The measurement the environment asks for, if any.
     pub fn from_env() -> Option<Self> {
-        let scenario = match std::env::var(SCENARIO_VARIABLE).ok()?.as_str() {
+        let scenario = std::env::var(SCENARIO_VARIABLE).ok()?;
+        // The result goes to the terminal the benchmark was started from.
+        crate::console::attach();
+        let scenario = match scenario.as_str() {
             "quick-open" => Scenario::QuickOpen,
             "find" => Scenario::Find,
             other => {

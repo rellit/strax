@@ -1,6 +1,16 @@
 //! Strax: a lean text editor that starts in under 150 ms.
 
+// A GUI program on Windows: otherwise Windows opens a console window beside
+// the editor whenever it starts from the Start menu, by double-click or
+// through "Open with". Output for a terminal goes through `console::attach`.
+// Debug builds and tests keep their console for development.
+#![cfg_attr(
+    all(windows, not(debug_assertions), not(test)),
+    windows_subsystem = "windows"
+)]
+
 mod app;
+mod console;
 mod editor;
 mod focus_area;
 mod fonts;
@@ -81,6 +91,10 @@ fn main() -> iced::Result {
     let clock = Clock::start();
     let t_main = Instant::now();
     let args = arguments();
+    if args.verbose || args.bench {
+        // Both write to the terminal while the editor runs.
+        console::attach();
+    }
     let folders = Folders::locate(&app_name());
     let read = read_settings(folders.as_ref());
     let diff = args
@@ -186,6 +200,7 @@ fn arguments() -> Args {
     match Args::parse(std::env::args_os().skip(1)) {
         Ok(args) => args,
         Err(Exit { message, code }) => {
+            console::attach();
             if code == 0 {
                 println!("{message}");
             } else {
