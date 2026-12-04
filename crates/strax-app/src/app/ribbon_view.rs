@@ -1,6 +1,6 @@
 //! The header and the ribbon (docs/DESIGN.md, "Kopfzeile", "Menüband"):
-//! logo, menu button, ribbon tabs, the active file and the buttons on the
-//! right; below it the ribbon card with the groups of the chosen tab. Only
+//! the logo as the menu button, ribbon tabs, the active file and the
+//! buttons on the right; below it the ribbon card with the groups of the chosen tab. Only
 //! the chosen tab is built; tooltips are laid out when they open.
 
 use std::time::Duration;
@@ -143,8 +143,8 @@ impl App {
         state
     }
 
-    /// Header: logo, menu button, ribbon tabs, the file, and the buttons on
-    /// the right. With the ribbon collapsed and opened, the ribbon hangs below.
+    /// Header: the logo as the menu button, ribbon tabs, the file, and the
+    /// buttons on the right. With the ribbon collapsed and opened, the ribbon hangs below.
     pub(super) fn header<'a>(&'a self, window: &'a Window, look: Look) -> Element<'a, WindowEvent> {
         let chrome = &window.chrome;
         let tips = chrome
@@ -154,8 +154,7 @@ impl App {
         let mut left = Row::new()
             .spacing(6)
             .align_y(Alignment::Center)
-            .push(container(logo_mark::mark(LOGO_HEIGHT, look.mark_colors())).padding([0, 4]));
-        left = left.push(self.menu_button(window, look, tips.is_some()));
+            .push(self.menu_button(window, look, tips.is_some()));
         for tab in RibbonTab::ALL {
             let chosen =
                 tab == chrome.ribbon_tab && (!self.session.ribbon_collapsed || chrome.peek);
@@ -245,7 +244,7 @@ impl App {
             .into()
     }
 
-    /// The menu button: three lines, flat like the buttons on the right,
+    /// The menu button: the logo mark, flat like the buttons on the right,
     /// pressed while its menu is open (DESIGN.md, "Das Menü").
     fn menu_button<'a>(
         &'a self,
@@ -261,18 +260,19 @@ impl App {
             _ => None,
         };
         let open = popup.is_some();
-        let press =
-            button(container(icon(Icon::Menu, HEADER_ICON, look.text)).center(Length::Fill))
-                .width(HEADER_BUTTON)
-                .height(HEADER_BUTTON)
-                .on_press(ui(UiEvent::Toggle(Popup::Menu { recent: false })))
-                .style(move |_, status| {
-                    let mut style = look.flat_button(status, 10.0, false, false);
-                    if open {
-                        style.background = Some(look.tab_hover.into());
-                    }
-                    style
-                });
+        let press = button(
+            container(logo_mark::mark(LOGO_HEIGHT, look.mark_colors())).center_y(Length::Fill),
+        )
+        .padding([0, 7])
+        .height(HEADER_BUTTON)
+        .on_press(ui(UiEvent::Toggle(Popup::Menu { recent: false })))
+        .style(move |_, status| {
+            let mut style = look.flat_button(status, 10.0, false, false);
+            if open {
+                style.background = Some(look.tab_hover.into());
+            }
+            style
+        });
         let press = key_tip(press.into(), tip.then_some(MENU_KEY_TIP), look);
         // A tooltip below the open button would cover the menu.
         let press = if open {

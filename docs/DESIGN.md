@@ -32,7 +32,7 @@ Begründung in Tims Worten: A ist optisch am schönsten, das Menü aus B wird ge
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────┐
-│ ▣ ☰  Start  Kodierung  Sprache  Werkzeuge                  server.js    ⌕ ⌃ │  Kopfzeile   54 px
+│ ▣  Start  Kodierung  Sprache  Werkzeuge                    server.js    ⌕ ⌃ │  Kopfzeile   54 px
 │ ╭───────────────────────────────────────────────────────────────────────╮ │
 │ │ Zwischenablage │ Verlauf │ Auswahl │ Suchen …                           │ │  Menüband   118 px (+10 Rand)
 │ ╰───────────────────────────────────────────────────────────────────────╯ │
@@ -51,7 +51,7 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 
 ## Kopfzeile
 
-- Von links: Logo (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), der Menüknopf ☰, die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen und Menüband ein-/ausklappen.
+- Von links: das Logo als Menüknopf (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen und Menüband ein-/ausklappen.
 - Einen Knopf Hell/Dunkel gibt es nicht mehr (Tim, 4. Dezember 2026: „das ist Theming“); das Theme wählt man in den Einstellungen.
 - Der aktive Reiter ist eine Pille in `ui.ribbon` mit 1-px-Rand, inaktive Reiter sind Text in `ui.text_muted`.
 - Die Kopfzeile dient als Titelleiste: Ziehen verschiebt das Fenster, Doppelklick maximiert. Fensterknöpfe plattformgerecht: Windows und Linux rechts, macOS links (Ampel), dann rückt das Logo nach rechts.
@@ -59,7 +59,7 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 
 ### Das Menü
 
-Der Menüknopf ☰ öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Er ist ein flacher 42-px-Knopf wie Suchen rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier ein in Akzentfarbe gefüllter Knopf **Datei**; neben den Reiter-Pillen sah er aus wie ein gewählter Reiter (Tim).
+Das Logo ist der Menüknopf und öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Es ist ein flacher Knopf, 42 px hoch wie Suchen rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier erst ein in Akzentfarbe gefüllter Knopf **Datei**, der neben den Reiter-Pillen wie ein gewählter Reiter aussah, dann kurz ein Knopf ☰ neben dem Logo. Auf Tims Wunsch ist seither das Logo selbst der Menüknopf.
 
 Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Beenden
 
