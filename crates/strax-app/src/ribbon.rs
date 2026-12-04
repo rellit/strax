@@ -1,4 +1,4 @@
-//! What the ribbon and the File menu offer (docs/DESIGN.md, "Menüband" and
+//! What the ribbon and the menu offer (docs/DESIGN.md, "Menüband" and
 //! "Das Datei-Menü"), as fixed data: tabs, groups, buttons with icon, key
 //! tip, shortcut and a sentence of explanation. Only groups that are
 //! decided ("beschlossen") or approved ("freigegeben") are here; line
@@ -67,8 +67,8 @@ impl RibbonTab {
     }
 }
 
-/// The key tip of the File button.
-pub const FILE_KEY_TIP: &str = "F";
+/// The key tip of the menu button.
+pub const MENU_KEY_TIP: &str = "F";
 
 /// How to select a column. Column selection is a drag, not a mode, so its
 /// button explains it instead of switching something on.
@@ -78,11 +78,11 @@ pub const COLUMN_SELECTION_HINT: &str = if cfg!(target_os = "macos") {
     "Drag with Shift+Alt held, or with the middle mouse button, to select a rectangle across lines."
 };
 
-/// What a button of the ribbon, an entry of the File menu or a field of the
+/// What a button of the ribbon, an entry of the menu or a field of the
 /// status bar asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UiAction {
-    // File menu
+    // Menu
     New,
     Open,
     OpenRecent,
@@ -264,7 +264,7 @@ impl Shortcut {
     }
 }
 
-/// One button of the ribbon or entry of the File menu.
+/// One button of the ribbon or entry of the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Item {
     pub action: UiAction,
@@ -866,8 +866,8 @@ const TOOLS: &[Group] = &[
     },
 ];
 
-/// The File menu, top to bottom. `None` is a separator line.
-pub const FILE_MENU: &[Option<Item>] = &[
+/// The menu, top to bottom. `None` is a separator line.
+pub const MENU: &[Option<Item>] = &[
     Some(small(
         UiAction::New,
         "New",
@@ -976,9 +976,9 @@ pub const FILE_MENU: &[Option<Item>] = &[
     )),
 ];
 
-/// The entries of the File menu without separators.
-pub fn file_menu_items() -> impl Iterator<Item = &'static Item> {
-    FILE_MENU.iter().flatten()
+/// The entries of the menu without separators.
+pub fn menu_items() -> impl Iterator<Item = &'static Item> {
+    MENU.iter().flatten()
 }
 
 /// Key tips while some letters are typed: the items whose tip starts with
@@ -1091,12 +1091,9 @@ mod tests {
         for tab in RibbonTab::ALL {
             check(tab.name(), tab.items().map(|item| item.key_tip).collect());
         }
-        check(
-            "File menu",
-            file_menu_items().map(|item| item.key_tip).collect(),
-        );
+        check("menu", menu_items().map(|item| item.key_tip).collect());
         let mut header: Vec<&str> = RibbonTab::ALL.iter().map(|tab| tab.key_tip()).collect();
-        header.push(FILE_KEY_TIP);
+        header.push(MENU_KEY_TIP);
         check("header", header);
     }
 

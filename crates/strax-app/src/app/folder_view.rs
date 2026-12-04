@@ -1,4 +1,4 @@
-//! The folder of a window (File › Open folder) and the three ways to work
+//! The folder of a window (Menu › Open folder) and the three ways to work
 //! with it: the file tree beside the text, quick open (Ctrl+P) and find in
 //! files (Ctrl+Shift+F). This module keeps their state per window and
 //! decides where keys go while one of them has the focus; the parts live

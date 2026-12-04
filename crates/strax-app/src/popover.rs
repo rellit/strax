@@ -1,4 +1,4 @@
-//! A widget with a popup next to it: the File menu, the pickers of the
+//! A widget with a popup next to it: the menu, the pickers of the
 //! ribbon and the status bar, context menus, and the ribbon that opens
 //! over the text while it is collapsed.
 //!

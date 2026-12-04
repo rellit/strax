@@ -221,7 +221,7 @@ pub fn bench_startup(args: &[String]) -> Result<(), String> {
 
 /// Configuration and data folders of Strax for a benchmark, under
 /// `target/<name>`, emptied before each benchmark. The configuration
-/// folder holds the settings template, as after File › Settings: every
+/// folder holds the settings template, as after Menu › Settings: every
 /// value is read, none changed.
 pub struct Folders {
     pub root: PathBuf,

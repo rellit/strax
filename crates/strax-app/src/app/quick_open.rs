@@ -1,4 +1,4 @@
-//! Quick open (Ctrl+P, File › Quick open): a card at the top of the window
+//! Quick open (Ctrl+P, Menu › Quick open): a card at the top of the window
 //! with a field and the files that match what is typed, best first. With a
 //! folder these are the files below it, listed on a thread each time quick
 //! open opens (the last list stays usable meanwhile); without a folder the

@@ -1,5 +1,5 @@
 //! The header and the ribbon (docs/DESIGN.md, "Kopfzeile", "Menüband"):
-//! logo, File button, ribbon tabs, the active file and the buttons on the
+//! logo, menu button, ribbon tabs, the active file and the buttons on the
 //! right; below it the ribbon card with the groups of the chosen tab. Only
 //! the chosen tab is built; tooltips are laid out when they open.
 
@@ -12,7 +12,7 @@ use iced::widget::{
 use iced::{Alignment, Element, Length, Padding, Vector};
 
 use strax_app::icons::Icon;
-use strax_app::ribbon::{FILE_KEY_TIP, Group, Item, ItemSize, RibbonTab, UiAction};
+use strax_app::ribbon::{Group, Item, ItemSize, MENU_KEY_TIP, RibbonTab, UiAction};
 use strax_core::{Document, Indentation, LineEnding, Settings};
 
 use super::App;
@@ -173,7 +173,7 @@ impl App {
             .spacing(6)
             .align_y(Alignment::Center)
             .push(container(logo_mark::mark(LOGO_HEIGHT, look.mark_colors())).padding([0, 4]));
-        left = left.push(self.file_button(window, look, tips.is_some()));
+        left = left.push(self.menu_button(window, look, tips.is_some()));
         for tab in RibbonTab::ALL {
             let chosen =
                 tab == chrome.ribbon_tab && (!self.session.ribbon_collapsed || chrome.peek);
@@ -275,13 +275,13 @@ impl App {
             .into()
     }
 
-    fn file_button<'a>(
+    fn menu_button<'a>(
         &'a self,
         window: &'a Window,
         look: Look,
         tip: bool,
     ) -> Element<'a, WindowEvent> {
-        let open = matches!(window.chrome.popup, Some(Popup::FileMenu { .. }));
+        let open = matches!(window.chrome.popup, Some(Popup::Menu { .. }));
         let file = button(
             text("File")
                 .font(look.weight(Weight::Semibold))
@@ -289,16 +289,16 @@ impl App {
                 .color(look.accent_on),
         )
         .padding([8, 16])
-        .on_press(ui(UiEvent::Toggle(Popup::FileMenu { recent: false })))
+        .on_press(ui(UiEvent::Toggle(Popup::Menu { recent: false })))
         .style(move |_, status| look.accent_button(status, 10.0));
-        let popup = if let Some(Popup::Picker(picker, Origin::FileMenu)) = &window.chrome.popup {
-            Some(self.picker(window, *picker, Origin::FileMenu, look))
+        let popup = if let Some(Popup::Picker(picker, Origin::Menu)) = &window.chrome.popup {
+            Some(self.picker(window, *picker, Origin::Menu, look))
         } else if open {
-            Some(self.file_menu(window, look))
+            Some(self.main_menu(window, look))
         } else {
             None
         };
-        let file = Popover::new(key_tip(file.into(), tip.then_some(FILE_KEY_TIP), look))
+        let file = Popover::new(key_tip(file.into(), tip.then_some(MENU_KEY_TIP), look))
             .popup(popup)
             .on_dismiss(ui(UiEvent::Dismiss));
         file.into()

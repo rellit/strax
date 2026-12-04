@@ -1,4 +1,4 @@
-//! What the ribbon, the File menu, the pickers, the status bar and the tab
+//! What the ribbon, the menu, the pickers, the status bar and the tab
 //! bar ask for: commands on the active document, files, settings written to
 //! settings.toml, the clipboard and macros.
 
@@ -124,9 +124,9 @@ impl App {
         };
         let chrome = &mut window.chrome;
         chrome.popup = match (&chrome.popup, popup) {
-            // The submenu opens and closes inside the open File menu.
-            (Some(Popup::FileMenu { recent }), Popup::FileMenu { recent: true }) => {
-                Some(Popup::FileMenu { recent: !recent })
+            // The submenu opens and closes inside the open menu.
+            (Some(Popup::Menu { recent }), Popup::Menu { recent: true }) => {
+                Some(Popup::Menu { recent: !recent })
             }
             (Some(open), popup) if *open == popup => None,
             (_, popup) => Some(popup),
@@ -134,7 +134,7 @@ impl App {
         if chrome
             .key_tips
             .as_ref()
-            .is_some_and(|tips| tips.level != super::chrome::TipLevel::FileMenu)
+            .is_some_and(|tips| tips.level != super::chrome::TipLevel::Menu)
         {
             chrome.key_tips = None;
             chrome.focus = None;
@@ -147,9 +147,7 @@ impl App {
             return;
         };
         let origin = match window.chrome.popup {
-            Some(Popup::FileMenu { .. }) | Some(Popup::Picker(_, Origin::FileMenu)) => {
-                Origin::FileMenu
-            }
+            Some(Popup::Menu { .. }) | Some(Popup::Picker(_, Origin::Menu)) => Origin::Menu,
             _ => Origin::Ribbon(action),
         };
         window.chrome.key_tips = None;
@@ -160,7 +158,7 @@ impl App {
     fn on_ui_action(&mut self, id: window::Id, action: UiAction) -> Task<Message> {
         let picker = match action {
             UiAction::OpenRecent => {
-                self.toggle_popup(id, Popup::FileMenu { recent: true });
+                self.toggle_popup(id, Popup::Menu { recent: true });
                 return Task::none();
             }
             UiAction::SaveWithEncoding => Some(Picker::Encoding(EncodingUse::Save)),

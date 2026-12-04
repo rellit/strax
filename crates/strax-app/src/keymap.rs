@@ -84,7 +84,7 @@ pub enum Action {
     SwitchTabRecent { backward: bool },
     /// Ctrl+PageDown and Ctrl+PageUp: order of the bar.
     SwitchTabInBar { backward: bool },
-    /// Ctrl+Comma: File › Settings opens settings.toml as a tab.
+    /// Ctrl+Comma: Menu › Settings opens settings.toml as a tab.
     OpenSettings,
     /// Ctrl+Plus (also Ctrl+= and Ctrl+wheel up): larger editor text.
     ZoomIn,

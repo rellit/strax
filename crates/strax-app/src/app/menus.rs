@@ -1,4 +1,4 @@
-//! Menus and pickers: the File menu with its recent files, the small
+//! Menus and pickers: the menu with its recent files, the small
 //! choices of the ribbon and the status bar (character set, language, line
 //! ending, indentation …), the context menu of a tab and the list of all
 //! tabs. They are built only while open.
@@ -9,7 +9,7 @@ use iced::{Alignment, Element, Length};
 
 use strax_app::icons::Icon;
 use strax_app::paths;
-use strax_app::ribbon::{FILE_MENU, Item, UiAction};
+use strax_app::ribbon::{Item, MENU, UiAction};
 use strax_app::tabs::{TabId, folder_hints};
 use strax_core::{Case, Indentation, Language, LineEnding, TextEncoding, Transform};
 
@@ -150,19 +150,19 @@ fn card_up_to<'a>(
 }
 
 impl App {
-    /// The File menu (DESIGN.md, "Das Datei-Menü").
-    pub(super) fn file_menu<'a>(
+    /// The menu (DESIGN.md, "Das Datei-Menü").
+    pub(super) fn main_menu<'a>(
         &'a self,
         window: &'a Window,
         look: Look,
     ) -> Element<'a, WindowEvent> {
-        let recent_open = matches!(window.chrome.popup, Some(Popup::FileMenu { recent: true }));
+        let recent_open = matches!(window.chrome.popup, Some(Popup::Menu { recent: true }));
         let tips = window
             .chrome
             .key_tips
             .as_ref()
-            .filter(|tips| tips.level == TipLevel::FileMenu);
-        let entries = FILE_MENU
+            .filter(|tips| tips.level == TipLevel::Menu);
+        let entries = MENU
             .iter()
             .map(|entry| match entry {
                 None => separator(look),
@@ -170,11 +170,11 @@ impl App {
                     let tip = tips
                         .filter(|tips| item.key_tip.starts_with(tips.typed.as_str()))
                         .map(|_| item.key_tip);
-                    self.file_entry(window, item, tip, look)
+                    self.menu_entry(window, item, tip, look)
                 }
             })
             .collect();
-        // The File menu is short enough to show whole; only the window
+        // The menu is short enough to show whole; only the window
         // limits it.
         let menu = card_up_to(entries, MENU_WIDTH, f32::INFINITY, look);
         if !recent_open {
@@ -184,7 +184,7 @@ impl App {
         // their entry. As a popup of their own they would be an overlay in
         // an overlay, and iced then takes the cursor position only from the
         // inner one: the menu would let clicks and hovering through.
-        let recent_entry = FILE_MENU
+        let recent_entry = MENU
             .iter()
             .position(|entry| entry.is_some_and(|item| item.action == UiAction::OpenRecent))
             .unwrap_or(0);
@@ -197,7 +197,7 @@ impl App {
         .into()
     }
 
-    fn file_entry<'a>(
+    fn menu_entry<'a>(
         &'a self,
         window: &'a Window,
         item: &'a Item,
@@ -206,7 +206,7 @@ impl App {
     ) -> Element<'a, WindowEvent> {
         let state = self.item_state(window, item.action);
         let event = match item.action {
-            UiAction::OpenRecent => Some(ui(UiEvent::Toggle(Popup::FileMenu { recent: true }))),
+            UiAction::OpenRecent => Some(ui(UiEvent::Toggle(Popup::Menu { recent: true }))),
             _ => state.enabled.then(|| ui(UiEvent::Action(item.action))),
         };
         let hint = match item.action {
@@ -244,7 +244,7 @@ impl App {
         card(entries, 420.0, look)
     }
 
-    /// A picker of the ribbon, the status bar or the File menu.
+    /// A picker of the ribbon, the status bar or the menu.
     pub(super) fn picker<'a>(
         &'a self,
         window: &'a Window,

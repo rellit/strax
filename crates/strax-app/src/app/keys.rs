@@ -1,13 +1,13 @@
 //! Keys for the chrome (docs/DESIGN.md, "Verhalten"): Ctrl+F1 collapses
 //! the ribbon; tapping Alt (Ctrl+F2 on macOS, where Alt types characters)
-//! shows key tips on the File button and the ribbon tabs, then on the
+//! shows key tips on the menu button and the ribbon tabs, then on the
 //! buttons of the chosen tab. Arrow keys move the focus between buttons,
 //! Tab between groups, Enter or Space presses the focused button.
 
 use iced::keyboard::{self, Key, key::Named};
 use iced::{Task, window};
 
-use strax_app::ribbon::{FILE_KEY_TIP, KeyTipMatch, RibbonTab, file_menu_items, match_key_tip};
+use strax_app::ribbon::{KeyTipMatch, MENU_KEY_TIP, RibbonTab, match_key_tip, menu_items};
 
 use super::chrome::{KeyTips, Popup, TipLevel};
 use super::{App, Message};
@@ -161,10 +161,10 @@ impl App {
         };
         match tips.level {
             TipLevel::Header => {
-                if tips.typed == FILE_KEY_TIP {
-                    tips.level = TipLevel::FileMenu;
+                if tips.typed == MENU_KEY_TIP {
+                    tips.level = TipLevel::Menu;
                     tips.typed.clear();
-                    chrome.popup = Some(Popup::FileMenu { recent: false });
+                    chrome.popup = Some(Popup::Menu { recent: false });
                 } else if let Some(tab) = RibbonTab::ALL
                     .into_iter()
                     .find(|tab| tab.key_tip() == tips.typed)
@@ -189,7 +189,7 @@ impl App {
                     Task::none()
                 }
             },
-            TipLevel::FileMenu => match match_key_tip(file_menu_items(), &tips.typed) {
+            TipLevel::Menu => match match_key_tip(menu_items(), &tips.typed) {
                 KeyTipMatch::Complete(item) => {
                     let action = item.action;
                     self.on_ui(id, super::chrome::UiEvent::Action(action))

@@ -50,7 +50,7 @@ impl Chrome {
 /// A menu or picker that is open.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Popup {
-    FileMenu {
+    Menu {
         /// The "Open recent" submenu is open.
         recent: bool,
     },
@@ -66,8 +66,8 @@ pub enum Popup {
 pub enum Origin {
     Ribbon(UiAction),
     StatusBar,
-    /// An entry of the File menu; the picker opens at the File button.
-    FileMenu,
+    /// An entry of the menu; the picker opens at the menu button.
+    Menu,
 }
 
 /// A small choice next to a button: DESIGN.md wants no input fields or
@@ -109,12 +109,12 @@ pub struct KeyTips {
 /// Which key tips are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TipLevel {
-    /// On the File button and the ribbon tabs.
+    /// On the menu button and the ribbon tabs.
     Header,
     /// On the buttons of the chosen ribbon tab.
     Ribbon,
-    /// On the entries of the File menu.
-    FileMenu,
+    /// On the entries of the menu.
+    Menu,
 }
 
 /// What the chrome of a window reports.
