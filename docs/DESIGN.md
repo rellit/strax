@@ -274,7 +274,7 @@ Menü › Einstellungen … und Strg+, öffnen einen Dialog über dem abgedunkel
 
 ### Themes bearbeiten
 
-Vorschlag vom 4. Dezember 2026, wartet auf Tims Freigabe. Wunsch von Tim: Themes lassen sich in Strax selbst bearbeiten (deshalb stehen sie in den Einstellungen und nicht im Menüband), und jedes Theme ist eine eigene Datei, die man weitergeben und zu Strax beitragen kann.
+Von Tim am 4. Dezember 2026 freigegeben. Sein Wunsch: Themes lassen sich in Strax selbst bearbeiten (deshalb stehen sie in den Einstellungen und nicht im Menüband), und was ein Nutzer macht, ist eine eigene Datei, die er weitergeben kann. Die mitgelieferten Themes bleiben im Programm; eigene Themes muss niemand zu Strax beitragen.
 
 **Einstieg.** Rechts neben der Überschrift „Theme“ steht ein flacher Knopf für das Theme, das gerade zu sehen ist (bei „Like the system“ das helle oder dunkle): „Customize Nord…“ für ein mitgeliefertes Theme, „Edit Paper…“ für eine eigene Datei. Die Karten selbst bekommen keine Knöpfe; ein Klick auf eine Karte wählt weiter nur.
 
@@ -333,18 +333,18 @@ comment = "#7B88A1"
 - **Live:** Nach jedem Schreiben lädt Strax das Theme sofort aus der Datei, auf demselben Weg wie beim Start. Zu sehen ist also genau, was die Datei ergibt, im ganzen Fenster und im Dialog. Der Beobachter des Theme-Ordners lädt 150 ms später dasselbe noch einmal; das ändert nichts.
 - Ein Rückgängig gibt es nicht. Dafür ↺ je Farbe und „Delete theme“ für eine eigene Datei, mit Rückfrage in der Seite („Delete my-nord.toml?“ Ja/Nein); danach gilt wieder die Basis.
 
-**Kontrast.** Nach jeder Änderung rechnet der Kern die Regeln aus „Kontrastregeln“ für das ganze Theme nach. Es sind dieselben wie im Test `built_in_themes_keep_the_contrast_rules`; dafür wandern die Regeln als Daten in den Kern, und der Test benutzt sie. Ziele: 4,5:1 für Text, 3:1 für Formen ohne Text (Cursor, Akzent, unsichtbare Zeichen) und für Text auf der Auswahl. Erreicht schon die Basis die Ziele des hohen Kontrasts (7:1), gelten diese.
+**Kontrast.** Nach jeder Änderung rechnet der Kern die Regeln aus „Kontrastregeln“ für das ganze Theme nach. Es sind dieselben wie im Test `built_in_themes_keep_the_contrast_rules`, dazu Text auf dem Menüband und auf den Vergleichsfarben; sie stehen als Daten im Kern, und ein Test prüft, dass Hell, Dunkel und hoher Kontrast keine Warnung bekommen. Ziele: 4,5:1 für Text, 3:1 für Formen ohne Text (Cursor, Akzent, unsichtbare Zeichen) und für Text auf der Auswahl. Erreicht schon die Basis die Ziele des hohen Kontrasts (7:1), gelten diese.
 
 - Gewarnt wird nur bei Regeln, an denen eine selbst gesetzte Farbe beteiligt ist. Wer Nord anpasst, sieht keine Warnung für dessen blasse Kommentare, die so gewollt sind (siehe „Mitgelieferte Themes“), solange er weder Kommentare noch Hintergrund ändert.
-- Die Warnung steht unter der Zeile der geänderten Farbe, mit ⚠ in der Warnfarbe (nicht nur Farbe, siehe „Barrierefreiheit“): „⚠ Comments on this: 3.1:1, needs 4.5:1“. Höchstens drei Zeilen, dann „and 4 more“. Betrifft eine Regel eine Farbe aus einer anderen Gruppe, zeigt deren Segment ein ⚠.
+- Die Warnung steht unter der Zeile der geänderten Farbe, mit ⚠ in der Warnfarbe (nicht nur Farbe, siehe „Barrierefreiheit“): „⚠ Comments on this: 3.1:1, needs 4.5:1“. Höchstens drei Zeilen, dann „and 4 more“. Ein Segment trägt ein ⚠, wenn eine seiner Zeilen eine Warnung hat, damit sie auch aus einer anderen Gruppe zu sehen ist.
 - „Fix“ neben der Warnung schiebt die geänderte Farbe in Schritten von 5 % Richtung Schwarz oder Weiß, bis ihre Regeln erfüllt sind (dieselbe Regel wie bei den mitgelieferten Themes).
 - Gespeichert wird auch mit Warnung; es ist das Theme des Nutzers.
 
-**Themes weitergeben und beitragen.** Ein Theme ist genau eine Datei. Damit sie bei jedem gilt, erweitert eine Datei aus dem Editor immer ein Theme, das mit Strax kommt, nie eine andere eigene Datei: Wer „Paper“ (erweitert `light`) bearbeitet, ändert Paper; eine Kopie nimmt die Farben von Paper mit und erweitert `light`.
+**Themes weitergeben.** Ein eigenes Theme ist genau eine Datei im Theme-Ordner. „Customize“ kopiert nur mitgelieferte Themes; eine Datei aus dem Editor erweitert also ein Theme, das jeder mit Strax hat, und gilt bei jedem, der sie bekommt. Eigene Dateien werden selbst bearbeitet, ihr `extends` bleibt, wie es ist.
 
-- „Your themes“ bekommt „Add theme file …“: ein Dateidialog; die Datei wird wie beim Laden geprüft (Probleme mit Zeile) und in den Theme-Ordner kopiert. Die Editor-Seite bekommt „Export …“ (Speichern-Dialog). Beides über rfd, das schon da ist.
-- Zwei freiwillige Schlüssel für Dateien, die man weitergibt: `author` und `license` (SPDX, etwa `"MIT"`). Der Kern liest sie und warnt nicht über sie; die Seite zeigt sie nicht.
-- **Beitragen zu Strax:** Die 14 mitgelieferten Themes werden Dateien im Repository (`themes/<name>.toml`), im selben Format wie die eigenen, und kommen mit `include_str!` ins Programm. Beim Start wird also weiter nichts gelesen, und Strax bleibt eine Datei. Ein Beitrag ist dann eine Datei aus dem Editor plus eine Zeile in `docs/DEPENDENCIES.md`. Ein Test über `themes/` prüft je Datei: lädt ohne Probleme, hat `license` mit freizügiger Lizenz, hält die Fensterregeln (`ported_themes_keep_the_window_readable`) und steht in `docs/DEPENDENCIES.md`. Die abgeleiteten Werte der heutigen 14 werden einmal ausgeschrieben (ein Test vergleicht beim Umzug), danach entfällt `ported.rs`. Hell, Dunkel und hoher Kontrast bleiben im Code: Sie sind der Rückfall und der Maßstab der Kontrastregeln. Kosten: Ein gewähltes mitgeliefertes Theme wird beim Start aus TOML gelesen statt aus Konstanten gebaut; erwartet weit unter 1 ms, gemessen vor und nach dem Umzug.
+- „Your themes“ steht immer da, mit „Add theme file …“ rechts neben der Überschrift: ein Dateidialog; die Datei wird wie beim Laden geprüft (ein Syntaxfehler mit Zeile verhindert das Hinzufügen) und in den Theme-Ordner kopiert, dann gewählt. Ohne eigene Dateien steht dort ein gedämpfter Satz, dass sie hier erscheinen.
+- Die Editor-Seite bekommt „Export …“ (Speichern-Dialog), um die Datei weiterzugeben. Beides über rfd, das schon da ist.
+- Die mitgelieferten Themes bleiben Konstanten im Programm (Tim, 4. Dezember 2026); ein Umzug in Dateien im Repository, damit andere Themes zu Strax beitragen, ist nicht gewünscht.
 
 **Startzeit und Nicht-Ziele.** Vor dem ersten Bild geschieht nichts davon: Die Seite liest Basis und Datei erst beim Öffnen; Vorschau, Farbauswahl und Kontrastregeln gibt es nur, solange sie offen ist. Keine neue Abhängigkeit. Das Menüband bleibt, wie es ist; der Dialog behält seine Größe und zeigt je Gruppe nur wenige Zeilen.
 
@@ -575,7 +575,7 @@ Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste
 
 - **Einstellungen** (Stand M16):
   - Der Dialog ist nur mit der Maus bedienbar: iced-Knöpfe bekommen keinen Tastaturfokus, Tab wandert nicht durch den Dialog. Für „alles per Tastatur“ fehlt eine eigene Fokusführung wie im Menüband.
-  - Theme-Editor: Vorschlag unter „Themes bearbeiten“, wartet auf Tims Freigabe.
+  - Theme-Editor: freigegeben, siehe „Themes bearbeiten“.
 
 - **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links. Umgesetzt mit M14, siehe „Ordner“.
 - **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Zeilenumbruch und abschaltbare Zeilennummern sind nicht freigegeben und entfallen.
