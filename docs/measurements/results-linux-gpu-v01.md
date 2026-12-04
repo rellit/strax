@@ -1,0 +1,69 @@
+# Startzeit: linux / gpu
+
+Erzeugt mit `cargo xtask bench-startup --renderer gpu --runs 20 --label v01` mit `WGPU_BACKEND=gl`. Messmethode: `docs/spike/MESSMETHODE.md`. Alle Zeiten in Millisekunden ab Prozessstart (t0).
+
+| Angabe | Wert |
+| --- | --- |
+| Datum (UTC) | 2026-12-04 |
+| System | Arch Linux, Kernel 7.3.6-arch1-1 |
+| Prozessor | AMD Ryzen 7 5800X 8-Core Processor, 16 Threads |
+| Anzeige | wayland (GNOME), Fenster über X11 (`DISPLAY=:79`) |
+| Renderer | wgpu (angefordert: gpu) |
+| wgpu-Backend | gl (erlaubt: `WGPU_BACKEND=gl`) |
+| Adapter | llvmpipe (LLVM 23.1.5, 256 bits) (Quelle: probe) |
+| Schrift | JetBrains Mono |
+| Oberflächenschrift | Adwaita Sans |
+| t0-Quelle | harness |
+| Datei | `testdata/generated/utf8-100k.txt` (102402 Bytes, 1475 Zeilen) |
+| Vergleich | keiner |
+| Sitzung | keine (eigener leerer Datenordner) |
+| Einstellungen | settings.toml aus der Vorlage, unverändert (eigener Ordner unter `target/`) |
+| Läufe | 20 |
+| Programm | 22658512 Bytes, Commit 5036dc6 |
+
+| Messgröße | Bedeutung | Median | p95 | Min | Max | 1. Lauf |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `t_main_ms` | Prozessstart → `main` | 1.8 | 2.0 | 1.8 | 2.5 | 1.8 |
+| `settings_ms` | Dauer settings.toml lesen | 0.1 | 0.1 | 0.1 | 0.1 | 0.1 |
+| `session_ms` | Dauer Sitzung lesen | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| `t_document_ms` | Datei geladen (eigener Thread) | 2.6 | 2.8 | 2.5 | 3.5 | 2.6 |
+| `t_fonts_ms` | Start-Schriften geladen (eigener Thread) | 2.8 | 3.0 | 2.7 | 3.9 | 2.8 |
+| `t_first_redraw_ms` | erstes Neuzeichnen des Fensters | 57.1 | 70.4 | 54.3 | 71.0 | 54.9 |
+| `t_window_ms` | Fenster offen (Ereignis `Opened`) | 57.2 | 70.4 | 54.3 | 71.1 | 54.9 |
+| `t_loaded_ms` | Dokument in der Oberfläche | 56.6 | 69.9 | 53.8 | 70.5 | 54.4 |
+| `t_first_draw_ms` | erster Frame mit Text gezeichnet | 59.0 | 71.9 | 55.8 | 72.6 | 56.4 |
+| `t_first_frame_ms` | erster Frame mit Text präsentiert | 119.5 | 131.2 | 111.6 | 136.7 | 111.6 |
+| `t_editable_ms` | editierbar | 119.5 | 131.2 | 111.6 | 136.7 | 111.6 |
+| `fonts_ms` | Dauer Start-Schriften (mitgeliefert + Oberfläche) | 0.8 | 0.9 | 0.8 | 1.2 | 0.8 |
+| `open_ms` | Dauer Datei laden und dekodieren | 0.6 | 0.6 | 0.5 | 0.8 | 0.5 |
+| `rss_mb` | Arbeitsspeicher (RSS) in MiB | 151.6 | 158.0 | 151.3 | 158.3 | 156.7 |
+| `tabs` | Tabs im Fenster | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 |
+
+Ziel „Kaltstart bis editierbar < 150 ms“: Median 119.5 ms – erreicht; p95 131.2 ms – erreicht. Die Läufe sind Warmstarts (Programm und Datei im Dateicache).
+
+<details><summary>Rohdaten (JSON je Lauf)</summary>
+
+```json
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.83,"settings_ms":0.06,"session_ms":0.01,"t_window_ms":54.93,"t_first_redraw_ms":54.90,"t_fonts_ms":2.83,"fonts_ms":0.81,"t_document_ms":2.59,"open_ms":0.54,"t_loaded_ms":54.40,"t_first_draw_ms":56.40,"t_first_frame_ms":111.57,"t_editable_ms":111.57,"rss_mb":156.69,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.75,"settings_ms":0.05,"session_ms":0.00,"t_window_ms":57.34,"t_first_redraw_ms":57.30,"t_fonts_ms":2.78,"fonts_ms":0.82,"t_document_ms":2.51,"open_ms":0.54,"t_loaded_ms":56.76,"t_first_draw_ms":59.08,"t_first_frame_ms":117.99,"t_editable_ms":117.99,"rss_mb":151.44,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.75,"settings_ms":0.05,"session_ms":0.01,"t_window_ms":54.32,"t_first_redraw_ms":54.29,"t_fonts_ms":2.73,"fonts_ms":0.80,"t_document_ms":2.49,"open_ms":0.54,"t_loaded_ms":53.79,"t_first_draw_ms":55.79,"t_first_frame_ms":111.70,"t_editable_ms":111.70,"rss_mb":151.28,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.88,"settings_ms":0.06,"session_ms":0.00,"t_window_ms":57.03,"t_first_redraw_ms":56.99,"t_fonts_ms":2.91,"fonts_ms":0.82,"t_document_ms":2.66,"open_ms":0.55,"t_loaded_ms":56.46,"t_first_draw_ms":58.72,"t_first_frame_ms":119.19,"t_editable_ms":119.19,"rss_mb":151.46,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.96,"settings_ms":0.06,"session_ms":0.01,"t_window_ms":56.08,"t_first_redraw_ms":56.05,"t_fonts_ms":3.04,"fonts_ms":0.86,"t_document_ms":2.83,"open_ms":0.63,"t_loaded_ms":55.55,"t_first_draw_ms":57.61,"t_first_frame_ms":117.75,"t_editable_ms":117.75,"rss_mb":151.38,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.80,"settings_ms":0.05,"session_ms":0.00,"t_window_ms":55.66,"t_first_redraw_ms":55.63,"t_fonts_ms":2.81,"fonts_ms":0.82,"t_document_ms":2.56,"open_ms":0.54,"t_loaded_ms":55.08,"t_first_draw_ms":57.15,"t_first_frame_ms":116.53,"t_editable_ms":116.53,"rss_mb":151.49,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.79,"settings_ms":0.06,"session_ms":0.00,"t_window_ms":56.71,"t_first_redraw_ms":56.66,"t_fonts_ms":2.80,"fonts_ms":0.83,"t_document_ms":2.55,"open_ms":0.54,"t_loaded_ms":56.08,"t_first_draw_ms":59.01,"t_first_frame_ms":120.40,"t_editable_ms":120.40,"rss_mb":151.73,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.94,"settings_ms":0.05,"session_ms":0.01,"t_window_ms":61.87,"t_first_redraw_ms":61.82,"t_fonts_ms":3.04,"fonts_ms":0.90,"t_document_ms":2.77,"open_ms":0.59,"t_loaded_ms":61.28,"t_first_draw_ms":63.45,"t_first_frame_ms":122.76,"t_editable_ms":122.76,"rss_mb":158.03,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.78,"settings_ms":0.05,"session_ms":0.00,"t_window_ms":55.42,"t_first_redraw_ms":55.39,"t_fonts_ms":2.80,"fonts_ms":0.82,"t_document_ms":2.53,"open_ms":0.55,"t_loaded_ms":54.87,"t_first_draw_ms":57.11,"t_first_frame_ms":120.34,"t_editable_ms":120.34,"rss_mb":151.54,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.82,"settings_ms":0.05,"session_ms":0.01,"t_window_ms":70.43,"t_first_redraw_ms":70.40,"t_fonts_ms":2.87,"fonts_ms":0.88,"t_document_ms":2.58,"open_ms":0.56,"t_loaded_ms":69.87,"t_first_draw_ms":71.93,"t_first_frame_ms":131.18,"t_editable_ms":131.18,"rss_mb":156.69,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.87,"settings_ms":0.05,"session_ms":0.01,"t_window_ms":58.71,"t_first_redraw_ms":58.67,"t_fonts_ms":2.92,"fonts_ms":0.86,"t_document_ms":2.66,"open_ms":0.58,"t_loaded_ms":58.17,"t_first_draw_ms":60.40,"t_first_frame_ms":122.56,"t_editable_ms":122.56,"rss_mb":157.91,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.77,"settings_ms":0.05,"session_ms":0.00,"t_window_ms":59.09,"t_first_redraw_ms":59.05,"t_fonts_ms":2.86,"fonts_ms":0.89,"t_document_ms":2.54,"open_ms":0.55,"t_loaded_ms":58.43,"t_first_draw_ms":60.64,"t_first_frame_ms":121.10,"t_editable_ms":121.10,"rss_mb":151.43,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.87,"settings_ms":0.05,"session_ms":0.00,"t_window_ms":60.15,"t_first_redraw_ms":60.12,"t_fonts_ms":2.95,"fonts_ms":0.90,"t_document_ms":2.62,"open_ms":0.54,"t_loaded_ms":59.59,"t_first_draw_ms":61.65,"t_first_frame_ms":126.72,"t_editable_ms":126.72,"rss_mb":151.54,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.81,"settings_ms":0.05,"session_ms":0.01,"t_window_ms":55.06,"t_first_redraw_ms":55.02,"t_fonts_ms":2.84,"fonts_ms":0.82,"t_document_ms":2.58,"open_ms":0.54,"t_loaded_ms":54.49,"t_first_draw_ms":56.53,"t_first_frame_ms":114.77,"t_editable_ms":114.77,"rss_mb":156.77,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.83,"settings_ms":0.06,"session_ms":0.00,"t_window_ms":56.65,"t_first_redraw_ms":56.60,"t_fonts_ms":2.83,"fonts_ms":0.81,"t_document_ms":2.59,"open_ms":0.55,"t_loaded_ms":55.88,"t_first_draw_ms":58.71,"t_first_frame_ms":117.46,"t_editable_ms":117.46,"rss_mb":151.30,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.78,"settings_ms":0.06,"session_ms":0.00,"t_window_ms":56.98,"t_first_redraw_ms":56.94,"t_fonts_ms":2.80,"fonts_ms":0.82,"t_document_ms":2.53,"open_ms":0.54,"t_loaded_ms":56.38,"t_first_draw_ms":58.59,"t_first_frame_ms":118.95,"t_editable_ms":118.95,"rss_mb":151.63,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.78,"settings_ms":0.05,"session_ms":0.01,"t_window_ms":59.21,"t_first_redraw_ms":59.17,"t_fonts_ms":2.85,"fonts_ms":0.86,"t_document_ms":2.54,"open_ms":0.54,"t_loaded_ms":58.65,"t_first_draw_ms":60.94,"t_first_frame_ms":119.75,"t_editable_ms":119.75,"rss_mb":151.51,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.88,"settings_ms":0.06,"session_ms":0.01,"t_window_ms":57.57,"t_first_redraw_ms":57.54,"t_fonts_ms":2.96,"fonts_ms":0.87,"t_document_ms":2.68,"open_ms":0.55,"t_loaded_ms":56.95,"t_first_draw_ms":59.05,"t_first_frame_ms":117.18,"t_editable_ms":117.18,"rss_mb":158.02,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":1.80,"settings_ms":0.05,"session_ms":0.00,"t_window_ms":59.00,"t_first_redraw_ms":58.97,"t_fonts_ms":2.83,"fonts_ms":0.83,"t_document_ms":2.56,"open_ms":0.55,"t_loaded_ms":58.46,"t_first_draw_ms":60.68,"t_first_frame_ms":120.56,"t_editable_ms":120.56,"rss_mb":158.31,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+{"renderer":"wgpu","renderer_requested":"gpu","backend":"gl","adapter":"llvmpipe (LLVM 23.1.5, 256 bits)","adapter_source":"probe","t0":"harness","t_main_ms":2.45,"settings_ms":0.08,"session_ms":0.01,"t_window_ms":71.07,"t_first_redraw_ms":71.03,"t_fonts_ms":3.88,"fonts_ms":1.16,"t_document_ms":3.52,"open_ms":0.79,"t_loaded_ms":70.50,"t_first_draw_ms":72.56,"t_first_frame_ms":136.74,"t_editable_ms":136.74,"rss_mb":151.56,"file_bytes":102402.00,"lines":1475.00,"tabs":1.00,"font":"JetBrains Mono","interface_font":"Adwaita Sans","os":"linux","version":"0.0.1"}
+```
+
+</details>
