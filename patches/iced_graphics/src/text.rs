@@ -92,11 +92,37 @@ impl Text {
             } => Rectangle::new(*position, editor.bounds)
                 .intersection(clip_bounds)
                 .map(|bounds| bounds * *transformation),
+            // Strax: `bounds` starts at the anchor point, and the renderers
+            // draw the text left of or above it as the alignment says. The
+            // original reported the bounds as if anchored at the top left,
+            // so the software renderer redrew a changed centred label (a
+            // pick list's) only in its lower half.
             Text::Cached {
                 bounds,
                 clip_bounds,
+                align_x,
+                align_y,
                 ..
-            } => bounds.intersection(clip_bounds),
+            } => {
+                let x = match align_x {
+                    Alignment::Default
+                    | Alignment::Left
+                    | Alignment::Justified => bounds.x,
+                    Alignment::Center => bounds.x - bounds.width / 2.0,
+                    Alignment::Right => bounds.x - bounds.width,
+                };
+
+                let y = match align_y {
+                    alignment::Vertical::Top => bounds.y,
+                    alignment::Vertical::Center => {
+                        bounds.y - bounds.height / 2.0
+                    }
+                    alignment::Vertical::Bottom => bounds.y - bounds.height,
+                };
+
+                Rectangle::new(Point::new(x, y), bounds.size())
+                    .intersection(clip_bounds)
+            }
             Text::Raw { raw, .. } => Some(raw.clip_bounds),
         }
     }
