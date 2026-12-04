@@ -272,6 +272,84 @@ Menü › Einstellungen … und Strg+, öffnen einen Dialog über dem abgedunkel
 - Nicht im Dialog: Tastenkürzel und Listen wie Sprachen je Dateiendung; die bleiben der Datei vorbehalten, ein Dialog dafür wäre ein eigener Editor.
 - Der Dialog lädt die Theme-Vorschauen und die Schriftliste erst beim Öffnen, nicht beim Start.
 
+### Themes bearbeiten
+
+Vorschlag vom 4. Dezember 2026, wartet auf Tims Freigabe. Wunsch von Tim: Themes lassen sich in Strax selbst bearbeiten (deshalb stehen sie in den Einstellungen und nicht im Menüband), und jedes Theme ist eine eigene Datei, die man weitergeben und zu Strax beitragen kann.
+
+**Einstieg.** Rechts neben der Überschrift „Theme“ steht ein flacher Knopf für das Theme, das gerade zu sehen ist (bei „Like the system“ das helle oder dunkle): „Customize Nord…“ für ein mitgeliefertes Theme, „Edit Paper…“ für eine eigene Datei. Die Karten selbst bekommen keine Knöpfe; ein Klick auf eine Karte wählt weiter nur.
+
+**Die Seite.** Der Knopf ersetzt den Inhalt von Appearance durch die Editor-Seite; Größe und Navigation des Dialogs bleiben. Oben, fest stehend:
+
+- „‹ Appearance“ (zurück), das Namensfeld, darunter gedämpft „Based on Nord · my-nord.toml“.
+- Segmente **Window · Editor · Syntax · Compare**. Es ist immer nur eine Gruppe zu sehen, 6 bis 11 Farben, nicht 37 auf einmal.
+- Bei Editor, Syntax und Compare eine Vorschau, rund 130 px hoch, in den Farben des Themes: sechs Zeilen Code mit Zeilennummern, aktueller Zeile, Auswahl, Suchtreffer, Klammerpaar, Leerzeichenpunkten und je einem Wort jeder Syntaxkategorie; bei Compare zwei Zeilen links und rechts mit Zeilen- und Zeichenfarben. Window braucht keine, denn der Dialog selbst ist in diesen Farben gezeichnet.
+
+Darunter, scrollbar, eine Zeile je Farbe:
+
+```
+[■]  Line numbers                          [ #868DA0 ]  ↺
+     editor.line_number · from Nord
+```
+
+- Links ein Farbfeld (28 px), ein Klick klappt die Farbauswahl darunter auf. Daneben der Name und gedämpft der Schlüssel in der Datei, damit man die Datei lesen lernt.
+- Geerbte Farben tragen „from Nord“. Selbst gesetzte haben den Namen in 600 und den Knopf ↺: Er löscht die Zeile aus der Datei, die Farbe der Basis gilt wieder.
+- Rechts das Hex-Feld, 96 px: `#RRGGBB` oder `#RRGGBBAA`, das `#` darf fehlen. Die Farbe gilt, sobald die Eingabe vollständig ist; bis dahin bleibt die alte, und der Rand des Felds steht in der Warnfarbe.
+
+**Was sich bearbeiten lässt:** die Farbschlüssel aus „Farben“, mit den Namen der Theme-Dateien.
+
+| Gruppe | Schlüssel |
+| --- | --- |
+| Window (11) | `ui.chrome`, `ui.ribbon`, `ui.border`, `ui.text`, `ui.text_muted`, `ui.tab_active`, `ui.tab_hover`, `ui.accent`, `ui.accent_on`, `ui.accent_soft`, `ui.accent_strong` |
+| Editor (11) | `editor.background`, `foreground`, `current_line`, `line_number`, `cursor`, `selection`, `selection_inactive`, `find_match`, `whitespace`, `bracket_match`, `control_char` |
+| Syntax (9) | `syntax.keyword`, `string`, `comment`, `function`, `type`, `number`, `constant`, `tag`, `attribute` |
+| Compare (6) | `diff.added_line`, `removed_line`, `changed_line`, `added_char`, `removed_char`, `changed_char` |
+
+Nicht auf der Seite: `ui.shadow` (ein zusammengesetzter Wert), Fett und Kursiv der Syntax, Schrift und Cursor des Themes. Sie bleiben der Datei vorbehalten; „Open file“ öffnet sie als Tab, wie „Edit settings.toml“. Schrift und Schriftgröße stehen ohnehin in Appearance.
+
+**Farbe wählen** ohne Farbwähler: iced 0.14 hat keinen, und eine Abhängigkeit wie `iced_aw` wäre für ein Feld zu viel. Das Farbfeld klappt zwei Reihen auf, immer nur in einer Zeile:
+
+- **Heller und dunkler:** die Farbe in je drei Schritten Richtung Schwarz und Weiß (10, 20, 30 %), in der Mitte die aktuelle. Damit lässt sich eine Farbe fein stellen, ohne Zahlen zu tippen.
+- **Aus diesem Theme:** bis zu zwölf andere Farben des Themes (Text- und Akzentfarben zuerst), damit die Palette zusammenpasst.
+
+**Speichern** geschieht wie im übrigen Dialog sofort, ohne „Übernehmen“:
+
+- **Mitgeliefertes Theme:** Solange nichts geändert ist, entsteht keine Datei. Die erste Änderung schreibt `themes/<name>.toml` im Konfigurationsordner, den Dateinamen aus dem Namensfeld („My Nord“ → `my-nord.toml`, gibt es ihn schon: `my-nord-2`), und stellt `theme = "my-nord"` ein, wie ein Klick auf eine Karte („Like the system“ endet damit).
+- **Eigene Datei:** Sie selbst wird geändert. Jede Änderung ersetzt, ergänzt oder löscht genau eine Zeile; Kommentare, Reihenfolge, Zeilenenden und was die Seite nicht kennt (Schrift, Cursor, Schatten, Fett und Kursiv) bleiben stehen, wie bei `set_setting` für settings.toml. Ein neuer Name ändert nur `name`, nicht den Dateinamen, damit settings.toml weiter stimmt. Kann eine Zeile nicht sicher ersetzt werden (etwa bei `editor = { … }` in einer Zeile), zeigt die Seite die Farben nur an und bietet „Open file“ an.
+- In „Your themes“ steht künftig der `name` der Datei statt des Dateinamens.
+- Eine neue Datei sieht so aus:
+
+```toml
+# Made in Strax: only the colours that differ from "nord".
+name = "My Nord"
+extends = "nord"
+
+[editor]
+background = "#2B303B"
+
+[syntax]
+comment = "#7B88A1"
+```
+
+- **Live:** Nach jedem Schreiben lädt Strax das Theme sofort aus der Datei, auf demselben Weg wie beim Start. Zu sehen ist also genau, was die Datei ergibt, im ganzen Fenster und im Dialog. Der Beobachter des Theme-Ordners lädt 150 ms später dasselbe noch einmal; das ändert nichts.
+- Ein Rückgängig gibt es nicht. Dafür ↺ je Farbe und „Delete theme“ für eine eigene Datei, mit Rückfrage in der Seite („Delete my-nord.toml?“ Ja/Nein); danach gilt wieder die Basis.
+
+**Kontrast.** Nach jeder Änderung rechnet der Kern die Regeln aus „Kontrastregeln“ für das ganze Theme nach. Es sind dieselben wie im Test `built_in_themes_keep_the_contrast_rules`; dafür wandern die Regeln als Daten in den Kern, und der Test benutzt sie. Ziele: 4,5:1 für Text, 3:1 für Formen ohne Text (Cursor, Akzent, unsichtbare Zeichen) und für Text auf der Auswahl. Erreicht schon die Basis die Ziele des hohen Kontrasts (7:1), gelten diese.
+
+- Gewarnt wird nur bei Regeln, an denen eine selbst gesetzte Farbe beteiligt ist. Wer Nord anpasst, sieht keine Warnung für dessen blasse Kommentare, die so gewollt sind (siehe „Mitgelieferte Themes“), solange er weder Kommentare noch Hintergrund ändert.
+- Die Warnung steht unter der Zeile der geänderten Farbe, mit ⚠ in der Warnfarbe (nicht nur Farbe, siehe „Barrierefreiheit“): „⚠ Comments on this: 3.1:1, needs 4.5:1“. Höchstens drei Zeilen, dann „and 4 more“. Betrifft eine Regel eine Farbe aus einer anderen Gruppe, zeigt deren Segment ein ⚠.
+- „Fix“ neben der Warnung schiebt die geänderte Farbe in Schritten von 5 % Richtung Schwarz oder Weiß, bis ihre Regeln erfüllt sind (dieselbe Regel wie bei den mitgelieferten Themes).
+- Gespeichert wird auch mit Warnung; es ist das Theme des Nutzers.
+
+**Themes weitergeben und beitragen.** Ein Theme ist genau eine Datei. Damit sie bei jedem gilt, erweitert eine Datei aus dem Editor immer ein Theme, das mit Strax kommt, nie eine andere eigene Datei: Wer „Paper“ (erweitert `light`) bearbeitet, ändert Paper; eine Kopie nimmt die Farben von Paper mit und erweitert `light`.
+
+- „Your themes“ bekommt „Add theme file …“: ein Dateidialog; die Datei wird wie beim Laden geprüft (Probleme mit Zeile) und in den Theme-Ordner kopiert. Die Editor-Seite bekommt „Export …“ (Speichern-Dialog). Beides über rfd, das schon da ist.
+- Zwei freiwillige Schlüssel für Dateien, die man weitergibt: `author` und `license` (SPDX, etwa `"MIT"`). Der Kern liest sie und warnt nicht über sie; die Seite zeigt sie nicht.
+- **Beitragen zu Strax:** Die 14 mitgelieferten Themes werden Dateien im Repository (`themes/<name>.toml`), im selben Format wie die eigenen, und kommen mit `include_str!` ins Programm. Beim Start wird also weiter nichts gelesen, und Strax bleibt eine Datei. Ein Beitrag ist dann eine Datei aus dem Editor plus eine Zeile in `docs/DEPENDENCIES.md`. Ein Test über `themes/` prüft je Datei: lädt ohne Probleme, hat `license` mit freizügiger Lizenz, hält die Fensterregeln (`ported_themes_keep_the_window_readable`) und steht in `docs/DEPENDENCIES.md`. Die abgeleiteten Werte der heutigen 14 werden einmal ausgeschrieben (ein Test vergleicht beim Umzug), danach entfällt `ported.rs`. Hell, Dunkel und hoher Kontrast bleiben im Code: Sie sind der Rückfall und der Maßstab der Kontrastregeln. Kosten: Ein gewähltes mitgeliefertes Theme wird beim Start aus TOML gelesen statt aus Konstanten gebaut; erwartet weit unter 1 ms, gemessen vor und nach dem Umzug.
+
+**Startzeit und Nicht-Ziele.** Vor dem ersten Bild geschieht nichts davon: Die Seite liest Basis und Datei erst beim Öffnen; Vorschau, Farbauswahl und Kontrastregeln gibt es nur, solange sie offen ist. Keine neue Abhängigkeit. Das Menüband bleibt, wie es ist; der Dialog behält seine Größe und zeigt je Gruppe nur wenige Zeilen.
+
+**Im Kern** kommt dazu, testgetrieben: die Liste der Farbschlüssel mit Lesen und Setzen am `Theme`; die Kontrastregeln als Daten mit „wer ist beteiligt“; das Ändern einer einzelnen Farbe in einem Dateitext, ohne den Rest anzufassen (über die Positionen, die der TOML-Parser schon liefert); der Name einer neuen Datei aus dem Namensfeld.
+
 ## Farben
 
 Ein Akzent, sonst kühle Grautöne. Der Akzent von Hell und Dunkel ist das Blau des Logos (Entscheidung von Tim, 4. Dezember 2026; vorher Indigo `#4450D0`/`#8C96FF`), im hohen Kontrast bleibt er Gelb. Die Werte sind die Vorgabe für die drei eingebauten Themes. Die Schlüssel sind ein Vorschlag für die Theme-Dateien (TOML), die endgültigen Namen legt die Implementierung fest.
@@ -497,7 +575,7 @@ Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste
 
 - **Einstellungen** (Stand M16):
   - Der Dialog ist nur mit der Maus bedienbar: iced-Knöpfe bekommen keinen Tastaturfokus, Tab wandert nicht durch den Dialog. Für „alles per Tastatur“ fehlt eine eigene Fokusführung wie im Menüband.
-  - Ein Theme-Editor kommt später in den Abschnitt Appearance: eine Karte kopieren, Farben ändern, als eigene Datei speichern.
+  - Theme-Editor: Vorschlag unter „Themes bearbeiten“, wartet auf Tims Freigabe.
 
 - **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links. Umgesetzt mit M14, siehe „Ordner“.
 - **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Zeilenumbruch und abschaltbare Zeilennummern sind nicht freigegeben und entfallen.
