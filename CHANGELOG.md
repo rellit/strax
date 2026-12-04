@@ -72,3 +72,6 @@ each milestone.
 - The file tree runs from the ribbon to the status bar; the tab bar sits
   above the text only.
 - The compare buttons say "Compare with …" next to their icons.
+- On Windows, `strax.exe` starts without a console window. `--help`,
+  `--version`, usage errors, `--verbose` and `--bench-startup` still write
+  to the terminal it was started from, or into a pipe or file.

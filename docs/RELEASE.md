@@ -23,6 +23,8 @@ Jedes Paket enthält die Grammatiken und `THIRD-PARTY-LICENSES.html` (`cargo abo
 | DMG | `Strax.app/Contents/MacOS/strax` | `Strax.app/Contents/Resources/grammars` |
 | AppImage, tar.xz, AUR | `bin/strax` bzw. `/usr/bin/strax` | `share/strax/grammars` bzw. `/usr/share/strax/grammars` |
 
+Unter Windows ist das Release-Programm ein GUI-Programm: Aus Startmenü, Explorer oder „Öffnen mit“ gestartet, erscheint kein Konsolenfenster. Im Terminal antworten `strax --help` und `strax --version` trotzdem, aber cmd und PowerShell warten nicht auf GUI-Programme: Die Eingabeaufforderung steht schon da, bevor die Ausgabe erscheint, Enter holt eine neue. Wer warten will, schreibt `start /wait strax --help` (cmd) oder `strax --help | Out-Host` (PowerShell); Git Bash wartet von sich aus. Debug-Builds bleiben Konsolenprogramme.
+
 Linux wird auf Ubuntu 22.04 gebaut und läuft damit ab glibc 2.35. Das Programm lädt X11, Wayland und D-Bus erst zur Laufzeit; gelinkt sind nur glibc und libgcc.
 
 Die Skripte unter `packaging/` bauen je System aus fertigem Programm, Grammatiken und Lizenzdatei die Pakete; sie laufen auch lokal (Aufruf im Kopf jedes Skripts). Den Programmnamen und die Version liest der Workflow aus `crates/strax-app/Cargo.toml`.
@@ -117,7 +119,7 @@ Neue Versionen von appimagetool und Laufzeit: URL und Prüfsumme in `packaging/l
 
 ## Offen
 
-- **Windows-Konsole:** `strax.exe` ist eine Konsolenanwendung (kein `windows_subsystem`). Aus dem Startmenü oder per Doppelklick öffnet sich neben dem Fenster eine Konsole. Das muss im Programm gelöst sein, bevor das MSI veröffentlicht wird; `--help` und `--version` sollen dann weiter im Terminal antworten.
+- **Windows-Konsole von Hand prüfen:** Das Release-Programm ist unter Windows ein GUI-Programm (`windows_subsystem` in `crates/strax-app/src/main.rs`) und öffnet kein Konsolenfenster mehr. Ausgaben fürs Terminal (`--help`, `--version`, Aufruffehler, `--verbose`, `--bench-startup`) bindet `crates/strax-app/src/console.rs` an die Konsole des aufrufenden Terminals; in eine Datei oder Pipe umgeleitete Ausgaben bleiben dort. Die CI prüft nur die Pipe (`$(strax.exe --version)` im Job „Windows“). Start aus dem Startmenü, per Doppelklick, über „Öffnen mit“ und die Ausgabe in cmd und PowerShell vor dem ersten veröffentlichten MSI auf einem Windows-Rechner prüfen.
 - **macOS, Dateien aus dem Finder:** Finder übergibt Dateien als Apple Event, nicht als Argument, und Strax wertet diese Events noch nicht aus. Deshalb meldet `Info.plist` noch keine Dokumenttypen an, und Strax steht nicht in „Öffnen mit“. Im Terminal funktioniert `/Applications/Strax.app/Contents/MacOS/strax datei`. Ein symbolischer Link darauf, etwa in `/usr/local/bin`, findet die Grammatiken nicht, weil `current_exe` unter macOS den Pfad des Links liefert; ein kleines Shell-Skript mit `exec` funktioniert.
 - **AppImage-Aufschlag:** Laut Konzept zu messen und zu dokumentieren (FUSE-Mount beim Start); noch nicht gemessen.
 - **Weitere Pakete:** Windows auf ARM64 (wasmtime und Winch dort ungeprüft), `.deb` und `.rpm` (laut Konzept der Hauptweg unter Linux), Flatpak und Homebrew. Für die offiziellen Homebrew-Casks braucht die App eine Notarisierung.
