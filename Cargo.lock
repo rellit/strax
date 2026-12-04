@@ -3153,6 +3153,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "rfd",
  "ropey",
+ "sha2",
  "strax-core",
  "tempfile",
  "windows-sys 0.61.2",

@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [[bin]]
@@ -20,6 +21,7 @@ log.workspace = true
 etcetera.workspace = true
 notify.workspace = true
 rfd.workspace = true
+sha2.workspace = true
 
 # Process start time and memory for --bench-startup (src/measure.rs).
 [target.'cfg(unix)'.dependencies]
