@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use strax_core::{Color, CursorShape, Settings, Severity, Theme};
+use strax_core::{Color, ColorKey, ContrastGoal, CursorShape, Settings, Severity, Theme};
 
 fn builtin(name: &str) -> Theme {
     Theme::builtin(name).unwrap_or_else(|| panic!("no built-in theme {name}"))
@@ -448,6 +448,57 @@ fn the_system_appearance_picks_the_light_or_dark_theme() {
     assert_eq!(settings.theme_for(None), "high-contrast");
 }
 
+fn key(path: &str) -> ColorKey {
+    ColorKey::named(path).unwrap_or_else(|| panic!("no colour key {path}"))
+}
+
+#[test]
+fn the_editable_colors_are_the_color_keys_of_the_design() {
+    assert_eq!(ColorKey::ALL.len(), 37);
+    let paths: Vec<String> = ColorKey::ALL.iter().map(ToString::to_string).collect();
+    for path in [
+        "ui.chrome",
+        "ui.accent_strong",
+        "editor.selection_inactive",
+        "syntax.comment",
+        "diff.changed_char",
+    ] {
+        assert!(paths.contains(&path.to_string()), "{path} missing");
+    }
+    assert!(!paths.contains(&"ui.shadow".to_string()));
+    let mut unique = paths.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), paths.len());
+}
+
+#[test]
+fn every_editable_color_can_be_read_and_set() {
+    let dark = builtin("dark");
+    for (index, &key) in ColorKey::ALL.iter().enumerate() {
+        let mut theme = dark.clone();
+        let color = Color::rgb(0x010203 * (index as u32 + 1));
+        theme.set_color(key, color);
+        assert_eq!(theme.color(key), color, "{key}");
+        for &other in ColorKey::ALL.iter().filter(|&&other| other != key) {
+            assert_eq!(
+                theme.color(other),
+                dark.color(other),
+                "{other} changed with {key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn setting_a_syntax_color_keeps_its_style() {
+    let mut theme = builtin("dark");
+    theme.set_color(key("syntax.comment"), Color::rgb(0x123456));
+    let comment = theme.syntax_style("comment");
+    assert_eq!(comment.color, Color::rgb(0x123456));
+    assert!(comment.italic);
+}
+
 #[test]
 fn variables_and_punctuation_follow_the_text_color() {
     let (theme, problems) = parse("[editor]\nforeground = \"#123456\"\n");
@@ -456,5 +507,102 @@ fn variables_and_punctuation_follow_the_text_color() {
     assert_eq!(
         theme.syntax_style("punctuation.bracket").color,
         Color::rgb(0x123456)
+    );
+}
+
+#[test]
+fn colors_print_as_hex() {
+    assert_eq!(Color::rgb(0x1B1E27).to_string(), "#1B1E27");
+    let shadow = Color::parse("#14182820").expect("colour");
+    assert_eq!(shadow.to_string(), "#14182820");
+}
+
+#[test]
+fn mixing_moves_a_color_towards_another() {
+    let black = Color::rgb(0x000000);
+    let white = Color::rgb(0xFFFFFF);
+    assert_eq!(black.mix(white, 0.5), Color::rgb(0x808080));
+    assert_eq!(black.mix(white, 0.0), black);
+    assert_eq!(black.mix(white, 1.0), white);
+}
+
+#[test]
+fn strax_themes_get_no_contrast_warnings() {
+    for name in Theme::BUILTIN {
+        let theme = builtin(name);
+        let issues = theme.contrast_issues(name == "high-contrast");
+        assert!(issues.is_empty(), "{name}: {issues:?}");
+    }
+}
+
+#[test]
+fn only_high_contrast_meets_the_high_contrast_goals() {
+    assert!(builtin("high-contrast").meets_high_contrast());
+    assert!(!builtin("dark").meets_high_contrast());
+    assert!(!builtin("light").meets_high_contrast());
+}
+
+#[test]
+fn contrast_goals_are_those_of_wcag() {
+    assert_eq!(ContrastGoal::Text.ratio(false), 4.5);
+    assert_eq!(ContrastGoal::Text.ratio(true), 7.0);
+    assert_eq!(ContrastGoal::Shape.ratio(false), 3.0);
+    assert_eq!(ContrastGoal::Shape.ratio(true), 3.0);
+}
+
+#[test]
+fn a_faint_comment_is_a_contrast_issue() {
+    let mut theme = builtin("dark");
+    theme.set_color(key("syntax.comment"), Color::rgb(0x2A2E3B));
+    let issues = theme.contrast_issues(false);
+    let issue = issues
+        .iter()
+        .find(|issue| {
+            issue.rule.foreground == key("syntax.comment")
+                && issue.rule.background == key("editor.background")
+        })
+        .expect("comment on background is an issue");
+    assert!(issue.ratio < 4.5);
+    assert_eq!(issue.goal, 4.5);
+    assert!(issue.rule.involves(key("syntax.comment")));
+    assert!(!issue.rule.involves(key("syntax.string")));
+}
+
+#[test]
+fn a_readable_color_meets_every_rule_of_its_key() {
+    let comment = key("syntax.comment");
+    let mut theme = builtin("dark");
+    theme.set_color(comment, Color::rgb(0x3A3F4C));
+    let readable = theme
+        .readable_color(comment, false)
+        .expect("a readable comment");
+    assert_ne!(readable, Color::rgb(0x3A3F4C));
+    theme.set_color(comment, readable);
+    let left: Vec<_> = theme
+        .contrast_issues(false)
+        .into_iter()
+        .filter(|issue| issue.rule.involves(comment))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn a_readable_background_moves_away_from_its_text() {
+    let background = key("editor.background");
+    let mut theme = builtin("light");
+    theme.set_color(background, Color::rgb(0x9098A8));
+    let readable = theme
+        .readable_color(background, false)
+        .expect("a readable background");
+    assert!(readable.relative_luminance() > Color::rgb(0x9098A8).relative_luminance());
+}
+
+#[test]
+fn a_color_that_meets_its_rules_stays_as_it_is() {
+    let theme = builtin("dark");
+    let comment = key("syntax.comment");
+    assert_eq!(
+        theme.readable_color(comment, false),
+        Some(theme.color(comment))
     );
 }

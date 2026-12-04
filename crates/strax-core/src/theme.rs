@@ -3,6 +3,8 @@
 //! free themes come ported ([`ported`]); theme files in TOML extend one of
 //! them and change only what they name.
 
+mod color_key;
+mod contrast;
 mod ported;
 
 use std::cell::RefCell;
@@ -13,6 +15,8 @@ use std::path::{Path, PathBuf};
 
 use crate::config::{Problem, Reader, Severity, Table};
 
+pub use color_key::ColorKey;
+pub use contrast::{ContrastGoal, ContrastIssue, ContrastRule};
 pub use ported::PortedTheme;
 
 /// An sRGB colour with alpha.
@@ -67,6 +71,33 @@ impl Color {
     pub fn contrast(self, other: Color) -> f64 {
         let (a, b) = (self.relative_luminance(), other.relative_luminance());
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// `amount` (0 to 1) of `to` over this colour, opaque.
+    pub fn mix(self, to: Color, amount: f32) -> Color {
+        let channel = |from: u8, to: u8| {
+            let value = f32::from(from) + (f32::from(to) - f32::from(from)) * amount;
+            // The value lies between two bytes, so it fits into one.
+            value.round().clamp(0.0, 255.0) as u8
+        };
+        Color {
+            r: channel(self.r, to.r),
+            g: channel(self.g, to.g),
+            b: channel(self.b, to.b),
+            a: 0xFF,
+        }
+    }
+}
+
+/// `#RRGGBB`, or `#RRGGBBAA` when the colour is not opaque, as theme files
+/// write it.
+impl fmt::Display for Color {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "#{:02X}{:02X}{:02X}", self.r, self.g, self.b)?;
+        if self.a != 0xFF {
+            write!(f, "{:02X}", self.a)?;
+        }
+        Ok(())
     }
 }
 
@@ -756,22 +787,30 @@ fn read_color(table: &mut Table<'_, '_>, key: &str, target: &mut Color) {
 }
 
 impl UiColors {
+    /// The colour of `key` in `[ui]`; `None` for `shadow` and unknown keys.
+    fn color_mut(&mut self, key: &str) -> Option<&mut Color> {
+        Some(match key {
+            "chrome" => &mut self.chrome,
+            "ribbon" => &mut self.ribbon,
+            "border" => &mut self.border,
+            "text" => &mut self.text,
+            "text_muted" => &mut self.text_muted,
+            "tab_active" => &mut self.tab_active,
+            "tab_hover" => &mut self.tab_hover,
+            "accent" => &mut self.accent,
+            "accent_on" => &mut self.accent_on,
+            "accent_soft" => &mut self.accent_soft,
+            "accent_strong" => &mut self.accent_strong,
+            _ => return None,
+        })
+    }
+
     fn read(&mut self, table: &mut Table<'_, '_>) {
         table.warn_unknown(UI_KEYS);
-        for (key, target) in [
-            ("chrome", &mut self.chrome),
-            ("ribbon", &mut self.ribbon),
-            ("border", &mut self.border),
-            ("text", &mut self.text),
-            ("text_muted", &mut self.text_muted),
-            ("tab_active", &mut self.tab_active),
-            ("tab_hover", &mut self.tab_hover),
-            ("accent", &mut self.accent),
-            ("accent_on", &mut self.accent_on),
-            ("accent_soft", &mut self.accent_soft),
-            ("accent_strong", &mut self.accent_strong),
-        ] {
-            read_color(table, key, target);
+        for key in UI_KEYS {
+            if let Some(target) = self.color_mut(key) {
+                read_color(table, key, target);
+            }
         }
         if let Some(text) = table.string("shadow") {
             match Shadow::parse(&text) {
@@ -788,38 +827,54 @@ impl UiColors {
 }
 
 impl EditorColors {
+    /// The colour of `key` in `[editor]`.
+    fn color_mut(&mut self, key: &str) -> Option<&mut Color> {
+        Some(match key {
+            "background" => &mut self.background,
+            "foreground" => &mut self.foreground,
+            "current_line" => &mut self.current_line,
+            "line_number" => &mut self.line_number,
+            "cursor" => &mut self.cursor,
+            "selection" => &mut self.selection,
+            "selection_inactive" => &mut self.selection_inactive,
+            "find_match" => &mut self.find_match,
+            "whitespace" => &mut self.whitespace,
+            "bracket_match" => &mut self.bracket_match,
+            "control_char" => &mut self.control_char,
+            _ => return None,
+        })
+    }
+
     fn read(&mut self, table: &mut Table<'_, '_>) {
         table.warn_unknown(EDITOR_KEYS);
-        for (key, target) in [
-            ("background", &mut self.background),
-            ("foreground", &mut self.foreground),
-            ("current_line", &mut self.current_line),
-            ("line_number", &mut self.line_number),
-            ("cursor", &mut self.cursor),
-            ("selection", &mut self.selection),
-            ("selection_inactive", &mut self.selection_inactive),
-            ("find_match", &mut self.find_match),
-            ("whitespace", &mut self.whitespace),
-            ("bracket_match", &mut self.bracket_match),
-            ("control_char", &mut self.control_char),
-        ] {
-            read_color(table, key, target);
+        for key in EDITOR_KEYS {
+            if let Some(target) = self.color_mut(key) {
+                read_color(table, key, target);
+            }
         }
     }
 }
 
 impl DiffColors {
+    /// The colour of `key` in `[diff]`.
+    fn color_mut(&mut self, key: &str) -> Option<&mut Color> {
+        Some(match key {
+            "added_line" => &mut self.added_line,
+            "removed_line" => &mut self.removed_line,
+            "changed_line" => &mut self.changed_line,
+            "added_char" => &mut self.added_char,
+            "removed_char" => &mut self.removed_char,
+            "changed_char" => &mut self.changed_char,
+            _ => return None,
+        })
+    }
+
     fn read(&mut self, table: &mut Table<'_, '_>) {
         table.warn_unknown(DIFF_KEYS);
-        for (key, target) in [
-            ("added_line", &mut self.added_line),
-            ("removed_line", &mut self.removed_line),
-            ("changed_line", &mut self.changed_line),
-            ("added_char", &mut self.added_char),
-            ("removed_char", &mut self.removed_char),
-            ("changed_char", &mut self.changed_char),
-        ] {
-            read_color(table, key, target);
+        for key in DIFF_KEYS {
+            if let Some(target) = self.color_mut(key) {
+                read_color(table, key, target);
+            }
         }
     }
 }
