@@ -28,6 +28,12 @@ libc.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 
+# The open-documents Apple Event (src/open_documents.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-app-kit.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 

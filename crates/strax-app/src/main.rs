@@ -8,6 +8,8 @@ mod icon;
 mod key_event;
 mod logo_mark;
 mod measure;
+#[cfg(target_os = "macos")]
+mod open_documents;
 mod popover;
 mod search_bar;
 mod startup;
@@ -15,7 +17,7 @@ mod theme;
 
 use std::cell::Cell;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use strax_app::folders::Folders;
@@ -26,7 +28,7 @@ use strax_app::settings_file::{self, SettingsRead};
 use strax_app::{paths, recovery};
 use strax_core::{RendererChoice, Session, Settings, Severity, TabState};
 
-use crate::app::{App, Boot, DiffStart};
+use crate::app::{App, Boot, DiffStart, SystemOpens};
 use crate::measure::Clock;
 use crate::startup::{SELECTED_ADAPTER, Startup};
 
@@ -96,13 +98,22 @@ fn main() -> iced::Result {
     let request = diff
         .as_ref()
         .map_or_else(|| files.clone(), instance::diff_request);
-    if read.settings.single_instance
-        && !args.bench
+    let single_instance = read.settings.single_instance && !args.bench;
+    // The Finder starts Strax without arguments and sends the files in an
+    // Apple Event once the event loop runs. Such a start hands them over
+    // then (`open_documents`), not empty-handed now.
+    let files_follow = request.is_empty() && started_by_the_system();
+    if single_instance
+        && !files_follow
         && let Some(folders) = &folders
-        && hand_over(folders, &request, args.verbose)
+        && hand_over(&folders.instance_file(), &request, args.verbose)
     {
         return Ok(());
     }
+    let launch_hand_over = (single_instance && files_follow)
+        .then(|| folders.as_ref().map(Folders::instance_file))
+        .flatten()
+        .map(|file| hand_over_at_launch(file, args.verbose));
 
     // Before any thread starts (see `configure_renderer`).
     configure_renderer(args.renderer.or(match read.settings.renderer {
@@ -113,6 +124,7 @@ fn main() -> iced::Result {
     if args.verbose {
         AdapterLog::install();
     }
+    let system_opens = listen_to_the_system(launch_hand_over);
     let startup = Startup {
         clock,
         t_main,
@@ -127,7 +139,45 @@ fn main() -> iced::Result {
         bench: args.bench,
         verbose: args.verbose,
     };
-    run(prepare(folders, read, files, diff, startup))
+    run(prepare(folders, read, files, diff, system_opens, startup))
+}
+
+/// Whether the system started Strax to open files it sends later, as the
+/// Finder does on macOS: launchd (process 1) starts every app the Finder,
+/// the Dock or `open` launch, whereas a shell is the parent of a start from
+/// the terminal. Elsewhere files always come as arguments.
+fn started_by_the_system() -> bool {
+    #[cfg(target_os = "macos")]
+    return std::os::unix::process::parent_id() == 1;
+    #[cfg(not(target_os = "macos"))]
+    return false;
+}
+
+/// Files the system asks the running Strax to open (macOS: from the Finder,
+/// the Dock and "Open With"), if it has such a way.
+#[cfg(target_os = "macos")]
+fn listen_to_the_system(at_launch: Option<HandOverAtLaunch>) -> Option<SystemOpens> {
+    Some(open_documents::listen(at_launch))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn listen_to_the_system(_at_launch: Option<HandOverAtLaunch>) -> Option<SystemOpens> {
+    None
+}
+
+/// Gets the files a start by the system brings (macOS: the open-documents
+/// event during the launch) before the application does. It hands them to
+/// a running Strax and ends this process if that took them; when it
+/// returns, the files open here.
+type HandOverAtLaunch = Box<dyn FnOnce(&[PathBuf])>;
+
+fn hand_over_at_launch(instance_file: PathBuf, verbose: bool) -> HandOverAtLaunch {
+    Box::new(move |files| {
+        if hand_over(&instance_file, files, verbose) {
+            // Before any window: this start has nothing left to do.
+            std::process::exit(0);
+        }
+    })
 }
 
 /// The command line, or the end of the process for help, version and
@@ -166,6 +216,7 @@ fn prepare(
     read: SettingsRead,
     files: Vec<PathBuf>,
     diff: Option<[PathBuf; 2]>,
+    system_opens: Option<SystemOpens>,
     mut startup: Startup,
 ) -> Boot {
     let last = read_session(folders.as_ref());
@@ -215,6 +266,7 @@ fn prepare(
         plans,
         diff,
         opened,
+        system_opens,
         startup,
     }
 }
@@ -236,9 +288,10 @@ fn run(boot: Boot) -> iced::Result {
     .run()
 }
 
-/// Hands the files to a running Strax. Returns true when it took them.
-fn hand_over(folders: &Folders, files: &[PathBuf], verbose: bool) -> bool {
-    match instance::hand_off(&folders.instance_file(), files, Timeouts::default()) {
+/// Hands the files to the running Strax named in the instance file.
+/// Returns true when it took them.
+fn hand_over(instance_file: &Path, files: &[PathBuf], verbose: bool) -> bool {
+    match instance::hand_off(instance_file, files, Timeouts::default()) {
         Handoff::Delivered { opened } => {
             if verbose && !opened {
                 eprintln!("{BIN_NAME}: the running instance did not report the tabs as shown");
@@ -379,6 +432,9 @@ impl Args {
                     });
                 }
                 Some("--") => only_files = true,
+                // Older macOS versions, and newer ones in some cases, add a
+                // process serial number when the Finder starts an app.
+                Some(option) if cfg!(target_os = "macos") && option.starts_with("-psn_") => {}
                 Some("--verbose") => parsed.verbose = true,
                 Some("--renderer") => {
                     let value = args.next().and_then(|value| value.into_string().ok());
@@ -525,4 +581,18 @@ pub fn app_name() -> String {
         .next()
         .map(|first| first.to_uppercase().chain(chars).collect())
         .unwrap_or_default()
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_process_serial_number_from_the_finder_is_no_file() {
+        let arguments = ["-psn_0_1234567", "notes.txt"].map(OsString::from);
+        let Ok(args) = Args::parse(arguments.into_iter()) else {
+            panic!("-psn_ is refused");
+        };
+        assert_eq!(args.files, [PathBuf::from("notes.txt")]);
+    }
 }
