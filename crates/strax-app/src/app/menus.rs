@@ -61,6 +61,14 @@ impl<'a> Entry<'a> {
         self
     }
 
+    /// Draws the entry disabled unless `enabled`.
+    fn enabled(mut self, enabled: bool) -> Self {
+        if !enabled {
+            self.event = None;
+        }
+        self
+    }
+
     fn view(self, look: Look) -> Element<'a, WindowEvent> {
         let enabled = self.event.is_some();
         let color = if enabled { look.text } else { look.disabled() };
@@ -263,6 +271,8 @@ impl App {
                         origin,
                     ))),
                 )
+                // Only a file on disk can be read again.
+                .enabled(document.is_some_and(|document| document.path().is_some()))
                 .view(look),
                 Entry::new(
                     "Save with character set …",

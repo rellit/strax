@@ -537,32 +537,14 @@ const VIEW: &[Group] = &[
 const ENCODING: &[Group] = &[
     Group {
         name: "Character set",
-        items: &[
-            large(
-                UiAction::EncodingMenu,
-                "UTF-8",
-                Icon::Encoding,
-                "C",
-                None,
-                "The character set of the file. Choose to reopen or save with another one.",
-            ),
-            small(
-                UiAction::ReopenWithEncoding,
-                "Reopen with …",
-                Icon::Reopen,
-                "R",
-                None,
-                "Reads the file again with another character set, when the guess was wrong.",
-            ),
-            small(
-                UiAction::SaveWithEncoding,
-                "Save with …",
-                Icon::Save,
-                "S",
-                None,
-                "Converts the text to another character set and saves it.",
-            ),
-        ],
+        items: &[large(
+            UiAction::EncodingMenu,
+            "UTF-8",
+            Icon::Encoding,
+            "C",
+            None,
+            "The character set of the file. Choose to read the file again with another one, when the guess was wrong, or to convert and save it.",
+        )],
     },
     Group {
         name: "Line ending",
