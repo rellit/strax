@@ -190,13 +190,15 @@ mod tests {
 
     /// Family names in the font system, and whether any face was read from
     /// a file on disk (system fonts are; bundled and interface fonts are
-    /// loaded from memory).
+    /// loaded from memory). One name per face, the first, as
+    /// `load_interface_font` takes it: macOS's SF carries its family name
+    /// in many languages.
     fn loaded() -> (Vec<String>, bool) {
         let mut fonts = font_system().write().expect("font system");
         let database = fonts.raw().db();
         let mut names: Vec<String> = database
             .faces()
-            .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+            .filter_map(|face| face.families.first().map(|(name, _)| name.clone()))
             .collect();
         names.sort();
         names.dedup();
