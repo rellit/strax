@@ -1,7 +1,8 @@
 name: Bench
 
-# Start-up measurements on all three systems (docs/spike/GOAL-SPIKE.md, Z6), and the
-# measurement tests of the core (ignored in normal test runs). The runners have no
+# Start-up measurements on all three systems (docs/spike/GOAL-SPIKE.md, Z6; for
+# version 0.1 docs/measurements/results-linux-v01.md), and the measurement
+# tests of the core (ignored in normal test runs). The runners have no
 # real GPU, so the software renderer is measured; the GPU step is an attempt
 # (Windows: DirectX 12 on WARP, macOS: Metal on the virtual GPU) and may fail.
 # Method: docs/spike/MESSMETHODE.md. Results: artifact "bench-<os>".
@@ -43,7 +44,7 @@ jobs:
         shell: bash
         run: |
           # The checked-in results are from the development machine.
-          rm -f docs/spike/results-*.md
+          rm -f docs/measurements/results-*.md
           cargo xtask gen-testdata
       - name: Release build
         run: cargo build --release -p strax-app
@@ -53,11 +54,19 @@ jobs:
         run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }} --file testdata/generated/log-100k.log
       - name: Software, 100 MB log
         run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }} --file testdata/generated/log-100mb.log
+      - name: Software, session with 50 tabs
+        run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }} --session-tabs 50
+      - name: Software, comparison of two 10 MB logs
+        run: cargo xtask bench-startup --no-build --renderer software --runs ${{ env.RUNS }} --diff testdata/generated/diff-10mb-left.log testdata/generated/diff-10mb-right.log
+      - name: Second start with a running instance
+        run: cargo xtask bench-single-instance --no-build --renderer software --runs ${{ env.RUNS }}
       - name: Frame times, software (Linux, docs/measurements/results-linux-m11.md)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           python3 -c "print('\n'.join(f'word line {n}' for n in range(10000)))" > cursors-10k.txt
+          # One keystroke at one cursor: the first word occurs once.
+          { echo zzunique; cat testdata/generated/log-100k.log; } > typing-100k.txt
           frames() {
             rm -rf frames && mkdir -p frames/config frames/data
             printf 'restore_session = false\nsingle_instance = false\nshow_invisibles = "%s"\n' "$2" > frames/config/settings.toml
@@ -68,6 +77,7 @@ jobs:
           frames zoom none testdata/generated/log-100k.log
           frames scroll all testdata/generated/log-100mb.log
           frames cursors none cursors-10k.txt
+          frames cursors none typing-100k.txt
           { echo '### Frame times (software, Xvfb)'; echo '```'; cat frame-times.jsonl; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: GPU, 100 KB ASCII (attempt)
         if: runner.os != 'Linux'
@@ -77,7 +87,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          for f in docs/spike/results-*.md; do
+          for f in docs/measurements/results-*.md; do
             [ -f "$f" ] || continue
             echo "### $f" >> "$GITHUB_STEP_SUMMARY"
             sed -n '/^| Angabe/,/^Ziel/p' "$f" >> "$GITHUB_STEP_SUMMARY"
@@ -88,7 +98,7 @@ jobs:
         with:
           name: bench-${{ matrix.os }}
           path: |
-            docs/spike/results-*.md
+            docs/measurements/results-*.md
             frame-times.jsonl
 
   core:
