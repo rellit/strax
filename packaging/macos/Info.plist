@@ -4,9 +4,15 @@
   Info.plist of Strax.app. packaging/macos/package.sh replaces @BIN@,
   @VERSION@ and @BUNDLE_VERSION@.
 
-  No CFBundleDocumentTypes yet: Finder hands files to an app as an Apple
-  Event, not as arguments, and Strax does not take those yet. Declaring the
-  types would put Strax into "Open With" and then open an empty window.
+  CFBundleDocumentTypes puts Strax into "Open With" for text and source
+  files without taking any file type over (LSHandlerRank Alternate). The
+  Finder sends such files as an Apple Event, which
+  crates/strax-app/src/open_documents.rs takes. The first entry names
+  system types, so text files with other extensions count too; the second
+  lists the extensions the Windows installer offers
+  (packaging/windows/strax.wxs, FileTypes), for those without a system
+  type such as .rs or .toml. No NSDocumentClass: Strax does not use
+  NSDocument.
 -->
 <plist version="1.0">
 <dict>
@@ -14,6 +20,92 @@
     <string>en</string>
     <key>CFBundleDisplayName</key>
     <string>Strax</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Text</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.plain-text</string>
+                <string>public.source-code</string>
+                <string>public.script</string>
+                <string>public.json</string>
+                <string>public.xml</string>
+                <string>public.html</string>
+                <string>public.yaml</string>
+                <string>public.delimited-values-text</string>
+                <string>public.log</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Source and configuration file</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>txt</string>
+                <string>text</string>
+                <string>log</string>
+                <string>md</string>
+                <string>markdown</string>
+                <string>csv</string>
+                <string>tsv</string>
+                <string>diff</string>
+                <string>patch</string>
+                <string>ini</string>
+                <string>cfg</string>
+                <string>conf</string>
+                <string>env</string>
+                <string>properties</string>
+                <string>json</string>
+                <string>jsonc</string>
+                <string>toml</string>
+                <string>yaml</string>
+                <string>yml</string>
+                <string>xml</string>
+                <string>xsd</string>
+                <string>xsl</string>
+                <string>svg</string>
+                <string>html</string>
+                <string>htm</string>
+                <string>css</string>
+                <string>js</string>
+                <string>mjs</string>
+                <string>cjs</string>
+                <string>jsx</string>
+                <string>ts</string>
+                <string>tsx</string>
+                <string>c</string>
+                <string>h</string>
+                <string>cc</string>
+                <string>cpp</string>
+                <string>cxx</string>
+                <string>hpp</string>
+                <string>hh</string>
+                <string>cs</string>
+                <string>go</string>
+                <string>java</string>
+                <string>php</string>
+                <string>py</string>
+                <string>rb</string>
+                <string>rs</string>
+                <string>sh</string>
+                <string>bash</string>
+                <string>sql</string>
+                <string>bat</string>
+                <string>cmd</string>
+                <string>ps1</string>
+            </array>
+        </dict>
+    </array>
     <key>CFBundleExecutable</key>
     <string>@BIN@</string>
     <key>CFBundleIconFile</key>

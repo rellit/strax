@@ -5,7 +5,7 @@
 | --- | --- | --- |
 | Windows 10 and 11 | `…-windows-x86_64.msi` | Installs Strax for all users, with a Start menu entry, *Open with* for text files and `strax` on the `PATH`. |
 | | `…-windows-x86_64.zip` | Portable: unpack anywhere and start `strax.exe`. |
-| macOS 11 or newer | `…-macos-universal.dmg` | For Apple silicon and Intel: drag Strax to Applications. |
+| macOS 11 or newer | `…-macos-universal.dmg` | For Apple silicon and Intel: drag Strax to Applications. *Open With* offers it for text files. |
 | Linux | `…-linux-<arch>.AppImage` | Runs without installation: make it executable and start it. |
 | | `…-linux-<arch>.tar.xz` | Portable: start `bin/strax` in place, or copy `bin` and `share` into `~/.local` or `/usr/local`. |
 | Arch Linux | AUR | `strax` (built from source) or `strax-bin`. |

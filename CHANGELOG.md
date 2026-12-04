@@ -58,6 +58,9 @@ each milestone.
   installer and a portable ZIP for Windows, a disk image with a universal
   app for macOS, an AppImage and a portable tarball for Linux (x86_64 and
   aarch64), each with the grammars and the licences of all dependencies.
+- On macOS Strax takes files from the Finder: it is offered in *Open With*
+  for text and source files, and opens files from a double-click and from
+  a drop on its Dock icon, also when it is already running.
   The AUR packages `strax` and `strax-bin` are updated when a release is
   published.
 
