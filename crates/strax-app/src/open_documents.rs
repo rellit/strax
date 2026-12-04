@@ -34,6 +34,14 @@ use crate::HandOverAtLaunch;
 const CORE_EVENT_CLASS: u32 = u32::from_be_bytes(*b"aevt");
 const OPEN_DOCUMENTS: u32 = u32::from_be_bytes(*b"odoc");
 const DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
+/// Descriptor types that refer to a file (AEDataModel.h): file URL, alias,
+/// bookmark data and FSRef. The Finder sends file URLs.
+const FILE_REFERENCES: [u32; 4] = [
+    u32::from_be_bytes(*b"furl"),
+    u32::from_be_bytes(*b"alis"),
+    u32::from_be_bytes(*b"bmrk"),
+    u32::from_be_bytes(*b"fsrf"),
+];
 
 struct Ivars {
     sender: mpsc::UnboundedSender<Vec<PathBuf>>,
@@ -171,6 +179,9 @@ fn file_paths(event: &NSAppleEventDescriptor) -> Vec<PathBuf> {
     };
     items
         .iter()
+        // fileURLValue coerces other types too: it made a path of the text
+        // "not a file" in the macOS CI.
+        .filter(|item| FILE_REFERENCES.contains(&item.descriptorType()))
         .filter_map(|item| item.fileURLValue())
         .filter_map(|url| url.path())
         .map(|path| PathBuf::from(path.to_string()))
