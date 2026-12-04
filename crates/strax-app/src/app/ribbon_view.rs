@@ -93,7 +93,6 @@ impl App {
             }
             UiAction::LineEndingMarks => state.on = settings.show_line_endings,
             UiAction::FileTree => state.on = window.folder.is_some() && window.file_tree_open,
-            UiAction::FindInFiles => state.enabled &= window.folder.is_some(),
             UiAction::EncodingMenu => {
                 state.label = document.map(|document| document.encoding().encoding.name().into());
             }

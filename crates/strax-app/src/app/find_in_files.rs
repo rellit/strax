@@ -1,8 +1,10 @@
 //! Find in files (Ctrl+Shift+F, Home › Find in files): a card at the top
 //! right of the text, where the search bar sits (only one of them is open).
 //! It has the search field with the options of the search bar, a line
-//! that counts the matches while the search runs, and the matches grouped
-//! by file. The search runs on a thread a moment after typing stops and is
+//! that counts the matches while the search runs next to the folder it
+//! searches, and the matches grouped by file. The folder is the window's
+//! folder or one chosen in the card; a window without a folder searches
+//! the folder of its file, so no folder has to be opened first. The search runs on a thread a moment after typing stops and is
 //! stopped by the next change or by closing the card.
 //!
 //! Up, Down, Page Up and Page Down move over the matches; Enter or a click
@@ -10,7 +12,7 @@
 //! so the next match is one key away. A click into the text takes the
 //! keyboard there; Esc closes the card.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -21,11 +23,14 @@ use iced::futures::channel::mpsc;
 use iced::widget::operation;
 use iced::widget::text::Span;
 use iced::widget::{
-    Column, Space, column, container, opaque, rich_text, row, span, text, text_input,
+    Column, Space, button, column, container, opaque, rich_text, row, span, text, text_input,
 };
 use iced::{Alignment, Border, Element, Font, Length, Padding, Task, alignment, window};
+use rfd::AsyncFileDialog;
 
 use strax_app::find_in_files::{MATCH_LIMIT, ResultRow, Results, excerpt};
+use strax_app::icons::Icon;
+use strax_app::paths;
 use strax_core::{FileMatch, FolderSearchSummary, SearchError, SearchQuery, search_folder};
 
 use super::background::after;
@@ -35,6 +40,7 @@ use super::look::{self, Look};
 use super::workspace::{Tab, Window};
 use super::{App, Message, WindowEvent};
 use crate::focus_area::FocusArea;
+use crate::icon::icon;
 use crate::search_bar::{self, SearchOption};
 
 /// The search field of the card.
@@ -60,6 +66,8 @@ const LINE_NUMBER_WIDTH: f32 = 44.0;
 #[derive(Debug)]
 pub struct FindView {
     pub query: SearchQuery,
+    /// The folder searched.
+    pub root: PathBuf,
     /// Changes with every change of the query; a search carries the number
     /// it ran for.
     generation: u64,
@@ -78,9 +86,10 @@ pub struct FindView {
 }
 
 impl FindView {
-    fn new(query: SearchQuery) -> Self {
+    fn new(query: SearchQuery, root: PathBuf) -> Self {
         Self {
             query,
+            root,
             generation: 0,
             results: Results::new(PathBuf::new()),
             searching: false,
@@ -137,6 +146,10 @@ pub enum FindEvent {
     Scroll(isize),
     /// Enter in the field.
     Submit,
+    /// The folder button: asks for another folder to search.
+    ChooseFolder,
+    /// The answer of the folder dialog; `None` when it was cancelled.
+    FolderChosen(Option<PathBuf>),
     Close,
 }
 
@@ -194,6 +207,20 @@ fn search_thread(
     let _ = sender.unbounded_send(Progress::Done(result, capped));
 }
 
+/// Asks for the folder to search, starting at the one searched now. The
+/// window's folder and its file tree stay as they are.
+fn find_folder_dialog(id: window::Id, current: PathBuf) -> Task<Message> {
+    let dialog = AsyncFileDialog::new()
+        .set_title("Find in Folder")
+        .set_directory(current);
+    window::run(id, move |handle| dialog.set_parent(handle).pick_folder()).then(move |chosen| {
+        Task::perform(chosen, move |folder| {
+            let folder = folder.map(|folder| folder.path().to_path_buf());
+            find_message(id, FindEvent::FolderChosen(folder))
+        })
+    })
+}
+
 /// The sentence for a query that cannot be searched.
 fn problem_text(error: &SearchError) -> String {
     match error {
@@ -203,21 +230,36 @@ fn problem_text(error: &SearchError) -> String {
 }
 
 impl App {
+    /// The folder find in files searches: the one chosen in the card, else
+    /// the window's folder, else the folder of the active file, else the
+    /// home folder.
+    pub(super) fn find_root(&self, id: window::Id) -> Option<PathBuf> {
+        let window = self.window(id)?;
+        window
+            .folder_view
+            .find_root
+            .clone()
+            .or_else(|| window.folder.clone())
+            .or_else(|| {
+                let file = window.active()?.path.as_deref()?;
+                file.parent().map(Path::to_path_buf)
+            })
+            .or_else(std::env::home_dir)
+    }
+
     /// Ctrl+Shift+F: opens the card (closing the search bar), or puts the
     /// keyboard back into its field. A selection within one line becomes
-    /// the search text. Needs a folder.
+    /// the search text.
     pub(super) fn open_find_in_files(&mut self, id: window::Id) -> Task<Message> {
         let selected = self
             .window(id)
             .and_then(|window| window.active())
             .and_then(Tab::document)
             .and_then(super::search::selected_text);
-        let Some(window) = self.window(id) else {
+        let Some(root) = self.find_root(id) else {
+            self.notice = Some("There is no folder to search in.".into());
             return Task::none();
         };
-        if window.folder.is_none() {
-            return Task::none();
-        }
         self.close_search(id);
         let Some(window) = self.window_mut(id) else {
             return Task::none();
@@ -227,7 +269,7 @@ impl App {
         view.focus = Focus::Find;
         let find = view
             .find
-            .get_or_insert_with(|| FindView::new(view.find_query.clone()));
+            .get_or_insert_with(|| FindView::new(view.find_query.clone(), root));
         let fresh = find.started.is_none();
         let changed = match selected {
             Some(pattern) if pattern != find.query.pattern => {
@@ -265,16 +307,14 @@ impl App {
 
     /// Starts the search for the current query, stopping the one before.
     fn start_find(&mut self, id: window::Id) -> Task<Message> {
-        let Some(window) = self.window_mut(id) else {
-            return Task::none();
-        };
-        let Some(root) = window.folder.clone() else {
-            return Task::none();
-        };
-        let Some(find) = window.folder_view.find.as_mut() else {
+        let Some(find) = self
+            .window_mut(id)
+            .and_then(|window| window.folder_view.find.as_mut())
+        else {
             return Task::none();
         };
         find.cancel();
+        let root = find.root.clone();
         find.results = Results::new(root.clone());
         find.searching = false;
         find.problem = None;
@@ -401,7 +441,16 @@ impl App {
                 Task::none()
             }
             FindEvent::Submit => self.open_selected_match(id),
-            FindEvent::Close => Task::none(),
+            FindEvent::ChooseFolder => find_folder_dialog(id, find.root.clone()),
+            FindEvent::FolderChosen(None) | FindEvent::Close => Task::none(),
+            FindEvent::FolderChosen(Some(folder)) => {
+                let folder = paths::identity(&folder);
+                view.find_root = Some(folder.clone());
+                view.focus = Focus::Find;
+                find.root = folder;
+                find.generation += 1;
+                Task::batch([operation::focus(FIELD), self.start_find(id)])
+            }
         }
     }
 
@@ -515,12 +564,15 @@ impl App {
         ]
         .spacing(SPACING)
         .align_y(alignment::Vertical::Center);
-        let summary = match &find.problem {
-            Some(problem) => problem.clone(),
-            None if find.query.pattern.is_empty() => {
-                "Type to search the files of the folder.".into()
+        // An empty field is not an error to show (it leaves an empty
+        // problem), but the place to say what will be searched.
+        let summary = if find.query.pattern.is_empty() {
+            format!("Type to search the files in {}.", find.root.display())
+        } else {
+            match &find.problem {
+                Some(problem) => problem.clone(),
+                None => find.results.summary(find.searching),
             }
-            None => find.results.summary(find.searching),
         };
         let summary = container(
             text(summary)
@@ -529,9 +581,14 @@ impl App {
                 .color(look.text_muted)
                 .wrapping(text::Wrapping::None),
         )
+        .width(Length::Fill)
         .height(SUMMARY_HEIGHT)
         .padding([0, 8])
-        .align_y(Alignment::Center);
+        .align_y(Alignment::Center)
+        .clip(true);
+        let summary = row![summary, folder_button(&find.root, look)]
+            .spacing(SPACING)
+            .align_y(Alignment::Center);
         let mut content = column![top, summary].spacing(SPACING);
         if !find.results.is_empty() {
             content = content.push(result_list(find, focused, look));
@@ -550,6 +607,26 @@ impl App {
                 .into(),
         )
     }
+}
+
+/// The folder that is searched; a click asks for another one.
+fn folder_button<'a>(root: &Path, look: Look) -> Element<'a, WindowEvent> {
+    let label = row![
+        icon(Icon::Folder, 16.0, look.text_muted),
+        text(paths::label(root))
+            .font(look.weight(Weight::Medium))
+            .size(look::TEXT_STATUS)
+            .color(look.text)
+            .wrapping(text::Wrapping::None),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center);
+    button(label)
+        .padding([0, 8])
+        .height(SUMMARY_HEIGHT)
+        .on_press(find_event(FindEvent::ChooseFolder))
+        .style(move |_, status| look.flat_button(status, 8.0, false, false))
+        .into()
 }
 
 /// The rows of the results that fit, with the position marker.

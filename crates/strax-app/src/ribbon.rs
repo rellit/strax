@@ -417,7 +417,7 @@ const HOME: &[Group] = &[
                 Icon::FindInFiles,
                 "I",
                 Some(Shortcut::command_shift("F")),
-                "Searches every file of the open folder.",
+                "Searches every file of a folder: the open one, the one of this file, or one you choose.",
             ),
         ],
     },

@@ -86,7 +86,7 @@ Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 | Start | Verlauf | Rückgängig, Wiederholen | beschlossen |
 | Start | Auswahl | Nächstes Vorkommen (Strg+D), Alle Vorkommen (Strg+Umschalt+L), Spaltenauswahl | beschlossen |
 | Start | Suchen | Suchen (groß), Ersetzen, Gehe zu Zeile | beschlossen |
-| Start | Suchen | In Dateien suchen (braucht einen geöffneten Ordner) | freigegeben |
+| Start | Suchen | In Dateien suchen (im Ordner des Fensters, sonst im Ordner der Datei oder einem gewählten) | freigegeben |
 | Start | Zeilen | Duplizieren, Löschen, Sortieren, Groß/klein | freigegeben |
 | Start | Anzeigen | Dateibaum, Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
 | Start | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
@@ -134,7 +134,7 @@ Alle Bedienregeln aus dem Konzept (Strg+Tab, Mittelklick, Ziehen ordnet um, Kont
 
 ## Ordner
 
-Mit Datei › Ordner öffnen … bekommt ein Fenster einen Ordner. Drei Dinge arbeiten mit ihm: Dateibaum, Schnell öffnen und In Dateien suchen. Alle drei erscheinen nur auf Abruf; ein Fenster ohne Ordner sieht aus wie vorher. Gebaut mit M14.
+Mit Menü › Ordner öffnen … bekommt ein Fenster einen Ordner. Drei Dinge arbeiten mit ihm: Dateibaum, Schnell öffnen und In Dateien suchen; In Dateien suchen geht auch ohne ihn. Alle drei erscheinen nur auf Abruf; ein Fenster ohne Ordner sieht aus wie vorher. Gebaut mit M14.
 
 Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 
@@ -168,9 +168,10 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 
 ### In Dateien suchen
 
-- Start › Suchen › In Dateien suchen oder Strg+Umschalt+F, nur mit Ordner (ohne Ordner ist der Knopf ausgegraut). Eine Karte am Platz der Suchleiste: oben rechts im Editor, 12 px Abstand, 600 px breit. Kein Bereich unter dem Text und keine Seitenleiste (Grundsatz 6). Öffnen schließt die Suchleiste und umgekehrt.
+- Start › Suchen › In Dateien suchen oder Strg+Umschalt+F, immer verfügbar. Eine Karte am Platz der Suchleiste: oben rechts im Editor, 12 px Abstand, 600 px breit. Kein Bereich unter dem Text und keine Seitenleiste (Grundsatz 6). Öffnen schließt die Suchleiste und umgekehrt.
 - **Kopf:** Suchfeld und die Knöpfe der Suchleiste: Groß-/Kleinschreibung (Aa), ganzes Wort (ab), regulärer Ausdruck (.*), Schließen. Eine Auswahl innerhalb einer Zeile wird beim Öffnen zum Suchtext.
-- **Zusammenfassung** darunter, eine gedämpfte Zeile: „Searching …“, „12 matches in 3 files so far …“ (zählt während der Suche mit), „12 matches in 3 files“, „No matches“, bei einem ungültigen Ausdruck dessen Fehler. Bei 10 000 Treffern hört die Suche auf und bittet, sie einzugrenzen.
+- **Ordner:** Gesucht wird im Ordner des Fensters; hat es keinen, im Ordner der aktiven Datei, sonst im Home-Ordner. Rechts in der Zeile der Zusammenfassung steht der Ordnername als flacher Knopf mit Ordner-Icon; ein Klick fragt mit dem Ordner-Dialog des Systems nach einem anderen. Der gewählte Ordner gilt nur für die Suche: Er wird nicht der Ordner des Fensters und öffnet keinen Dateibaum (Tim, 4. Dezember 2026: suchen, „ohne dass ich einen Ordner öffnen muss“). Er bleibt, bis das Fenster einen neuen Ordner bekommt.
+- **Zusammenfassung** darunter, eine gedämpfte Zeile: bei leerem Feld „Type to search the files in <Pfad>.“, „Searching …“, „12 matches in 3 files so far …“ (zählt während der Suche mit), „12 matches in 3 files“, „No matches“, bei einem ungültigen Ausdruck dessen Fehler. Bei 10 000 Treffern hört die Suche auf und bittet, sie einzugrenzen.
 - **Ergebnisliste:** 8 Zeilen, gruppiert nach Datei. Dateizeile: Name (Schrift 600), Ordner gedämpft, Trefferzahl rechts. Darunter die Trefferzeilen: Zeilennummer rechtsbündig in einer 44-px-Spalte, gedämpft; dann die Zeile ab höchstens 24 Zeichen vor dem Treffer, der Treffer wie im Editor als Fläche `accent.soft` mit 4 px Radius und Schrift in `accent.strong`.
 - **Suchen:** Nach 120 ms Tipp-Pause beginnt die Suche im Hintergrund; jede neue Eingabe oder Option bricht die laufende ab. Der erste Treffer erscheint sofort, die weiteren in Schüben (alle 40 ms oder je 500), damit die Liste ruhig wächst.
 - **Öffnen:** Enter, Klick auf eine Trefferzeile oder Pfeil auf/ab und Enter öffnet die Datei (oder zeigt ihren Tab) und wählt den Treffer aus. Die Karte bleibt offen und behält die Tastatur; mit Pfeil ab und Enter geht es zum nächsten Treffer. Ein Klick auf eine Dateizeile öffnet deren ersten Treffer.

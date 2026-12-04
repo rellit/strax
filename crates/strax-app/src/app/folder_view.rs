@@ -7,6 +7,7 @@
 //! Nothing of this runs before the first frame: a tree restored with the
 //! session is read, and its folders watched, only after it.
 
+use std::path::PathBuf;
 use std::thread;
 
 use iced::futures::channel::oneshot;
@@ -45,6 +46,9 @@ pub struct FolderView {
     pub find: Option<FindView>,
     /// What find in files searched for last; it is offered again.
     pub find_query: SearchQuery,
+    /// The folder chosen in the card of find in files; without one it
+    /// searches the window's folder (see `App::find_root`).
+    pub find_root: Option<PathBuf>,
     /// A place to select once its tab has loaded.
     pub pending_spot: Option<(TabId, Spot)>,
 }
