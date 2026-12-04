@@ -7,9 +7,9 @@
 
 use std::time::{Duration, Instant};
 
-use iced::widget::{Space, button, column, container, mouse_area, row};
+use iced::widget::{Space, button, column, container, mouse_area, row, stack};
 use iced::window::Direction;
-use iced::{Border, Color, Element, Length, Task, mouse, window};
+use iced::{Color, Element, Length, Task, mouse, window};
 
 use strax_app::icons::Icon;
 
@@ -261,23 +261,32 @@ pub(super) fn resize_edges<'a>(window: &Window, look: Look) -> Option<Element<'a
             edge(Direction::SouthEast, corner, edge_size),
         ],
     ];
+    let edges: Element<'a, WindowEvent> = edges.into();
     // Windows 11 draws a border with its shadow; X11 and Wayland without
     // server-side decorations draw nothing, so the window gets its own.
-    let border = if cfg!(target_os = "windows") {
-        0.0
-    } else {
-        1.0
+    if cfg!(target_os = "windows") {
+        return Some(edges);
+    }
+    // Four thin fills rather than a bordered container over the whole
+    // window, which costs the software renderer time in the first frame.
+    let line = |width: Length, height: Length| {
+        container(Space::new())
+            .width(width)
+            .height(height)
+            .style(move |_| look.fill(look.border))
     };
-    Some(
-        container(edges)
-            .width(fill)
-            .height(fill)
-            .style(move |_| container::Style {
-                border: Border::default().color(look.border).width(border),
-                ..container::Style::default()
-            })
-            .into(),
-    )
+    let thin = Length::Fixed(1.0);
+    let border = column![
+        line(fill, thin),
+        row![
+            line(thin, fill),
+            Space::new().width(fill).height(fill),
+            line(thin, fill)
+        ]
+        .height(fill),
+        line(fill, thin),
+    ];
+    Some(stack![border, edges].into())
 }
 
 fn cursor(direction: Direction) -> mouse::Interaction {
