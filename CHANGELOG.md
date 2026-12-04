@@ -36,6 +36,10 @@ each milestone.
 - `settings.toml` with live reload and a separate session state.
 - The logo: in the header it is the menu button and takes the colours of
   the theme; the README shows it in light and dark.
+- A program icon made from the logo: in strax.exe and on its windows
+  (Windows), on the window under X11 with the window class `strax`, and
+  as files for Linux (icon theme, desktop file draft) and a future macOS
+  app bundle (`assets/icon`, `assets/linux`).
 - A settings dialog (Ctrl+, or Menu › Settings) for appearance, editor and
   start-up; every change is written to `settings.toml` at once.
 - 14 popular free themes: Catppuccin Latte, Frappé, Macchiato and Mocha,

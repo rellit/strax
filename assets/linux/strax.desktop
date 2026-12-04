@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Strax
+GenericName=Text Editor
+GenericName[de]=Texteditor
+Comment=Edit text files; starts in under 150 ms
+Comment[de]=Textdateien bearbeiten; startet in unter 150 ms
+Exec=strax %F
+Icon=strax
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;
+Keywords=text;editor;
+Keywords[de]=Text;Editor;
+StartupWMClass=strax
