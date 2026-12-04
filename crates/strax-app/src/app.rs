@@ -422,6 +422,9 @@ impl App {
             Message::MousePressed(id) => {
                 if let Some(window) = self.window_mut(id) {
                     window.chrome.alt_down = false;
+                    if let Some(dialog) = window.settings.as_mut() {
+                        dialog.hide_focus();
+                    }
                 }
                 Task::none()
             }

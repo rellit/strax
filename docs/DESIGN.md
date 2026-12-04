@@ -270,6 +270,13 @@ Menü › Einstellungen … und Strg+, öffnen einen Dialog über dem abgedunkel
 - **Start and system:** Sitzung wiederherstellen, eine laufende Instanz, Zeichnen (wirkt beim nächsten Start), Remote-Modus.
 - Bedienelemente: Segmente für bis zu vier Werte, Schalter für ja/nein, Minus und Plus für Zahlen, eine Aufklappliste nur für die Schrift.
 - Schließen mit Esc, „Done“ oder einem Klick neben den Dialog. Solange er offen ist, gehen keine Tasten an den Text.
+- **Tastatur** (seit 4. Dezember 2026): Jede Einstellung ist ohne Maus erreichbar und änderbar. Tab und Umschalt+Tab wandern in Lesereihenfolge durch die Abschnittsliste, die Bedienelemente des Abschnitts, „Edit settings.toml“ und „Done“ und fangen am Ende wieder vorn an. Strg+Bild ab/auf und Strg+Tab/Strg+Umschalt+Tab wechseln von überall den Abschnitt, in der Abschnittsliste auch die Pfeiltasten (rundum); danach steht der Fokus auf der Liste und der Inhalt oben.
+  - **Segmente:** Pfeiltasten wählen den Nachbarwert, rundum; Pos1/Ende den ersten oder letzten.
+  - **Schalter und Knöpfe:** Leertaste oder Enter.
+  - **Zahlen:** Pfeil rechts/oben und `+` vergrößern, Pfeil links/unten und `-` verkleinern.
+  - **Schrift:** Pfeiltasten wählen in der geschlossenen Liste die vorige oder nächste Schrift, Pos1/Ende die erste oder letzte, ein Buchstabe die nächste mit diesem Anfang. Aufklappen lässt sich die Liste nur mit der Maus, weil `pick_list` in iced 0.14 keine Tastatur kennt.
+  - **Theme-Karten:** Tab landet auf dem gewählten Theme (sonst der ersten Karte), die Pfeiltasten wandern von Karte zu Karte und halten an den Rändern, Pos1/Ende springen zur ersten oder letzten Karte, Leertaste oder Enter wählt.
+- **Fokusring:** 2 px in `accent` mit 2 px Abstand außen um das Bedienelement bzw. die Karte, damit er sich vom Rand der gewählten Karte und von der Füllung von „Done“ unterscheidet; in der Abschnittsliste liegt er wie im Menüband auf dem gewählten Eintrag. Beim Öffnen steht der Fokus auf der Abschnittsliste. Der Ring erscheint erst nach einer Taste und verschwindet bei einem Klick (wie `:focus-visible` im Browser), damit er Mausnutzer nicht irritiert. Ein fokussiertes Element außerhalb des sichtbaren Bereichs scrollt mit 12 px Rand herein. Regeln: `crates/strax-app/src/dialog_focus.rs`.
 - Nicht im Dialog: Tastenkürzel und Listen wie Sprachen je Dateiendung; die bleiben der Datei vorbehalten, ein Dialog dafür wäre ein eigener Editor.
 - Der Dialog lädt die Theme-Vorschauen und die Schriftliste erst beim Öffnen, nicht beim Start.
 
@@ -510,7 +517,6 @@ Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste
   - Vergleiche kommen nach einem Neustart nicht wieder (die Sitzung speichert nur Tabs mit Dateien).
 
 - **Einstellungen** (Stand M16):
-  - Der Dialog ist nur mit der Maus bedienbar: iced-Knöpfe bekommen keinen Tastaturfokus, Tab wandert nicht durch den Dialog. Für „alles per Tastatur“ fehlt eine eigene Fokusführung wie im Menüband.
   - Ein Theme-Editor kommt später in den Abschnitt Appearance: eine Karte kopieren, Farben ändern, als eigene Datei speichern.
 
 - **Programm-Icon** (Stand 4. Dezember 2026):
@@ -535,6 +541,7 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 7. Schnell öffnen (Strg+P) in einem großen Ordner: Kommt die Liste schnell genug, findet die Rangfolge die gemeinte Datei mit drei, vier Buchstaben?
 8. In Dateien suchen (Strg+Umschalt+F): Reichen acht Zeilen Ergebnisliste? Stört es, dass der Text nach unten rückt, wenn die Karte über der Cursorzeile aufgeht?
 9. Tastatur zwischen Text, Baum und Karte: Ist jederzeit klar, wohin getippt wird? Der Cursor im Text blinkt weiter, auch wenn der Baum die Tastatur hat.
+10. Einstellungen nur mit der Tastatur (Strg+Komma, dann Tab, Pfeile, Leertaste) in Hell, Dunkel und hohem Kontrast: Ist der Fokusring sofort zu finden? Lassen sich fokussierte und gewählte Theme-Karte auseinanderhalten (beide haben einen Rand in `accent`, die gewählte zusätzlich eine Füllung)? Reicht es, dass die Schriftliste per Tastatur nur geschlossen durchblättert wird?
 10. Vergleichsansicht mit zwei echten Fassungen einer Datei, in allen drei Themes: Sind Platzhalter, Zeilenfarben und Zeichenmarkierung auf einen Blick zu unterscheiden? Treffen sich die Pfeile der Leiste ohne Zielen? Fühlt sich das gemeinsame Scrollen beider Seiten ruhig an?
 11. Eigene Titelleiste unter Windows 11: Fenster an der Kopfzeile ziehen, an den Bildschirmrand ziehen (Einrasten), Doppelklick, Rechtsklick (Fenstermenü), Win+Pfeiltasten, Alt+F4, Klick aufs Taskleistensymbol. An allen vier Kanten und Ecken die Größe ändern: Trifft man die 4-px-Ränder, ohne zu suchen? Schließen mit der Maus in die obere rechte Ecke werfen, maximiert und nicht maximiert. Stört die 1-px-Linie oben im hellen Theme? Dasselbe kurz unter GNOME (Wayland) und über Remote Desktop.
 12. Programm-Icon unter Windows (Release-Build mit MSVC) bei 100 % und 150 %: `strax.exe` im Explorer in den Ansichten Details, Mittelgroß und Extra groß; das laufende Strax in der Taskleiste, in Alt+Tab und im Task-Manager; angeheftet an Taskleiste und Start. Ist es überall das Icon und nicht das allgemeine Programmsymbol? Ist es scharf, und ist die Seite in 16 und 24 px noch als Seite zu erkennen?

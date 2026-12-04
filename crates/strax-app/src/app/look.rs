@@ -20,6 +20,9 @@ pub const TEXT_LARGE_BUTTON: f32 = 13.5;
 pub const TEXT_STATUS: f32 = 13.5;
 pub const TEXT_GROUP: f32 = 12.5;
 
+/// Room between a control and its focus ring, the 2-pixel ring included.
+pub const FOCUS_RING_PADDING: f32 = 4.0;
+
 /// Heights in logical pixels.
 pub const HEADER_HEIGHT: f32 = 54.0;
 pub const RIBBON_HEIGHT: f32 = 118.0;
@@ -198,6 +201,23 @@ impl Look {
             border,
             shadow: Shadow::default(),
             snap: true,
+        }
+    }
+
+    /// The focus ring around a control whose own border or fill means
+    /// something else (a chosen theme card, the main answer of a dialog):
+    /// 2 pixels in the accent, `FOCUS_RING_PADDING` around the control.
+    /// Without the focus it stays in place, transparent, so nothing moves
+    /// when the focus comes.
+    pub fn focus_ring(&self, focused: bool, radius: f32) -> container::Style {
+        let color = if focused {
+            self.accent
+        } else {
+            Color::TRANSPARENT
+        };
+        container::Style {
+            border: Border::default().rounded(radius).color(color).width(2.0),
+            ..container::Style::default()
         }
     }
 
