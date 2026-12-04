@@ -26,8 +26,9 @@ depends=(
   'libxrandr'
   'wayland'
 )
-# clang and wasm-ld compile the syntax grammars to WebAssembly.
-makedepends=('cargo' 'clang' 'lld')
+# clang and wasm-ld compile the syntax grammars to WebAssembly; cmake runs
+# in the build script of wasmtime-c-api-impl, which tree-sitter pulls in.
+makedepends=('cargo' 'clang' 'cmake' 'lld')
 optdepends=(
   'vulkan-icd-loader: GPU renderer (--renderer gpu)'
   'xdg-desktop-portal: open and save dialogs'
