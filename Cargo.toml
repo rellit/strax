@@ -60,7 +60,7 @@ etcetera = "0.11.0"
 notify = "9.0.0"
 # xdg-desktop-portal on Linux (libdbus is loaded only when a dialog opens), no GTK.
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal", "wayland"] }
-iced = { version = "0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "thread-pool", "x11", "wayland", "advanced", "canvas"] }
+iced = { version = "0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "x11", "wayland", "advanced", "canvas"] }
 log = "0.4.22"
 libc = "0.2.191"
 # macOS only: files from the Finder arrive as an Apple Event

@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The GPU renderer drew text thinner and paler than the software renderer;
+  both now blend colours the same way.
+
 ## [0.1.0] - 2026-12-04
 
 The first version. It has been measured on Linux only; Windows and macOS
