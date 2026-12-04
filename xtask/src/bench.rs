@@ -617,10 +617,7 @@ fn report(options: &Options, binary: &Path, runs: &[(String, BTreeMap<String, Va
             "settings.toml aus der Vorlage, unverändert (eigener Ordner unter `target/`)".into(),
         ),
         ("Läufe", runs.len().to_string()),
-        (
-            "Programm",
-            format!("{} Bytes, Commit {}", size, git_commit()),
-        ),
+        ("Programm", program_description(options, size)),
     ];
     for (name, value) in rows {
         let _ = writeln!(out, "| {name} | {value} |");
@@ -877,6 +874,15 @@ pub fn display_description() -> String {
         )
     } else {
         "Desktop des Systems".into()
+    }
+}
+
+/// Size and origin of the measured program. A binary given with
+/// `--binary` may come from any commit, so the checkout's is not claimed.
+fn program_description(options: &Options, size: u64) -> String {
+    match &options.binary {
+        Some(binary) => format!("{size} Bytes, `{}` (`--binary`)", binary.display()),
+        None => format!("{size} Bytes, Commit {}", git_commit()),
     }
 }
 
