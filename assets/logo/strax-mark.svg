@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 137 94">
+  <title>Strax</title>
+  <defs>
+    <linearGradient id="blue" gradientUnits="userSpaceOnUse" x1="44" y1="1" x2="129" y2="93">
+      <stop offset="0" stop-color="#00AEFF"/>
+      <stop offset="1" stop-color="#0040DC"/>
+    </linearGradient>
+    <linearGradient id="page" gradientUnits="userSpaceOnUse" x1="0" y1="1.25" x2="0" y2="92.85">
+      <stop offset="0" stop-color="#F8FAFF"/>
+      <stop offset="1" stop-color="#E8EFFB"/>
+    </linearGradient>
+    <linearGradient id="lines" gradientUnits="userSpaceOnUse" x1="57" y1="0" x2="114" y2="0">
+      <stop offset="0" stop-color="#8C9DB8"/>
+      <stop offset="1" stop-color="#5E7093"/>
+    </linearGradient>
+    <linearGradient id="top-fade" gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="34.5" y2="0">
+      <stop offset="0" stop-color="#000"/>
+      <stop offset="1" stop-color="#FFF"/>
+    </linearGradient>
+    <mask id="top-mask" maskUnits="userSpaceOnUse" x="-10" y="-10" width="200" height="200">
+      <rect x="-10" y="-10" width="200" height="200" fill="url(#top-fade)"/>
+    </mask>
+    <linearGradient id="middle-fade" gradientUnits="userSpaceOnUse" x1="0.5" y1="0" x2="26.5" y2="0">
+      <stop offset="0" stop-color="#000"/>
+      <stop offset="1" stop-color="#FFF"/>
+    </linearGradient>
+    <mask id="middle-mask" maskUnits="userSpaceOnUse" x="-10" y="-10" width="200" height="200">
+      <rect x="-10" y="-10" width="200" height="200" fill="url(#middle-fade)"/>
+    </mask>
+    <linearGradient id="bottom-fade" gradientUnits="userSpaceOnUse" x1="11" y1="0" x2="34.5" y2="0">
+      <stop offset="0" stop-color="#000"/>
+      <stop offset="1" stop-color="#FFF"/>
+    </linearGradient>
+    <mask id="bottom-mask" maskUnits="userSpaceOnUse" x="-10" y="-10" width="200" height="200">
+      <rect x="-10" y="-10" width="200" height="200" fill="url(#bottom-fade)"/>
+    </mask>
+  </defs>
+  <path d="M65.26 7.75 L109.6 7.75 L109.6 22.28 C109.6 25.02 111.62 27 114.4 27 L129 27 L119.85 75.15 C118.68 81.34 112.71 86.35 106.52 86.35 L52.32 86.35 C45.03 86.35 40.25 80.44 41.63 73.15 L51.93 18.95 C53.1 12.76 59.07 7.75 65.26 7.75 Z" fill="url(#page)"/>
+  <path d="M63.39 37.6 L112.29 37.6 M60.32 52.15 L109.52 52.15 M57.56 66.7 L80.36 66.7" fill="none" stroke="url(#lines)" stroke-width="6.2" stroke-linecap="round"/>
+  <path d="M87.67 60.85 L95.67 60.85 M91.67 60.85 L88.99 74.95 M84.99 74.95 L92.99 74.95" fill="none" stroke="#0063FC" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M65.29 1.25 L107.77 1.25 C108.24 1.25 108.67 1.42 108.97 1.72 L134.1 26.85 C134.86 27.61 135.17 28.73 134.95 29.91 L125.65 78.85 C124.18 86.58 116.72 92.85 108.99 92.85 L50.39 92.85 C39.9 92.85 33 84.34 35 73.85 L35.72 70.05 C35.76 69.83 35.62 69.65 35.4 69.65 L35 69.65 L35 62.65 L43.83 62.65 C44.38 62.65 44.74 63.1 44.64 63.65 L42.83 73.15 C41.57 79.78 45.92 85.15 52.55 85.15 L106.75 85.15 C112.27 85.15 117.6 80.67 118.65 75.15 L127.5 28.6 C127.54 28.38 127.39 28.2 127.17 28.2 L114.2 28.2 C110.83 28.2 108.4 25.81 108.4 22.51 L108.4 9.28 C108.4 9.09 108.26 8.95 108.07 8.95 L65.03 8.95 C59.51 8.95 54.18 13.43 53.13 18.95 L50.24 34.15 C50.16 34.59 49.73 34.95 49.29 34.95 L39 34.95 L39 27.35 L43.23 27.35 C43.56 27.35 43.88 27.08 43.95 26.75 L45.66 17.75 C47.39 8.64 56.18 1.25 65.29 1.25 Z" fill="url(#blue)"/>
+  <path d="M8 27.35 L47.73 27.35 L46.29 34.95 L8 34.95 L8 27.35 Z" fill="url(#blue)" mask="url(#top-mask)"/>
+  <path d="M0.5 45.2 L45.84 45.2 C47.94 45.2 49.32 46.9 48.92 49 L48.92 49 C48.52 51.1 46.5 52.8 44.4 52.8 L0.5 52.8 L0.5 45.2 Z" fill="url(#blue)" mask="url(#middle-mask)"/>
+  <path d="M11 62.65 L41.03 62.65 L39.7 69.65 L11 69.65 L11 62.65 Z" fill="url(#blue)" mask="url(#bottom-mask)"/>
+</svg>
