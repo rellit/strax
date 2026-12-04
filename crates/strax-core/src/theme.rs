@@ -5,6 +5,7 @@
 
 mod color_key;
 mod contrast;
+mod file;
 mod ported;
 
 use std::cell::RefCell;
@@ -17,6 +18,9 @@ use crate::config::{Problem, Reader, Severity, Table};
 
 pub use color_key::ColorKey;
 pub use contrast::{ContrastGoal, ContrastIssue, ContrastRule};
+pub use file::{
+    ThemeEditError, ThemeFile, new_theme_file, set_theme_color, set_theme_name, theme_file_stem,
+};
 pub use ported::PortedTheme;
 
 /// An sRGB colour with alpha.
