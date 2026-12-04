@@ -95,7 +95,7 @@ Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 | Kodierung | Einrückung | Leerzeichen, Tabs, Breite | beschlossen |
 | Sprache | Sprache | aktuelle Sprache (groß), Automatisch erkennen, Alle Sprachen … | beschlossen |
 | Sprache | Kommentare | Zeile kommentieren, Block kommentieren | freigegeben |
-| Werkzeuge | Vergleichen | Mit Datei vergleichen, Mit Tab vergleichen (groß), Mit gespeicherter Fassung, Mit Zwischenablage | beschlossen |
+| Werkzeuge | Vergleichen | Mit Datei vergleichen, Mit Tab vergleichen (groß), Mit gespeicherter Fassung, Mit Zwischenablage; jede Beschriftung sagt „Compare with …“, das Icon allein reicht nicht (Tim) | beschlossen |
 | Werkzeuge | Text | Duplikate entfernen, Leerzeichen am Zeilenende entfernen, Leerzeilen entfernen | freigegeben |
 | Werkzeuge | Umwandeln | Base64, URL-Kodierung, JSON formatieren | freigegeben |
 | Werkzeuge | Makro | Aufnehmen, Abspielen | freigegeben |

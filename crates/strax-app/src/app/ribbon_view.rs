@@ -32,6 +32,9 @@ const LOGO_HEIGHT: f32 = 30.0;
 const HEADER_BUTTON: f32 = 42.0;
 const HEADER_ICON: f32 = 20.0;
 const LARGE_ICON: f32 = 28.0;
+/// Longer labels of large buttons break into a second line, as in Office,
+/// so that "Compare with file …" does not make the button twice as wide.
+const LARGE_LABEL_WIDTH: f32 = 112.0;
 const SMALL_ICON: f32 = 19.0;
 const SMALL_HEIGHT: f32 = 40.0;
 const SPACING: f32 = 4.0;
@@ -402,11 +405,15 @@ impl App {
         let content: Element<'a, WindowEvent> = match item.size {
             ItemSize::Large => column![
                 icon(item.icon, LARGE_ICON, color),
-                text(label)
-                    .font(look.weight(Weight::Medium))
-                    .size(look::TEXT_LARGE_BUTTON)
-                    .color(color)
-                    .wrapping(text::Wrapping::None),
+                container(
+                    text(label)
+                        .font(look.weight(Weight::Medium))
+                        .size(look::TEXT_LARGE_BUTTON)
+                        .color(color)
+                        .align_x(iced::alignment::Horizontal::Center)
+                        .wrapping(text::Wrapping::Word),
+                )
+                .max_width(LARGE_LABEL_WIDTH),
                 // At least 76 pixels wide with the padding.
                 Space::new().width(60),
             ]

@@ -670,7 +670,7 @@ const TOOLS: &[Group] = &[
         items: &[
             large(
                 UiAction::CompareWithFile,
-                "With file …",
+                "Compare with file …",
                 Icon::Compare,
                 "F",
                 None,
@@ -678,7 +678,7 @@ const TOOLS: &[Group] = &[
             ),
             large(
                 UiAction::CompareWithActiveTab,
-                "With tab …",
+                "Compare with tab …",
                 Icon::CompareTabs,
                 "T",
                 None,
@@ -686,7 +686,7 @@ const TOOLS: &[Group] = &[
             ),
             small(
                 UiAction::CompareWithSaved,
-                "Saved version",
+                "Compare with saved",
                 Icon::Save,
                 "S",
                 None,
@@ -694,7 +694,7 @@ const TOOLS: &[Group] = &[
             ),
             small(
                 UiAction::CompareWithClipboard,
-                "Clipboard",
+                "Compare with clipboard",
                 Icon::Paste,
                 "C",
                 None,
