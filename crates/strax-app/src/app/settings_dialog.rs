@@ -1514,6 +1514,11 @@ fn start_options(settings: &Settings) -> Vec<Line<'static>> {
             hint: Some("Another start hands its files to the open window."),
             controls: vec![switch("single_instance", settings.single_instance)],
         },
+        Line::Setting {
+            name: "Look for updates",
+            hint: Some("Once a day on GitHub; a button in the header shows a new release."),
+            controls: vec![switch("check_for_updates", settings.check_for_updates)],
+        },
         Line::Gap(4.0),
         Line::Heading("Display"),
         Line::Setting {
@@ -1682,8 +1687,8 @@ mod tests {
         let counts = Section::ALL.map(|section| controls(&dialog(section), &settings));
         // Appearance: customize, own themes, tabs, font, font size, zoom
         // step, more themes, add theme file; Editor: eight settings; Start
-        // and system: four.
-        assert_eq!(counts, [8, 8, 4]);
+        // and system: five.
+        assert_eq!(counts, [8, 8, 5]);
     }
 
     #[test]

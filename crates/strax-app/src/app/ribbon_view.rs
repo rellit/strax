@@ -13,6 +13,7 @@ use iced::{Alignment, Element, Length, Padding, Vector};
 
 use strax_app::icons::Icon;
 use strax_app::ribbon::{Group, Item, ItemSize, MENU_KEY_TIP, RibbonTab, UiAction};
+use strax_app::update::Release;
 use strax_core::{Document, Indentation, LineEnding};
 
 use super::App;
@@ -20,6 +21,8 @@ use super::WindowEvent;
 use super::chrome::{Origin, Popup, TipLevel, UiEvent};
 use super::look::{self, Look};
 use super::menus::ending_name;
+use super::update_dialog::header_tip;
+use super::updates::UpdateEvent;
 use super::window_frame::{self, SYSTEM_BUTTONS_WIDTH};
 use super::workspace::{Tab, Window};
 use crate::icon::icon;
@@ -77,6 +80,7 @@ impl App {
                 | UiAction::FindInFiles
                 | UiAction::NewWindow
                 | UiAction::Settings
+                | UiAction::Updates
                 | UiAction::Exit
                 | UiAction::Whitespace
                 | UiAction::LineEndingMarks
@@ -207,7 +211,11 @@ impl App {
                 .wrapping(text::Wrapping::None)
         });
         let collapsed = self.session.ribbon_collapsed;
+        let update = self
+            .offered_release()
+            .map(|release| update_button(release, look));
         let right = row![
+            update,
             self.header_button(window, UiAction::Find, Icon::Search, "Find", look),
             self.header_button(
                 window,
@@ -600,10 +608,28 @@ pub(super) fn muted<'a>(content: impl text::IntoFragment<'a>, look: Look) -> tex
         .wrapping(text::Wrapping::None)
 }
 
+/// The button that offers a newer release, in the accent colour, left of
+/// the other header buttons; only there while one waits.
+fn update_button<'a>(release: &Release, look: Look) -> Element<'a, WindowEvent> {
+    let press = button(
+        text(format!("Update to {}", release.version))
+            .font(look.weight(Weight::Medium))
+            .size(look::TEXT_STATUS)
+            .wrapping(text::Wrapping::None),
+    )
+    .padding([6, 12])
+    .on_press(WindowEvent::Update(UpdateEvent::Open))
+    .style(move |_, status| look.accent_button(status, 10.0));
+    let tip = header_tip(release);
+    container(header_tooltip(press, tip, look))
+        .padding(iced::Padding::default().right(6))
+        .into()
+}
+
 /// A header button with its name below it after the tooltip delay.
 pub(super) fn header_tooltip<'a>(
     content: impl Into<Element<'a, WindowEvent>>,
-    name: &'a str,
+    name: impl text::IntoFragment<'a>,
     look: Look,
 ) -> Element<'a, WindowEvent> {
     let tip = container(

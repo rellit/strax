@@ -242,6 +242,8 @@ pub struct Window {
     pub prompt: Option<Prompt>,
     /// The settings dialog is open over the window.
     pub settings: Option<SettingsDialog>,
+    /// The update dialog is open over the window.
+    pub update_dialog: bool,
     /// The window closes and asks about unsaved tabs one by one.
     pub closing: bool,
     /// Menus, key tips and dragging in the header, ribbon and tab bar.

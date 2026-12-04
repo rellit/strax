@@ -197,6 +197,7 @@ impl App {
             UiAction::SaveAll => self.save_all(),
             UiAction::NewWindow => self.open_window(WindowPlan::default()).1,
             UiAction::Settings => self.open_settings_dialog(id),
+            UiAction::Updates => self.on_update_event(id, super::updates::UpdateEvent::Open),
             UiAction::Exit => self.quit(),
             UiAction::Paste => self.paste_from_clipboard(id),
             UiAction::Cut => self.copy_to_clipboard(id, true),

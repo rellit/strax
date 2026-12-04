@@ -95,6 +95,7 @@ pub enum UiAction {
     SaveAll,
     NewWindow,
     Settings,
+    Updates,
     Exit,
     // Home
     Paste,
@@ -823,6 +824,14 @@ pub const MENU: &[Option<Item>] = &[
         "T",
         Some(Shortcut::command(",")),
         "Theme, tabs, font, editor and start; written to settings.toml.",
+    )),
+    Some(small(
+        UiAction::Updates,
+        "Check for updates",
+        Icon::Update,
+        "U",
+        None,
+        "Looks for a new release of Strax and shows what changed.",
     )),
     Some(small(
         UiAction::Exit,

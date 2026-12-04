@@ -221,9 +221,14 @@ impl App {
             UiAction::OpenRecent => Some("▸".to_string()),
             _ => item.shortcut.map(|shortcut| shortcut.label()),
         };
+        // A release that waits is named in the menu too.
+        let label = match (item.action, self.offered_release()) {
+            (UiAction::Updates, Some(release)) => format!("Update to {} …", release.version),
+            _ => item.label.to_string(),
+        };
         Entry {
             icon: Some(item.icon),
-            label: item.label.to_string(),
+            label,
             hint,
             event,
             checked: false,

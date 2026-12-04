@@ -64,6 +64,8 @@ pub enum Icon {
     Folder,
     Window,
     Settings,
+    /// A new release: an arrow down into a tray.
+    Update,
     Minimize,
     Maximize,
     Restore,
@@ -72,7 +74,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 56] = [
+    pub const ALL: [Icon; 57] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -125,6 +127,7 @@ impl Icon {
         Icon::Folder,
         Icon::Window,
         Icon::Settings,
+        Icon::Update,
         Icon::Minimize,
         Icon::Maximize,
         Icon::Restore,
@@ -230,6 +233,7 @@ impl Icon {
             Icon::Settings => {
                 "M4 7h10 M18 7h2 M4 17h2 M10 17h10 M18 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0z M10 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0z"
             }
+            Icon::Update => "M12 4v11 M7 10.5l5 5 5-5 M4.5 16v3a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-3",
             // The window buttons are a size smaller than the other icons,
             // like the system's, so they sit quietly at the window's edge.
             Icon::Minimize => "M7 12h10",

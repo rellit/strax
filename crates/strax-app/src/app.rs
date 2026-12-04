@@ -32,6 +32,8 @@ mod syntax;
 mod tab_bar;
 mod theme_editor;
 mod themes;
+mod update_dialog;
+mod updates;
 mod view;
 mod window_frame;
 mod window_icon;
@@ -74,6 +76,7 @@ use self::persistence::Persistence;
 use self::settings_dialog::SettingsEvent;
 use self::syntax::SyntaxState;
 use self::themes::Themes;
+use self::updates::{UpdateEvent, UpdateMessage, Updates};
 use self::window_frame::FrameEvent;
 use self::workspace::{Answer, Content, Tab, Window};
 
@@ -177,6 +180,8 @@ pub enum Message {
     Shift(bool),
     /// The syntax thread parsed a document or has something to say.
     Syntax(strax_app::syntax_thread::Report),
+    /// A check for a new release or its download.
+    Update(UpdateMessage),
 }
 
 impl Message {
@@ -238,6 +243,8 @@ pub enum WindowEvent {
     Settings(SettingsEvent),
     /// The title bar's window buttons and the edges of the window.
     Frame(FrameEvent),
+    /// The update dialog and the header button.
+    Update(UpdateEvent),
 }
 
 /// The application state.
@@ -298,6 +305,8 @@ pub struct App {
     folder_bench: Option<FolderBench>,
     /// The syntax thread, once started, and the documents open there.
     syntax: SyntaxState,
+    /// New releases: the daily check and the installation.
+    updates: Updates,
 }
 
 impl App {
@@ -348,6 +357,7 @@ impl App {
             frame_bench: FrameBench::from_env(),
             folder_bench: FolderBench::from_env(),
             syntax: SyntaxState::default(),
+            updates: Updates::default(),
         };
         let mut tasks = vec![
             Task::perform(boot.opened, |opened| Message::Started(opened.map(Box::new))),
@@ -467,6 +477,7 @@ impl App {
                 self.reload_theme();
                 Task::none()
             }
+            Message::Update(message) => self.on_update_message(message),
         };
         self.sync_syntax();
         let task = Task::batch([task, self.refresh_searches(), self.sync_comparisons()]);
@@ -585,6 +596,7 @@ impl App {
             WindowEvent::Compare(event) => self.on_compare_event(id, event),
             WindowEvent::Settings(event) => self.on_settings_event(id, event),
             WindowEvent::Frame(event) => self.on_frame_event(id, event),
+            WindowEvent::Update(event) => self.on_update_event(id, event),
         }
     }
 
@@ -772,6 +784,7 @@ impl App {
             self.start_background(),
             self.start_theme_watch(),
             self.start_folders(),
+            self.start_update_checks(),
             bench,
             folder_bench,
         ])
