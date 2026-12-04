@@ -7,16 +7,22 @@
 
 #![allow(dead_code)] // Each test file uses a different part of the helpers.
 
-use strax_core::{Command, Document, Loaded, Selection};
+use strax_core::{Command, Document, LineEnding, Loaded, Selection};
 
 /// A document with the text and selections the notation describes. The last
-/// selection is primary.
+/// selection is primary. The notation writes line breaks as `\n`, so a text
+/// without any line break gets LF as well, on every system: otherwise it
+/// would take the native CRLF on Windows, and Enter would insert that.
 pub fn doc(marked: &str) -> Document {
     let (text, selections) = parse(marked);
     let mut document = match Document::from_bytes(text.as_bytes()) {
         Loaded::Text(document) => document,
         Loaded::Binary { .. } => panic!("test text looks binary"),
     };
+    if !text.contains(['\n', '\r']) {
+        // Without line breaks in the text this only sets the line ending.
+        document.apply(Command::ConvertLineEndings(LineEnding::Lf));
+    }
     if !selections.is_empty() {
         document.set_selections(selections);
     }
