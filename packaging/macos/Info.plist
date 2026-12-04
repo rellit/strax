@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Info.plist of Strax.app. packaging/macos/package.sh replaces @BIN@,
+  @VERSION@ and @BUNDLE_VERSION@.
+
+  No CFBundleDocumentTypes yet: Finder hands files to an app as an Apple
+  Event, not as arguments, and Strax does not take those yet. Declaring the
+  types would put Strax into "Open With" and then open an empty window.
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Strax</string>
+    <key>CFBundleExecutable</key>
+    <string>@BIN@</string>
+    <key>CFBundleIconFile</key>
+    <string>@BIN@.icns</string>
+    <key>CFBundleIdentifier</key>
+    <string>de.rellit.strax</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Strax</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@BUNDLE_VERSION@</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>MIT License</string>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+</dict>
+</plist>

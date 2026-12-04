@@ -1,0 +1,242 @@
+name: Release
+
+# Builds the release packages and attaches them to a draft GitHub release:
+#
+#   Windows  MSI installer (also for winget) and portable ZIP, x86_64
+#   macOS    disk image with Strax.app, universal (Apple silicon and Intel)
+#   Linux    AppImage and portable tarball, x86_64 and aarch64
+#
+# Push a tag vX.Y.Z equal to the version in Cargo.toml to release. Started
+# by hand, the workflow is a dry run: the packages stay workflow artifacts.
+# Publishing the draft starts publish.yml (AUR, winget). Steps and secrets:
+# docs/RELEASE.md.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    # The grammars are WebAssembly, the same files for every system: built
+    # once here. So are the licence texts of the dependencies.
+    name: Version, grammars and licences
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      bin: ${{ steps.version.outputs.bin }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Version and program name from Cargo.toml
+        id: version
+        run: |
+          meta=$(cargo metadata --no-deps --format-version 1)
+          app='.packages[] | select(.name == "strax-app")'
+          version=$(jq -r "$app | .version" <<< "$meta")
+          bin=$(jq -r "$app | .targets[] | select(.kind[] == \"bin\") | .name" <<< "$meta")
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+          prerelease=false
+          [[ "$version" == *-* ]] && prerelease=true
+          {
+            echo "version=$version"
+            echo "bin=$bin"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::warning::CHANGELOG.md has no section [$VERSION]"
+            echo "See [CHANGELOG.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)." > release-notes.md
+          fi
+          cat packaging/release-notes-footer.md >> release-notes.md
+      - name: Install clang and wasm-ld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Build the grammars
+        run: cargo xtask build-grammars --out common/grammars
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Licences of the dependencies
+        run: cargo about generate --locked --fail about.hbs --output-file common/THIRD-PARTY-LICENSES.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: common
+          path: common/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  linux:
+    name: Linux (${{ matrix.arch }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported Ubuntu: the program needs the glibc it was
+          # built against or newer (2.35 here).
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      BIN: ${{ needs.prepare.outputs.bin }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: common
+          path: common
+      - name: Release build
+        run: cargo build --release --locked -p strax-app
+      - name: Smoke test
+        run: test "$(target/release/$BIN --version)" = "$BIN $VERSION"
+      - name: zsyncmake for the AppImage update file
+        run: sudo apt-get update && sudo apt-get install -y zsync
+      - name: Tarball and AppImage
+        run: packaging/linux/package.sh "target/release/$BIN" ${{ matrix.arch }} common dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS (universal)
+    needs: prepare
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      BIN: ${{ needs.prepare.outputs.bin }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: actions/download-artifact@v4
+        with:
+          name: common
+          path: common
+      - name: Release build
+        run: cargo build --release --locked -p strax-app --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Smoke test (the runner is Apple silicon)
+        run: test "$(target/aarch64-apple-darwin/release/$BIN --version)" = "$BIN $VERSION"
+      - name: Signing certificate (only with the secrets)
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: packaging/macos/import-certificate.sh
+      - name: App bundle and disk image
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          packaging/macos/package.sh \
+            "target/x86_64-apple-darwin/release/$BIN" \
+            "target/aarch64-apple-darwin/release/$BIN" \
+            common dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-macos
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x86_64)
+    needs: prepare
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      BIN: ${{ needs.prepare.outputs.bin }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: common
+          path: common
+      - name: Release build
+        run: cargo build --release --locked -p strax-app
+      - name: Smoke test
+        run: test "$(target/release/$BIN.exe --version)" = "$BIN $VERSION"
+      - name: WiX Toolset
+        # Version 5: MS-RL without further terms. From version 6 on, WiX asks
+        # to accept the Open Source Maintenance Fee EULA (docs/RELEASE.md).
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add --global WixToolset.UI.wixext/5.0.2
+      - name: ZIP and MSI
+        run: packaging/windows/package.sh "target/release/$BIN.exe" x86_64 common dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: [prepare, linux, macos, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- * | tee SHA256SUMS
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            # A rerun replaces the files of the draft, never of a published release.
+            if [ "$draft" != true ]; then
+              echo "::error::Release $TAG is already published"
+              exit 1
+            fi
+            gh release upload "$TAG" dist/* --clobber
+          else
+            flags=(--draft --verify-tag --title "Strax $VERSION" --notes-file release-notes.md)
+            [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+            gh release create "$TAG" "${flags[@]}" dist/*
+          fi

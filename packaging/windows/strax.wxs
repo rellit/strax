@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Windows Installer package of Strax, for the WiX Toolset 5. Built by
+  packaging/windows/package.sh, which defines:
+
+    Version     product version, numbers only (0.2.0 for 0.2.0-rc.1)
+    Bin         program name from crates/strax-app/Cargo.toml
+    StageDir    folder with the program, grammars\, LICENSE.txt and
+                THIRD-PARTY-LICENSES.html
+    IconFile    assets\icon\strax.ico
+    LicenseRtf  LICENSE as RTF, for the licence page
+
+  Installs for all users into Program Files\Strax, with a Start menu entry,
+  the folder on the system PATH (so `strax file` works in a terminal and
+  through winget) and Strax in "Open with" and in Default apps for text and
+  source files. It never takes a file type over.
+
+  The UpgradeCode ties all versions together, so that each new MSI replaces
+  the installed one, also through winget. Never change it.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <?define ProgId = Strax.Text ?>
+  <!-- Offered in "Open with": plain text, configuration and the languages
+       Strax colours (crates/strax-core/src/syntax/language.rs). -->
+  <?define FileTypes = .txt;.text;.log;.md;.markdown;.csv;.tsv;.diff;.patch;.ini;.cfg;.conf;.env;.properties;.json;.jsonc;.toml;.yaml;.yml;.xml;.xsd;.xsl;.svg;.html;.htm;.css;.js;.mjs;.cjs;.jsx;.ts;.tsx;.c;.h;.cc;.cpp;.cxx;.hpp;.hh;.cs;.go;.java;.php;.py;.rb;.rs;.sh;.bash;.sql;.bat;.cmd;.ps1 ?>
+
+  <Package Name="Strax"
+           Manufacturer="rellit"
+           Version="$(var.Version)"
+           UpgradeCode="1B126367-FD45-453F-A7CB-F40874007107"
+           Language="1033"
+           Scope="perMachine">
+    <!-- Same-version upgrades: 0.2.0 replaces 0.2.0-rc.1, which has the
+         same numeric version. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Strax is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="strax.ico" SourceFile="$(var.IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="strax.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/rellit/strax" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/rellit/strax/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Strax">
+        <Component Id="Program">
+          <File Id="Program" Source="$(var.StageDir)\$(var.Bin).exe" KeyPath="yes">
+            <Shortcut Id="StartMenu"
+                      Directory="ProgramMenuFolder"
+                      Name="Strax"
+                      Description="Edit text files"
+                      WorkingDirectory="INSTALLFOLDER"
+                      Icon="strax.ico"
+                      Advertise="no" />
+          </File>
+          <Environment Id="Path"
+                       Name="PATH"
+                       Value="[INSTALLFOLDER]"
+                       Part="last"
+                       Action="set"
+                       System="yes"
+                       Permanent="no" />
+        </Component>
+        <Component Id="License">
+          <File Source="$(var.StageDir)\LICENSE.txt" KeyPath="yes" />
+        </Component>
+        <Component Id="ThirdPartyLicenses">
+          <File Source="$(var.StageDir)\THIRD-PARTY-LICENSES.html" KeyPath="yes" />
+        </Component>
+        <Directory Id="Grammars" Name="grammars">
+          <Files Include="$(var.StageDir)\grammars\**" />
+        </Directory>
+
+        <Component Id="OpenWith">
+          <!-- How Windows opens a file with Strax. -->
+          <RegistryKey Root="HKLM" Key="Software\Classes\$(var.ProgId)" ForceDeleteOnUninstall="yes">
+            <RegistryValue Type="string" Value="Text file" />
+            <RegistryValue Key="DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]$(var.Bin).exe&quot;,0" />
+            <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]$(var.Bin).exe&quot; &quot;%1&quot;" />
+          </RegistryKey>
+          <!-- The name and the file types in "Open with". -->
+          <RegistryKey Root="HKLM" Key="Software\Classes\Applications\$(var.Bin).exe" ForceDeleteOnUninstall="yes">
+            <RegistryValue Name="FriendlyAppName" Type="string" Value="Strax" />
+            <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]$(var.Bin).exe&quot; &quot;%1&quot;" />
+            <?foreach FileType in $(var.FileTypes) ?>
+            <RegistryValue Key="SupportedTypes" Name="$(var.FileType)" Type="string" Value="" />
+            <?endforeach?>
+          </RegistryKey>
+          <!-- Settings › Default apps. -->
+          <RegistryKey Root="HKLM" Key="Software\Strax\Capabilities" ForceDeleteOnUninstall="yes">
+            <RegistryValue Name="ApplicationName" Type="string" Value="Strax" />
+            <RegistryValue Name="ApplicationDescription" Type="string" Value="A lean text editor that starts in under 150 ms." />
+            <?foreach FileType in $(var.FileTypes) ?>
+            <RegistryValue Key="FileAssociations" Name="$(var.FileType)" Type="string" Value="$(var.ProgId)" />
+            <?endforeach?>
+          </RegistryKey>
+          <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="Strax"
+                         Type="string" Value="Software\Strax\Capabilities" KeyPath="yes" />
+          <!-- Each type lists Strax among its programs; the default stays. -->
+          <?foreach FileType in $(var.FileTypes) ?>
+          <RegistryValue Root="HKLM" Key="Software\Classes\$(var.FileType)\OpenWithProgids"
+                         Name="$(var.ProgId)" Type="string" Value="" />
+          <?endforeach?>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+  </Package>
+</Wix>

@@ -1,0 +1,58 @@
+name: Publish
+
+# Hands a published release on to the package sources: the AUR packages
+# strax and strax-bin (packaging/aur) and, once the package is in winget,
+# a pull request to winget-pkgs. Each is off until its repository variable
+# is set: AUR_PUBLISH = true, WINGET_IDENTIFIER = the winget package id.
+# Pre-releases are skipped. Started by hand, it publishes the given tag
+# again with the packaging files of the branch it runs on, e.g. after a fix
+# to a PKGBUILD. Setup: docs/RELEASE.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of a published release, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  aur:
+    name: AUR (${{ matrix.package }})
+    if: vars.AUR_PUBLISH == 'true' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [strax-bin, strax]
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      # The release's own files; started by hand, those of the branch.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Build, check and push to the AUR
+        shell: bash
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          AUR_COMMIT_NAME: ${{ vars.AUR_COMMIT_NAME }}
+          AUR_COMMIT_EMAIL: ${{ vars.AUR_COMMIT_EMAIL }}
+        run: packaging/aur/publish.sh "${{ matrix.package }}" "${TAG#v}"
+
+  winget:
+    name: winget
+    if: vars.WINGET_IDENTIFIER != '' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: ${{ vars.WINGET_IDENTIFIER }}
+          installers-regex: '\.msi$'
+          release-tag: ${{ github.event.release.tag_name || inputs.tag }}
+          token: ${{ secrets.WINGET_TOKEN }}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements for signing with the hardened runtime, which notarization
+  requires. Strax compiles the syntax grammars (WebAssembly) to machine code
+  at run time with wasmtime, which needs executable memory it writes itself.
+  Only used with a Developer ID; the ad hoc signature has no hardened runtime.
+-->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+</dict>
+</plist>

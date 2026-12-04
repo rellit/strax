@@ -136,6 +136,10 @@ Die 14 mitgelieferten Themes (docs/DESIGN.md, „Mitgelieferte Themes“) übern
 | cargo-about | MIT oder Apache-2.0 | `THIRD-PARTY-LICENSES.html` für Releases erzeugen (`cargo about generate about.hbs`) |
 | Python 3 mit Pillow (MIT-CMU), potrace (GPL-2.0), rsvg-convert aus librsvg (LGPL-2.1+), rustfmt | – | `assets/logo/generate.py` schreibt Logo, Bildmarke, `logo.rs` und die Programm-Icons in `assets/icon/`. Nur Werkzeuge: Was sie schreiben, sind eigene Dateien unter der Lizenz von Strax, keines der Werkzeuge kommt ins Programm |
 | clang und wasm-ld (LLVM, Apache-2.0 WITH LLVM-exception) | – | `cargo xtask build-grammars` übersetzt die Grammatiken nach WebAssembly (`wasm32-unknown-unknown`, ohne C-Bibliothek). Die wenigen C-Header, die die Scanner brauchen, liegen in `xtask/wasm-include/` (eigene, MIT); was sie nur deklarieren, stellt tree-sitters Wasm-Laufzeit bereit. Nicht im Programm |
+| WiX Toolset 5.0.2 mit WixToolset.UI.wixext (MS-RL) | – | baut das MSI (`packaging/windows/strax.wxs`, `docs/RELEASE.md`). Die Installationsdialoge (WixUI_Minimal) liegen im MSI, nicht im Programm. Version 5, weil WiX ab Version 6 die Zustimmung zur EULA der „Open Source Maintenance Fee“ verlangt |
+| appimagetool 1.9.1 und AppImage-Laufzeit type2-runtime 20251108 (beide MIT) | – | bauen die AppImage (`packaging/linux/package.sh`, Download mit fester SHA-256). Die Laufzeit ist der ausführbare Kopf jeder AppImage-Datei und statisch gegen libfuse3 (LGPL-2.1), squashfuse (BSD-2-Clause), zstd, zlib und mimalloc gelinkt. Sie läuft als eigenes Programm vor Strax, Strax ist nicht mit ihr gelinkt; mit jeder AppImage wird aber LGPL-Code mitverteilt |
+| 7-Zip (LGPL-2.1 u. a.), makepkg, updpkgsums und namcap (GPL) | – | packen das portable ZIP für Windows bzw. bauen und prüfen die AUR-Pakete (`packaging/aur/publish.sh`). Nur in der CI |
+| winget-releaser (AGPL-3.0) mit Komac (GPL-3.0) | – | öffnet nach einem Release den Pull Request an winget-pkgs (`.github/workflows/publish.yml`). Nur in der CI, sobald eingerichtet |
 
 ## Release-Profil
 

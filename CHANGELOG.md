@@ -54,6 +54,12 @@ each milestone.
 - An own title bar: the header moves and maximises the window, the edges
   resize it, and minimise, maximise and close sit in the top right corner.
   On macOS the system's buttons stay.
+- Release packages, built by GitHub Actions for each version tag: an MSI
+  installer and a portable ZIP for Windows, a disk image with a universal
+  app for macOS, an AppImage and a portable tarball for Linux (x86_64 and
+  aarch64), each with the grammars and the licences of all dependencies.
+  The AUR packages `strax` and `strax-bin` are updated when a release is
+  published.
 
 ### Changed
 
