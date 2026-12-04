@@ -95,6 +95,11 @@ Available in 0.1:
 - Its own title bar: the header with the ribbon tabs is the title bar.
 - Several windows, one running instance, crash recovery for unsaved text.
 - Remote mode without animations and shadows for remote desktop and VMs.
+- Looks for a new release once a day and shows what changed; the update
+  starts the way Strax was installed (MSI installer, disk image, AppImage,
+  AUR helper, or the release page). The check is Strax's only network
+  access, sends nothing but the request and can be switched off
+  (`check_for_updates = false`).
 
 Planned (see the roadmap below): extensions in WebAssembly, Git, a hex view,
 files on SSH servers, files above 1 GB, input methods, screen readers and
@@ -172,7 +177,7 @@ table, per system, is in
 - **0.2:** extension API in WebAssembly, Git (using the comparison view),
   hex view, SSH/SFTP.
 - **1.0:** files above 1 GB, input methods, accessibility, signed
-  installers, winget, Homebrew and Flatpak, optional updates.
+  installers, winget, Homebrew and Flatpak.
 
 The concept, the design and the plan are in [`docs/`](docs/), written in
 German: [`docs/KONZEPT.md`](docs/KONZEPT.md) (short),

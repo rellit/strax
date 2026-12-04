@@ -6,6 +6,19 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Strax looks for a new release once a day, a moment after the window
+  appears, and offers it with a button in the header. The dialog lists
+  the changes of every version since the running one. Menu › Check for
+  updates asks at once; `check_for_updates = false` (or the switch in
+  the settings) turns the daily check off.
+- Updates start the way Strax was installed: the MSI installer runs
+  again, the disk image opens, an AppImage is replaced and restarted, an
+  AUR package is rebuilt by the AUR helper in a terminal. Portable
+  packages and source builds get the release page. Downloads are checked
+  against `SHA256SUMS` before anything is replaced.
+
 ### Fixed
 
 - The GPU renderer drew text thinner and paler than the software renderer;

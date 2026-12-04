@@ -54,6 +54,7 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 - Von links: das Logo als Menüknopf (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen und Menüband ein-/ausklappen und ganz rechts die Fensterknöpfe.
 - Einen Knopf Hell/Dunkel gibt es nicht mehr (Tim, 4. Dezember 2026: „das ist Theming“); das Theme wählt man in den Einstellungen.
 - Der aktive Reiter ist eine Pille in `ui.ribbon` mit 1-px-Rand, inaktive Reiter sind Text in `ui.text_muted`.
+- Steht eine neuere Version bereit, sitzt links von Suchen ein Knopf „Update to 0.2.0“, gefüllt in `accent` wie die Hauptantwort eines Dialogs, Tooltip mit neuer und laufender Version. Er öffnet den Update-Dialog und verschwindet nach „Skip this version“ oder der Installation. Sonst gibt es ihn nicht, die Kopfzeile bleibt ruhig.
 
 ### Eigene Titelleiste
 
@@ -71,9 +72,22 @@ Seit dem 4. Dezember 2026 ist die Kopfzeile die Titelleiste; die des Systems ent
 
 Das Logo ist der Menüknopf und öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Es ist ein flacher Knopf, 42 px hoch wie Suchen rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier erst ein in Akzentfarbe gefüllter Knopf **Datei**, der neben den Reiter-Pillen wie ein gewählter Reiter aussah, dann kurz ein Knopf ☰ neben dem Logo. Auf Tims Wunsch ist seither das Logo selbst der Menüknopf.
 
-Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Beenden
+Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Nach Updates suchen (KeyTip U; heißt „Update to 0.2.0 …“, solange eine neuere Version bereitsteht) · Beenden
 
 Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
+
+### Updates
+
+Strax sucht einmal am Tag nach einer neuen Version, frühestens 10 s nach dem ersten Bild, und zeigt sie nur über den Knopf in der Kopfzeile an; ein Dialog öffnet sich nie von selbst. Abschaltbar in den Einstellungen („Look for updates“) bzw. mit `check_for_updates = false`. Technik und Wege je Paket: `docs/RELEASE.md`, „Updates“.
+
+Der Update-Dialog (Knopf in der Kopfzeile oder Menü › Nach Updates suchen) sieht aus wie die übrigen Dialoge: Karte auf `ui.ribbon`, höchstens 600 px breit, Abdunkeln wie beim Einstellungsdialog.
+
+- **Neue Version:** Titel „Strax 0.2.0 is available“, darunter die laufende Version und die Abschnitte des Changelogs aller Versionen dazwischen, neueste zuerst: Version und Datum halbfett, Überschriften wie `Added` klein in `ui.text_muted`, Listenpunkte mit •. Im Changelog umbrochene Zeilen werden zusammengefügt, der Dialog bricht selbst um. Ab 300 px Höhe scrollt die Liste. Darunter ein Satz in `ui.text_muted`, was der Hauptknopf hier tut.
+- **Knöpfe:** links „Release page“ als flacher Textknopf; rechts der Hauptknopf je Installation („Install update“, „Download update“, „Update in terminal“ oder „Open download page“), „Skip this version“ und „Later“. Während des Herunterladens steht statt des Hauptknopfs „Downloading … “ in der Zeile darüber.
+- **Fehler** (keine Verbindung, falsche Prüfsumme) stehen in `ui.warning` an der Stelle des Satzes; der Hauptknopf wird „Open download page“.
+- **Ohne neue Version** (nur nach Menü › Nach Updates suchen): „Looking for updates“, dann „Strax is up to date“ oder „No answer about updates“ mit der Meldung von curl bzw. wget.
+- **Danach:** AppImage: „Strax 0.2.0 is installed“ mit „Restart now“ und „Later“. AUR: „The update runs in <Terminal>“. MSI und Disk-Image schließen Strax sofort; ungespeicherte Tabs kommen wie beim Beenden beim nächsten Start wieder.
+- Esc und „Later“ schließen den Dialog. Solange er offen ist, gehen keine Tasten an den Text.
 
 ## Menüband
 
@@ -271,7 +285,7 @@ Menü › Einstellungen … und Strg+, öffnen einen Dialog über dem abgedunkel
 - **Appearance:** Theme als Karten mit Vorschau (die eigenen und „Like the system“ aus Hell und Dunkel), Tab-Position, Schrift, Schriftgröße, Zoom-Schritt. Die Schriftliste zeigt die Monospace-Schriften des Systems nur bei `system_fonts = true`; sonst gibt es nur die mitgelieferte.
 - Unter den Einstellungen von Appearance folgen „More themes“ mit den mitgelieferten Themes (siehe „Mitgelieferte Themes“) und „Your themes“ mit den Dateien aus dem Theme-Ordner; die Überschrift „Your themes“ erscheint nur, wenn es solche Dateien gibt. Lange Namen brechen unter der Vorschau um.
 - **Editor:** Leerzeichen zeigen, Zeilenenden zeigen, Klammern und Tags schließen, Einrückung, Tab-Breite, Einrückung erkennen, Zeilenende neuer Dateien.
-- **Start and system:** Sitzung wiederherstellen, eine laufende Instanz, Zeichnen (wirkt beim nächsten Start), Remote-Modus.
+- **Start and system:** Sitzung wiederherstellen, eine laufende Instanz, nach Updates suchen, Zeichnen (wirkt beim nächsten Start), Remote-Modus.
 - Bedienelemente: Segmente für bis zu vier Werte, Schalter für ja/nein, Minus und Plus für Zahlen, eine Aufklappliste nur für die Schrift.
 - Schließen mit Esc, „Done“ oder einem Klick neben den Dialog. Solange er offen ist, gehen keine Tasten an den Text.
 - **Tastatur** (seit 4. Dezember 2026): Jede Einstellung ist ohne Maus erreichbar und änderbar. Tab und Umschalt+Tab wandern in Lesereihenfolge durch die Abschnittsliste, die Bedienelemente des Abschnitts, „Edit settings.toml“ und „Done“ und fangen am Ende wieder vorn an. Strg+Bild ab/auf und Strg+Tab/Strg+Umschalt+Tab wechseln von überall den Abschnitt, in der Abschnittsliste auch die Pfeiltasten (rundum); danach steht der Fokus auf der Liste und der Inhalt oben.
@@ -631,3 +645,5 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 13. Programm-Icon unter Windows (Release-Build mit MSVC) bei 100 % und 150 %: `strax.exe` im Explorer in den Ansichten Details, Mittelgroß und Extra groß; das laufende Strax in der Taskleiste, in Alt+Tab und im Task-Manager; angeheftet an Taskleiste und Start. Ist es überall das Icon und nicht das allgemeine Programmsymbol? Ist es scharf, und ist die Seite in 16 und 24 px noch als Seite zu erkennen?
 14. Programm-Icon unter Linux mit Wayland (GNOME oder KDE): Icons und Desktop-Datei wie unter „Logo“ installieren, Strax starten. Zeigen Dock bzw. Taskleiste und Alt+Tab das Icon und gruppieren sie das Fenster unter „Strax“? Ohne installierte Desktop-Datei bleibt es beim allgemeinen Symbol, das ist erwartet.
 15. Theme-Editor (Einstellungen › Appearance › „Customize …“): ein mitgeliefertes Theme anpassen, bis es gefällt. Sind Farbfelder, Hex-Feld und Vorschau genug, oder fehlt ein Farbwähler? Stören die Warnungen oder helfen sie, und trifft „Fix“ eine brauchbare Farbe? Mit „Export …“ eine Datei speichern, sie löschen und mit „Add theme file …“ wieder holen, unter Windows und unter GNOME (Portal-Dialog). Ist die Seite in einem kleinen Fenster noch zu bedienen?
+16. Updates, sobald es eine Version nach 0.1.0 gibt, jeweils mit der vorigen Version installiert: Erscheint der Knopf „Update to …“ spätestens 10 s nach dem Start? Liest sich der Dialog, auch mit mehreren Versionen dazwischen? Dann „Install update“ bzw. „Download update“ unter Windows (MSI: startet das Installationsprogramm nach dem Schließen, fragt es nach Administratorrechten, ist danach die neue Version im Startmenü?), unter macOS (öffnet sich das Disk-Image, lässt sich Strax nach „Programme“ ziehen und ersetzen?), mit der AppImage (unter GNOME und KDE; findet ein Starter wie Gear Lever die neue Datei?) und aus dem AUR (öffnet sich das Terminal, läuft paru oder yay durch?). Stört der Knopf in der Kopfzeile, oder fällt er zu wenig auf?
+17. Schrift mit dem GPU-Renderer (`renderer = "gpu"`) unter Windows und macOS gegen Software (`renderer = "software"`, nur zum Vergleich): Ist sie jetzt gleich kräftig? Seit dem 4. Dezember 2026 mischt wgpu die Farben wie tiny-skia (`web-colors`, `docs/DEPENDENCIES.md`); auf Xvfb ist die Textfläche pixelgleich, auf echter Hardware ungeprüft.

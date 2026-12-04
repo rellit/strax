@@ -1,6 +1,6 @@
 # Releases
 
-Wie aus einem Tag die Pakete für Windows, macOS und Linux werden und wie sie ins AUR und zu winget kommen. Die Paketquellen (winget, AUR) gehören laut `docs/KONZEPT-LANG.md` zu Phase 3; Tim hat sie am 4. Dezember 2026 vorgezogen.
+Wie aus einem Tag die Pakete für Windows, macOS und Linux werden, wie sie ins AUR und zu winget kommen und wie ein laufendes Strax neue Versionen findet. Die Paketquellen (winget, AUR) und die Updates gehören laut `docs/KONZEPT-LANG.md` zu Phase 3; Tim hat sie am 4. Dezember 2026 vorgezogen.
 
 ## Was ein Release enthält
 
@@ -51,6 +51,35 @@ Die Skripte unter `packaging/` bauen je System aus fertigem Programm, Grammatike
 Läuft der Workflow für einen Tag erneut, ersetzt er die Dateien des Entwurfs; ein veröffentlichtes Release fasst er nicht an.
 
 **Probelauf:** *Actions › Release › Run workflow* baut alle Pakete aus dem gewählten Branch, ohne Release; die Pakete liegen als Artefakte am Lauf. Nach Änderungen unter `packaging/` oder an `release.yml` vor dem nächsten Tag damit prüfen: Bei 0.1.0 scheiterte das MSI erst nach dem Tag, zweimal an der WiX-Prüfung, und der Tag musste zweimal versetzt werden.
+
+## Updates
+
+Strax sucht einmal am Tag nach einer neuen Version und bietet sie in der Kopfzeile an (Gestaltung: `docs/DESIGN.md`, „Updates“). Code: `crates/strax-app/src/update.rs` (ohne Oberfläche, getestet in `crates/strax-app/tests/update.rs`) und `crates/strax-app/src/app/updates.rs`.
+
+**Prüfen.** Frühestens 10 s nach dem ersten Bild, danach 24 h nach der letzten erfolgreichen Prüfung (`update_checked` in der Sitzung), außerdem über Menü › Nach Updates suchen. Nicht bei `--bench-startup` und den Messungen über `STRAX_BENCH_FRAMES`/`STRAX_BENCH_FOLDER`; aus mit `check_for_updates = false`. Gelesen werden zwei Textdateien:
+
+1. `https://github.com/<Repository>/releases/latest/download/SHA256SUMS`. `latest` zeigt nie auf einen Entwurf oder ein Pre-Release. Die Version steht in den Dateinamen (`strax-0.2.0-linux-x86_64.tar.xz`), die Prüfsummen prüfen später den Download.
+2. `https://raw.githubusercontent.com/<Repository>/v<Version>/CHANGELOG.md`. Daraus kommen die Abschnitte aller Versionen nach der laufenden. Fehlt die Datei, gilt die Version trotzdem, nur ohne Liste der Änderungen.
+
+Das Repository steht einmal in `Cargo.toml` (`[workspace.package] repository`). Geladen wird mit dem `curl` des Systems (Windows 10 ab 1803 und 11, macOS, die meisten Linux-Systeme), sonst mit `wget`; Strax enthält keinen eigenen HTTP- oder TLS-Code (`docs/DEPENDENCIES.md`, „Updates“). Gesendet wird nur die Anfrage selbst mit `User-Agent: strax/<Version>`. Nur HTTPS, auch nach Weiterleitungen.
+
+**Was das Release dafür braucht:** `SHA256SUMS` und die Dateinamen nach dem Muster `<Programm>-<Version>-<System>-<Architektur>.<Endung>` (wie oben), und einen Abschnitt `## [<Version>] - <Datum>` in `CHANGELOG.md` zum Tag. Wer Namen ändert, ändert auch `crates/strax-app/src/update/install.rs`.
+
+**Installieren** – auf dem Weg, auf dem Strax installiert wurde:
+
+| Installation | erkannt an | „Update“ tut |
+| --- | --- | --- |
+| MSI (auch über winget) | Programm liegt unter `%ProgramFiles%` | lädt das MSI nach `%TEMP%\strax-update`, prüft die Summe, beendet Strax und startet `msiexec /i` mit den üblichen Dialogen (Rechte fragt das Installationsprogramm selbst an) |
+| DMG | Programm liegt in `<Name>.app/Contents/MacOS` | lädt das Disk-Image in den temporären Ordner, prüft es, beendet Strax und öffnet es; Strax wie beim ersten Mal nach „Programme“ ziehen |
+| AppImage | Umgebungsvariable `APPIMAGE` | lädt die neue AppImage in denselben Ordner, prüft sie, macht sie ausführbar und legt sie an die Stelle der alten: Trägt die alte noch ihren Release-Namen, ersetzt die neue sie unter neuem Namen, sonst unter dem alten (Starter, die auf eine umbenannte Datei zeigen, bleiben gültig). Danach „Restart now“ |
+| AUR (`strax`, `strax-bin`) | `/usr/bin/strax` gehört laut `/var/lib/pacman/local` einem Paket `strax…` | öffnet ein Terminal mit `paru -S <Paket>` (sonst yay, pikaur, trizen). Terminal: `$TERMINAL`, dann `xdg-terminal-exec`, gnome-terminal, konsole, xfce4-terminal, kitty, alacritty, foot, wezterm, xterm. Ohne Helfer oder Terminal nennt der Dialog den Befehl |
+| ZIP, tar.xz, aus den Quellen | alles andere | öffnet die Release-Seite im Browser |
+
+Fehlt im Release die erwartete Datei, wird es ebenfalls die Release-Seite. Eine falsche Prüfsumme bricht ab, bevor etwas ersetzt oder gestartet wird; die halbe Datei (`.<Name>.part`) wird gelöscht. MSI und Disk-Image starten erst, wenn die Sitzung geschrieben und die Instanzdatei entfernt ist; ebenso die neue AppImage, die so als einzige Instanz startet.
+
+**Testen ohne GitHub:** Debug-Builds lesen `STRAX_UPDATE_SOURCE`, einen Server mit derselben Aufteilung (`<Basis>/releases/latest/download/SHA256SUMS`, `<Basis>/releases/download/v<Version>/<Datei>`, `<Basis>/raw/v<Version>/CHANGELOG.md`), etwa `python3 -m http.server`. Mit `APPIMAGE=<Pfad>` lässt sich so der ganze Weg der AppImage unter Linux durchspielen; auf Xvfb geprüft am 4. Dezember 2026: Knopf nach 10 s, Dialog mit Changelog, Download, Ersetzen, Neustart, falsche Prüfsumme, Überspringen, keine Verbindung, „up to date“. Release-Builds kennen die Variable nicht.
+
+**Nicht geprüft:** MSI, Disk-Image und AUR-Terminal auf echten Systemen; dafür Prüfschritt 16 in `docs/DESIGN.md`. Die erste Version, die sich selbst aktualisieren kann, ist die nach 0.1.0; 0.1.0 selbst sucht nicht.
 
 ## AUR
 
