@@ -33,6 +33,7 @@ mod tab_bar;
 mod themes;
 mod view;
 mod window_frame;
+mod window_icon;
 mod workspace;
 
 use std::collections::HashMap;
@@ -347,7 +348,7 @@ impl App {
                 tab.content = Content::Loading;
             }
             app.startup_tabs.push((id, active));
-            tasks.push(opened.map(|_| Message::WindowOpened));
+            tasks.push(after_open(opened));
         }
         if let Some(diff) = boot.diff {
             app.boot_comparison(&diff);
@@ -756,10 +757,7 @@ impl App {
         let (id, opened) = window::open(window_settings());
         self.windows.push((id, window));
         let load = self.load_tab(id, active);
-        (
-            id,
-            Task::batch([opened.map(|_| Message::WindowOpened), load]),
-        )
+        (id, Task::batch([after_open(opened), load]))
     }
 
     /// Activates a tab, loads it if needed and brings its window forward.
@@ -857,11 +855,22 @@ impl App {
 }
 
 fn window_settings() -> window::Settings {
-    window_frame::window_settings(window::Settings {
+    window_icon::window_settings(window_frame::window_settings(window::Settings {
         size: Size::new(1200.0, 800.0),
         // Closing asks about unsaved tabs or keeps them for the next start.
         exit_on_close_request: false,
         ..window::Settings::default()
+    }))
+}
+
+/// What follows the opening of a window: it counts for the start-up
+/// measurement and gets its icon where that needs an open window.
+fn after_open(opened: Task<window::Id>) -> Task<Message> {
+    opened.then(|id| {
+        Task::batch([
+            Task::done(Message::WindowOpened),
+            window_icon::once_open(id),
+        ])
     })
 }
 
