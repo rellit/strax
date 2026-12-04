@@ -363,7 +363,8 @@ impl Palette {
             tag,
             attribute,
         ] = self.syntax;
-        let foreground = SyntaxStyle::plain(self.editor.foreground);
+        // `variable` and `punctuation` are left out: they fall back to the
+        // text colour, so a theme file that changes it changes them too.
         let mut syntax = BTreeMap::new();
         for (name, style) in [
             ("keyword", SyntaxStyle::plain(Color::rgb(keyword))),
@@ -381,8 +382,6 @@ impl Palette {
             ("constant", SyntaxStyle::plain(Color::rgb(number))),
             ("tag", SyntaxStyle::plain(Color::rgb(tag))),
             ("attribute", SyntaxStyle::plain(Color::rgb(attribute))),
-            ("variable", foreground),
-            ("punctuation", foreground),
         ] {
             syntax.insert(name.to_string(), style);
         }

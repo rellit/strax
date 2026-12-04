@@ -447,3 +447,14 @@ fn the_system_appearance_picks_the_light_or_dark_theme() {
     assert_eq!(settings.theme_for(Some(true)), "night");
     assert_eq!(settings.theme_for(None), "high-contrast");
 }
+
+#[test]
+fn variables_and_punctuation_follow_the_text_color() {
+    let (theme, problems) = parse("[editor]\nforeground = \"#123456\"\n");
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(theme.syntax_style("variable").color, Color::rgb(0x123456));
+    assert_eq!(
+        theme.syntax_style("punctuation.bracket").color,
+        Color::rgb(0x123456)
+    );
+}
