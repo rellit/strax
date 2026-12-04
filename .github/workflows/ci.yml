@@ -31,7 +31,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
       - name: Test
-        run: cargo test --all
+        # Every test binary runs, so one run shows all failures of a system.
+        run: cargo test --all --no-fail-fast
       - name: Core has no GUI dependencies
         run: cargo xtask check-core-deps
       - name: Release build
