@@ -246,7 +246,7 @@ Gestaltet mit M13 (3. Dezember 2026). Ein Vergleich ist ein Tab wie jeder andere
 
 ## Farben
 
-Ein Akzent (Indigo), sonst kühle Grautöne. Die Werte sind die Vorgabe für die drei eingebauten Themes. Die Schlüssel sind ein Vorschlag für die Theme-Dateien (TOML), die endgültigen Namen legt die Implementierung fest.
+Ein Akzent, sonst kühle Grautöne. Der Akzent von Hell und Dunkel ist das Blau des Logos (Entscheidung von Tim, 4. Dezember 2026; vorher Indigo `#4450D0`/`#8C96FF`), im hohen Kontrast bleibt er Gelb. Die Werte sind die Vorgabe für die drei eingebauten Themes. Die Schlüssel sind ein Vorschlag für die Theme-Dateien (TOML), die endgültigen Namen legt die Implementierung fest.
 
 ### Oberfläche
 
@@ -260,10 +260,10 @@ Ein Akzent (Indigo), sonst kühle Grautöne. Die Werte sind die Vorgabe für die
 | `ui.tab_active` | `#FFFFFF` | `#2A2E3B` | `#1A1A1A` | aktiver Tab |
 | `ui.tab_hover` | `#E7E9F0` | `#252935` | `#262626` | Hover über Tab oder Knopf |
 | `ui.shadow` | `0 12 32 #14182820` | keiner | keiner | Suchleiste, Aufklappmenüs |
-| `accent` | `#4450D0` | `#8C96FF` | `#FFD23F` | Datei-Knopf, Cursor, ●, Fokus |
-| `accent.on` | `#FFFFFF` | `#11132A` | `#000000` | Text auf `accent` |
-| `accent.soft` | `#E8EAFD` | `#2D3358` | `#332A00` | eingeschaltete Schalter, Sprach-Chip |
-| `accent.strong` | `#3540B5` | `#C3C8FF` | `#FFE680` | Text auf `accent.soft` |
+| `accent` | `#0063FC` | `#4DA3FF` | `#FFD23F` | Logo, Cursor, ●, Fokus, Hauptknopf eines Dialogs |
+| `accent.on` | `#FFFFFF` | `#07172C` | `#000000` | Text auf `accent` |
+| `accent.soft` | `#E3EDFF` | `#173A66` | `#332A00` | eingeschaltete Schalter, Sprach-Chip, gewählte Auswahl in den Einstellungen |
+| `accent.strong` | `#0049BF` | `#BEDBFF` | `#FFE680` | Text auf `accent.soft` |
 
 Im hohen Kontrast haben auch inaktive Tabs und Knöpfe einen 1-px-Rand in `ui.border`, damit Flächen ohne Farbunterschied erkennbar bleiben.
 
@@ -273,10 +273,10 @@ Im hohen Kontrast haben auch inaktive Tabs und Knöpfe einen 1-px-Rand in `ui.bo
 | --- | --- | --- | --- |
 | `editor.background` | `#FFFFFF` | `#15171E` | `#000000` |
 | `editor.foreground` | `#1B1E27` | `#E6E8EE` | `#FFFFFF` |
-| `editor.current_line` | `#F3F4FB` | `#1E2230` | `#1A1A1A` |
+| `editor.current_line` | `#F2F6FD` | `#1E2230` | `#1A1A1A` |
 | `editor.line_number` | `#656B7A` | `#868DA0` | `#C8C8C8` |
-| `editor.cursor` | `#4450D0` | `#8C96FF` | `#FFD23F` |
-| `editor.selection` | `#E0E4FD` | `#34407A` | `#00264D` |
+| `editor.cursor` | `#0063FC` | `#4DA3FF` | `#FFD23F` |
+| `editor.selection` | `#D6E6FF` | `#1C3F75` | `#00264D` |
 | `editor.find_match` | `#FFE27A` | `#6B5A12` | `#5C4A00` |
 | `editor.whitespace` | `#8A90A0` | `#6A7182` | `#A0A0A0` |
 | `editor.bracket_match` | `#E1E4EB` | `#2E3240` | `#333333` |
@@ -311,20 +311,24 @@ Hinzugefügt und entfernt unterscheiden sich zusätzlich durch ein Zeichen am Ra
 
 ### Kontrastregeln
 
-Gerechnet nach WCAG 2.x (relative Leuchtdichte), Werte vom 3. Dezember 2026:
+Gerechnet nach WCAG 2.x (relative Leuchtdichte), Werte vom 4. Dezember 2026 (blauer Akzent):
 
 | Regel | Hell | Dunkel | Hoher Kontrast |
 | --- | --- | --- | --- |
 | Text auf Editor-Hintergrund | 16,7:1 | 14,6:1 | 21:1 |
 | Schwächste Syntaxfarbe auf Hintergrund (Ziel ≥ 4,5, HK ≥ 7) | 4,98 (`number`) | 5,89 (`comment`) | 10,4 (`tag`) |
-| Syntax auf aktueller Zeile (Ziel ≥ 4,5) | ≥ 4,54 | ≥ 5,21 | ≥ 8,6 |
-| Syntax auf Auswahl (Ziel ≥ 3) | ≥ 3,96 | ≥ 3,20 | ≥ 7,49 |
-| Zeilennummern auf aktueller Zeile (Ziel ≥ 4,5) | 4,86 | 4,77 | 10,4 |
+| Syntax auf aktueller Zeile (Ziel ≥ 4,5) | ≥ 4,60 | ≥ 5,21 | ≥ 8,6 |
+| Syntax auf Auswahl (Ziel ≥ 3) | ≥ 3,95 | ≥ 3,43 | ≥ 7,49 |
+| Zeilennummern auf aktueller Zeile (Ziel ≥ 4,5) | 4,92 | 4,77 | 10,4 |
 | Gedämpfter Text auf `ui.chrome` (Ziel ≥ 4,5) | 5,59 | 6,91 | 15,9 |
 | Unsichtbare Zeichen auf Hintergrund (Ziel ≥ 3) | 3,19 | 3,66 | 8,03 |
 | Text auf Suchtreffer | 13,0 | 5,54 | 8,63 |
+| `accent.on` auf `accent` (Ziel ≥ 4,5, HK ≥ 7) | 5,01 | 6,85 | 14,5 |
+| `accent.strong` auf `accent.soft` (Ziel ≥ 4,5, HK ≥ 7) | 6,59 | 8,05 | 11,5 |
+| `accent` auf `ui.chrome`, Logo und Fokus (Ziel ≥ 3) | 4,52 | 6,27 | 14,5 |
+| Cursor auf Hintergrund (Ziel ≥ 3) | 5,01 | 6,82 | 14,5 |
 
-Die Kriterien aus dem Konzept (hoher Kontrast ≥ 7:1 für Text) sind damit erfüllt. Ein Test in `strax-app` sollte diese Werte aus den eingebauten Themes nachrechnen, damit spätere Farbänderungen sie nicht unterschreiten.
+Die Kriterien aus dem Konzept (hoher Kontrast ≥ 7:1 für Text) sind damit erfüllt. Der Kern-Test `built_in_themes_keep_the_contrast_rules` (`crates/strax-core/tests/themes.rs`) rechnet diese Regeln aus den eingebauten Themes nach; `light_and_dark_take_their_accent_from_the_logo_blue` hält Akzent und Cursor im Farbton des Logos.
 
 Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare noch etwas hellere Werte. Gültig sind die Tabellen hier.
 

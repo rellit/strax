@@ -19,8 +19,42 @@ fn three_themes_are_built_in() {
         assert_eq!(builtin(name).name, name);
     }
     assert_eq!(builtin("dark").editor.background, Color::rgb(0x15171E));
-    assert_eq!(builtin("light").ui.accent, Color::rgb(0x4450D0));
+    assert_eq!(builtin("light").ui.accent, Color::rgb(0x0063FC));
     assert_eq!(builtin("high-contrast").editor.cursor, Color::rgb(0xFFD23F));
+}
+
+/// The hue of `color` in degrees, 0 to 360.
+fn hue(color: Color) -> f64 {
+    let [r, g, b] = [color.r, color.g, color.b].map(|channel| f64::from(channel) / 255.0);
+    let max = r.max(g).max(b);
+    let spread = max - r.min(g).min(b);
+    if spread == 0.0 {
+        return 0.0;
+    }
+    let sector = if max == r {
+        ((g - b) / spread).rem_euclid(6.0)
+    } else if max == g {
+        (b - r) / spread + 2.0
+    } else {
+        (r - g) / spread + 4.0
+    };
+    sector * 60.0
+}
+
+#[test]
+fn light_and_dark_take_their_accent_from_the_logo_blue() {
+    // The logo runs from #00AEFF (hue 199) to #0040DC (hue 223); indigo,
+    // the accent before the logo, lies at 235.
+    for name in ["light", "dark"] {
+        let theme = builtin(name);
+        for (what, color) in [("accent", theme.ui.accent), ("cursor", theme.editor.cursor)] {
+            let hue = hue(color);
+            assert!(
+                (199.0..=223.0).contains(&hue),
+                "{name}: {what} has hue {hue:.0}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -193,6 +227,22 @@ fn built_in_themes_keep_the_contrast_rules() {
             editor.foreground,
             editor.find_match,
             text_goal,
+        );
+        let ui = &theme.ui;
+        check("text on accent", ui.accent_on, ui.accent, text_goal);
+        check(
+            "strong accent on soft accent",
+            ui.accent_strong,
+            ui.accent_soft,
+            text_goal,
+        );
+        // Shapes without text (logo, focus, cursor) need 3:1.
+        check("accent on chrome", ui.accent, ui.chrome, 3.0);
+        check(
+            "cursor on background",
+            editor.cursor,
+            editor.background,
+            3.0,
         );
     }
 }
