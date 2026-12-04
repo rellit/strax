@@ -38,13 +38,13 @@ Das Kernversprechen ist messbar: Doppelklick auf eine Datei, und nach unter 150 
 | Datei mit 1 GB | öffnet, scrollt flüssig, wird stufenweise geladen | Log-Datei |
 | Programmgröße | unter 20 MB | Installer ohne Extensions |
 
-Vergleichswert zur Einordnung: Zed startet laut Tests in etwa 0,6 s, VS Code in etwa 1,3 s ([WebProNews](https://www.webpronews.com/zed-hits-1-0-atom-creators-deliver-rust-powered-editor-that-challenges-vs-codes-dominance/)).
+Vergleichswert zur Einordnung: Zed startet laut Tests in etwa 0,6 s, VS Code in etwa 1,3 s ([WebProNews](https://web.archive.org/web/20260501014359/https://www.webpronews.com/zed-hits-1-0-atom-creators-deliver-rust-powered-editor-that-challenges-vs-codes-dominance/)).
 
 ### Sind die Ziele auf Windows und Linux erreichbar?
 
 **Windows: ja, wenn das erste Bild per Software kommt.** Der Engpass ist nicht Rust, sondern das Hochfahren der Grafikschnittstelle.
 
-- In einem iced-Issue zur Startzeit unter Windows kostete allein das Anlegen der Vulkan-Instanz rund 500 bis 600 ms; mit DirectX 11 ging die Zeit vor allem ins Kompilieren der Shader ([iced #615](https://www.goodfirstissue.org/ja/iced-rs/iced/issues/615)). Der Bericht ist älter, zeigt aber das Muster. Folge: Unter Windows nie Vulkan, sondern DirectX 12, und das erste Bild zeichnet die CPU.
+- In einem iced-Issue zur Startzeit unter Windows kostete allein das Anlegen der Vulkan-Instanz rund 500 bis 600 ms; mit DirectX 11 ging die Zeit vor allem ins Kompilieren der Shader ([iced #615](https://github.com/iced-rs/iced/issues/615)). Der Bericht ist älter, zeigt aber das Muster. Folge: Unter Windows nie Vulkan, sondern DirectX 12, und das erste Bild zeichnet die CPU.
 - Windows Defender prüft neue, unsignierte Programme beim ersten Start, und SmartScreen zeigt eine Warnung. Abhilfe ist Code-Signierung; für Open-Source-Projekte gibt es kostenlose Angebote, die vor Version 1.0 zu prüfen sind.
 - Der warme Start über die laufende Instanz (unter 50 ms) ist unkritisch, weil nur ein Dateipfad übergeben wird.
 
