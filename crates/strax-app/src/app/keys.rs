@@ -29,8 +29,11 @@ impl App {
         let Some(window) = self.window_mut(id) else {
             return Task::none();
         };
-        if window.prompt.is_some() || window.settings.is_some() {
+        if window.prompt.is_some() {
             return Task::none();
+        }
+        if window.settings.is_some() {
+            return self.on_settings_key(id, &input);
         }
         let chrome = &mut window.chrome;
         let alt = Key::Named(Named::Alt);

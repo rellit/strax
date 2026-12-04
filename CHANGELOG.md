@@ -37,7 +37,10 @@ each milestone.
 - The logo: in the header it is the menu button and takes the colours of
   the theme; the README shows it in light and dark.
 - A settings dialog (Ctrl+, or Menu › Settings) for appearance, editor and
-  start-up; every change is written to `settings.toml` at once.
+  start-up; every change is written to `settings.toml` at once. It works
+  without a mouse: Tab and Shift+Tab move a visible focus ring, arrows
+  change values and move between theme cards, Space and Enter toggle or
+  choose, Ctrl+PageUp and Ctrl+PageDown switch sections.
 - 14 popular free themes: Catppuccin Latte, Frappé, Macchiato and Mocha,
   Dracula, Nord, Gruvbox Dark and Light, Solarized Dark and Light, One
   Dark, Tokyo Night, Rosé Pine and Rosé Pine Dawn. Theme files can extend
