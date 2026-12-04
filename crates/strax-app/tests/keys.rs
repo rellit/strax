@@ -3,6 +3,7 @@
 
 use strax_app::keymap::{
     Action, KeyPress, NamedKey, action, chord_action, chord_prefix, compare_action,
+    passes_text_field,
 };
 use strax_core::{Command, Document, Loaded};
 
@@ -438,4 +439,73 @@ fn alt_arrows_take_a_block_over_only_in_a_comparison() {
         compare_action(&shift(alt(named(NamedKey::ArrowLeft)))),
         None
     );
+}
+
+/// Ctrl (Cmd) with a key that types a character even with Ctrl held, as
+/// X11 reports Ctrl+, or Ctrl+0.
+fn command_text(text: &str) -> KeyPress<'_> {
+    command(KeyPress {
+        latin: text.chars().next(),
+        text: Some(text),
+        ..KeyPress::default()
+    })
+}
+
+#[test]
+fn ctrl_comma_and_zoom_keys_pass_a_text_field_instead_of_typing() {
+    for key in [",", "0", "-", "=", "+"] {
+        assert!(passes_text_field(&command_text(key)), "Ctrl+{key}");
+    }
+    assert!(passes_text_field(&shift(command_text("8"))), "Ctrl+Shift+8");
+}
+
+#[test]
+fn window_tab_and_folder_shortcuts_pass_a_text_field() {
+    for letter in ['s', 'o', 'n', 'w', 'p', 'b', 'f', 'h', 'g'] {
+        assert!(passes_text_field(&shortcut(letter)), "Ctrl+{letter}");
+    }
+    assert!(passes_text_field(&shift(shortcut('f'))), "Ctrl+Shift+F");
+    assert!(passes_text_field(&shift(shortcut('t'))), "Ctrl+Shift+T");
+    assert!(
+        passes_text_field(&control(named(NamedKey::Tab))),
+        "Ctrl+Tab"
+    );
+    assert!(passes_text_field(&control(named(NamedKey::PageDown))));
+    assert!(passes_text_field(&named(NamedKey::F3)), "F3");
+}
+
+#[test]
+fn a_text_field_keeps_select_all_and_the_clipboard_keys() {
+    for letter in ['a', 'c', 'x', 'v'] {
+        assert!(!passes_text_field(&shortcut(letter)), "Ctrl+{letter}");
+    }
+}
+
+#[test]
+fn typing_and_editing_keys_stay_in_a_text_field() {
+    let keys = [
+        text("a"),
+        text(","),
+        shift(text("*")),
+        named(NamedKey::Enter),
+        shift(named(NamedKey::Enter)),
+        named(NamedKey::Tab),
+        shift(named(NamedKey::Tab)),
+        named(NamedKey::Backspace),
+        named(NamedKey::Home),
+        command(named(NamedKey::ArrowLeft)),
+        named(NamedKey::Escape),
+    ];
+    for key in keys {
+        assert!(!passes_text_field(&key), "{key:?}");
+    }
+}
+
+#[test]
+fn altgr_characters_stay_in_a_text_field() {
+    // AltGr arrives as Ctrl+Alt on Windows; "," on some layouts.
+    let mut press = text(",");
+    press.modifiers.control = true;
+    press.modifiers.alt = true;
+    assert!(!passes_text_field(&press));
 }

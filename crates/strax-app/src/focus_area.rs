@@ -5,6 +5,9 @@
 //! editor still takes clicks while the file tree has the focus, and a
 //! click there gives the keys back to the text. Keys that nobody takes
 //! reach the application, which sends them to the part with the focus.
+//!
+//! An area with text fields (the search bar) can keep the application's
+//! shortcuts away from them: a text field takes Ctrl+, as a comma.
 
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::overlay;
@@ -13,10 +16,15 @@ use iced::advanced::widget::{self, Tree, Widget};
 use iced::advanced::{Clipboard, Shell};
 use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, keyboard, mouse};
 
+use strax_app::keymap;
+
+use crate::key_event;
+
 /// See the module documentation.
 pub struct FocusArea<'a, Message> {
     content: Element<'a, Message>,
     keys: bool,
+    shortcuts: bool,
     on_press: Option<Message>,
 }
 
@@ -27,6 +35,7 @@ impl<'a, Message: Clone + 'a> FocusArea<'a, Message> {
         Self {
             content: content.into(),
             keys: true,
+            shortcuts: true,
             on_press: None,
         }
     }
@@ -38,6 +47,14 @@ impl<'a, Message: Clone + 'a> FocusArea<'a, Message> {
         self
     }
 
+    /// Whether the application's shortcuts (Ctrl+, or Ctrl+P, see
+    /// [`keymap::passes_text_field`]) reach the inside. Kept out, they go
+    /// on to the widgets below and to the application.
+    pub fn shortcuts(mut self, shortcuts: bool) -> Self {
+        self.shortcuts = shortcuts;
+        self
+    }
+
     /// The message for a mouse press inside, if any.
     pub fn on_press(mut self, message: Option<Message>) -> Self {
         self.on_press = message;
@@ -45,12 +62,21 @@ impl<'a, Message: Clone + 'a> FocusArea<'a, Message> {
     }
 
     fn passes(&self, event: &Event) -> bool {
-        self.keys
-            || match event {
-                Event::Keyboard(keyboard::Event::ModifiersChanged(_)) => true,
-                Event::Keyboard(_) | Event::InputMethod(_) => false,
-                _ => true,
+        match event {
+            Event::Keyboard(keyboard::Event::ModifiersChanged(_)) => true,
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                physical_key,
+                modifiers,
+                text,
+                ..
+            }) if !self.shortcuts => {
+                let press = key_event::key_press(key, *physical_key, *modifiers, text.as_deref());
+                self.keys && !keymap::passes_text_field(&press)
             }
+            Event::Keyboard(_) | Event::InputMethod(_) => self.keys,
+            _ => true,
+        }
     }
 }
 

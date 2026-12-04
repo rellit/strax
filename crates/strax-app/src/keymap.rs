@@ -151,6 +151,17 @@ pub fn action(press: &KeyPress<'_>, page_lines: usize) -> Option<Action> {
     (!text.is_empty()).then_some(Action::Edit(Command::InsertText(text)))
 }
 
+/// Whether a key press in a text field (the search field, say) is for the
+/// application rather than for the field: its shortcuts such as Ctrl+,
+/// Ctrl+P or Ctrl+Tab work from a field too. Typing, editing keys and the
+/// field's own Ctrl+A, Ctrl+C, Ctrl+X and Ctrl+V stay with the field.
+pub fn passes_text_field(press: &KeyPress<'_>) -> bool {
+    match action(press, 1) {
+        None | Some(Action::Edit(_) | Action::Copy | Action::Cut | Action::Paste) => false,
+        Some(_) => true,
+    }
+}
+
 /// The first key of a two-key shortcut (Ctrl+K), as the letter to pass to
 /// [`chord_action`] with the next key.
 pub fn chord_prefix(press: &KeyPress<'_>) -> Option<char> {

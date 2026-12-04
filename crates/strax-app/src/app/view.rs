@@ -94,6 +94,10 @@ impl App {
             })
         };
         if let Some(card) = card {
+            // Its fields get no keys while key tips, a menu or a dialog
+            // have them, and never the application's shortcuts: those go
+            // on to the editor below or to the application.
+            let card = FocusArea::new(card).keys(interactive).shortcuts(false);
             editor = editor.push(container(card).padding(iced::Padding::default().top(below)));
         }
 

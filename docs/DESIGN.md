@@ -190,7 +190,7 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 
 ### Tastatur und Fokus
 
-Die Tastatur gehört genau einem von drei Orten: dem Text, dem Dateibaum oder der Karte „In Dateien suchen“; Schnell öffnen nimmt sie, solange es offen ist. Ein Klick wählt den Ort, Esc kehrt zum Text zurück. Tastenkürzel wie Strg+S, Strg+B, Strg+P oder Strg+Tab wirken überall, Bearbeitungsbefehle nur im Text: Strg+V im Baum fügt nichts in den Text ein.
+Die Tastatur gehört genau einem von drei Orten: dem Text, dem Dateibaum oder der Karte „In Dateien suchen“; Schnell öffnen nimmt sie, solange es offen ist. Ein Klick wählt den Ort, Esc kehrt zum Text zurück. Tastenkürzel wie Strg+S, Strg+B, Strg+P oder Strg+Tab wirken überall, auch aus den Feldern der Suchleiste und der Karte (siehe „Suchleiste“), Bearbeitungsbefehle nur im Text: Strg+V im Baum fügt nichts in den Text ein.
 
 ## Editor-Fläche
 
@@ -207,6 +207,7 @@ Die Tastatur gehört genau einem von drei Orten: dem Text, dem Dateibaum oder de
 - Suchfeld 42 px hoch mit 1,5-px-Rand in Akzentfarbe, Trefferzähler im Feld („3 Treffer“, „2 von 5“).
 - Knöpfe: vorheriger, nächster Treffer, Groß-/Kleinschreibung, ganzes Wort, regulärer Ausdruck, Ersetzen (klappt ein zweites Feld darunter auf), Schließen.
 - Strg+F öffnet und markiert den Suchbegriff, Esc schließt und gibt den Fokus an den Text zurück. Die Suchleiste verdeckt nie die Cursorzeile; liegt sie darunter, scrollt der Text.
+- **Tastatur im Suchfeld:** Die Tastenkürzel des Programms wirken auch, während ein Feld der Suchleiste die Tastatur hat: Strg+, öffnet die Einstellungen (statt ein Komma zu tippen), Strg+P, Strg+B, Strg+Tab, Strg+S, F3, Strg+Plus/Minus/0 und Strg+Umschalt+8 wirken wie im Text. Beim Feld bleiben Tippen, die Bearbeitungstasten und seine eigenen Strg+A, Strg+C, Strg+X und Strg+V; Tab springt vom Such- ins Ersetzungsfeld, Enter sucht weiter, Umschalt+Enter zurück. Zeigt Alt die Zugriffsbuchstaben oder ist ein Menü oder Dialog offen, bekommt das Feld keine Tasten: Alt, F, T öffnet auch aus dem Suchfeld die Einstellungen, und was im Dialog getippt wird, landet nicht im Suchfeld dahinter. Dasselbe gilt für das Feld von „In Dateien suchen“. Regel im Code: `keymap::passes_text_field`.
 - Suchleiste und „In Dateien suchen“ (siehe „Ordner“) stehen am selben Platz; es ist immer nur eine von beiden offen.
 
 ## Vergleichsansicht
