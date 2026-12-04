@@ -6,8 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-First version (0.1) in progress; see [`GOAL.md`](GOAL.md) for the state of
-each milestone.
+## [0.1.0] - 2026-12-04
+
+The first version. It has been measured on Linux only; Windows and macOS
+are built and tested by CI, but nobody has used them yet. The state of each
+goal, the measurements and the open points are in `docs/V01-REPORT.md`.
 
 ### Added
 

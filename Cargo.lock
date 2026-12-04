@@ -3141,7 +3141,7 @@ checksum = "d08889ec5408683408db66ad89e0e1f93dff55c73a4ccc71c427d5b277ee47e6"
 
 [[package]]
 name = "strax-app"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "etcetera",
  "iced",
@@ -3160,7 +3160,7 @@ dependencies = [
 
 [[package]]
 name = "strax-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -3198,7 +3198,7 @@ dependencies = [
 
 [[package]]
 name = "strax-testdata"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "encoding_rs",
 ]
@@ -4707,7 +4707,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "serde_json",
  "strax-core",

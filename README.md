@@ -10,11 +10,11 @@ in under 150 ms.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Early stage.** Strax is working towards its first version, 0.1. It has
-> only been built and tested on Linux so far; Windows and macOS builds exist
-> as CI workflows but have not run yet. There are no packages or releases.
-> Expect rough edges, and please do not trust it with files you cannot
-> restore.
+> **Early stage.** Strax 0.1 is its first version. It has only been used
+> and measured on Linux so far; Windows and macOS are built and tested by
+> CI, but nobody has tried them yet. Packages are on the
+> [releases page](https://github.com/rellit/strax/releases). Expect rough
+> edges, and please do not trust it with files you cannot restore.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/strax-dark.png">
@@ -64,7 +64,7 @@ still to come. The overview with every number and its method is
 
 ## Features
 
-Available in the 0.1 work in progress:
+Available in 0.1:
 
 - Opens files at once and only loads the active tab of a session.
 - Encodings: detection (BOM, UTF-16, UTF-8, legacy encodings via
@@ -165,11 +165,12 @@ table, per system, is in
 
 ## Roadmap
 
-- **0.1:** the features above, measured on all three systems.
+- **0.1** (4 December 2026): the features above, measured on Linux, with
+  packages for Windows, macOS and Linux.
 - **0.2:** extension API in WebAssembly, Git (using the comparison view),
   hex view, SSH/SFTP.
-- **1.0:** files above 1 GB, input methods, accessibility, installers
-  (winget, Homebrew, Flatpak, AUR), optional updates.
+- **1.0:** files above 1 GB, input methods, accessibility, signed
+  installers, winget, Homebrew and Flatpak, optional updates.
 
 The concept, the design and the plan are in [`docs/`](docs/), written in
 German: [`docs/KONZEPT.md`](docs/KONZEPT.md) (short),
@@ -188,7 +189,7 @@ taking part follows the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
 Strax is [MIT](LICENSE) licensed. Its dependencies are all under permissive
 licences (MIT, Apache-2.0, BSD, ISC, Zlib and similar, checked by
-`cargo deny` in CI); releases will carry their texts in
+`cargo deny` in CI); releases carry their texts in
 `THIRD-PARTY-LICENSES.html`, generated with `cargo about generate about.hbs`.
 The bundled font JetBrains Mono is under the SIL Open Font License 1.1
 ([`crates/strax-app/fonts/OFL.txt`](crates/strax-app/fonts/OFL.txt)).

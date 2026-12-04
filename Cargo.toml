@@ -7,7 +7,7 @@ members = ["crates/strax-core", "crates/strax-app", "crates/strax-testdata", "xt
 # (window title, CLI help, xtask) derives the name from there.
 
 [workspace.package]
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
