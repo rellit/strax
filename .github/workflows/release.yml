@@ -61,12 +61,20 @@ jobs:
             index($0, heading) == 1 { found = 1; next }
             found && /^## \[/ { exit }
             found { print }
-          ' CHANGELOG.md > release-notes.md
-          if ! grep -q '[^[:space:]]' release-notes.md; then
+          ' CHANGELOG.md > changes.md
+          if ! grep -q '[^[:space:]]' changes.md; then
             echo "::warning::CHANGELOG.md has no section [$VERSION]"
-            echo "See [CHANGELOG.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)." > release-notes.md
+            echo "See [CHANGELOG.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)." > changes.md
           fi
-          cat packaging/release-notes-footer.md >> release-notes.md
+          # GitHub shows every line break of release notes: the lines of
+          # each paragraph and list item are joined.
+          cat changes.md packaging/release-notes-footer.md | awk '
+            function flush() { if (block != "") print block; block = "" }
+            /^[[:space:]]*$/ { flush(); print; next }
+            /^(#|- |\| |[0-9]+\. )/ { flush(); block = $0; next }
+            { sub(/^[[:space:]]+/, ""); block = block == "" ? $0 : block " " $0 }
+            END { flush() }
+          ' > release-notes.md
       - name: Install clang and wasm-ld
         run: sudo apt-get update && sudo apt-get install -y clang lld
       - name: Build the grammars
