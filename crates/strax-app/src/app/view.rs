@@ -180,6 +180,13 @@ impl App {
         // open, so its shaped lines survive.
         let mut layers = Stack::new().push(page);
         if let Some(quick_open) = self.quick_open_layer(window, look) {
+            // As the cards in the text: its field gets no keys while key
+            // tips, a menu or a dialog have them, and never the
+            // application's shortcuts. No group of fields: its arrows and
+            // Enter reach the application, which moves through the list.
+            let quick_open = FocusArea::new(quick_open)
+                .keys(interactive)
+                .shortcuts(false);
             layers = layers.push(quick_open);
         }
         if let Some(dialog) = &window.settings {
