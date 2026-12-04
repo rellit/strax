@@ -280,6 +280,84 @@ Menü › Einstellungen … und Strg+, öffnen einen Dialog über dem abgedunkel
 - Nicht im Dialog: Tastenkürzel und Listen wie Sprachen je Dateiendung; die bleiben der Datei vorbehalten, ein Dialog dafür wäre ein eigener Editor.
 - Der Dialog lädt die Theme-Vorschauen und die Schriftliste erst beim Öffnen, nicht beim Start.
 
+### Themes bearbeiten
+
+Von Tim am 4. Dezember 2026 freigegeben. Sein Wunsch: Themes lassen sich in Strax selbst bearbeiten (deshalb stehen sie in den Einstellungen und nicht im Menüband), und was ein Nutzer macht, ist eine eigene Datei, die er weitergeben kann. Die mitgelieferten Themes bleiben im Programm; eigene Themes muss niemand zu Strax beitragen.
+
+**Einstieg.** Rechts neben der Überschrift „Theme“ steht ein flacher Knopf für das Theme, das gerade zu sehen ist (bei „Like the system“ das helle oder dunkle): „Customize Nord…“ für ein mitgeliefertes Theme, „Edit Paper…“ für eine eigene Datei. Die Karten selbst bekommen keine Knöpfe; ein Klick auf eine Karte wählt weiter nur.
+
+**Die Seite.** Der Knopf ersetzt den Inhalt von Appearance durch die Editor-Seite; Größe und Navigation des Dialogs bleiben. Oben, fest stehend:
+
+- „‹ Appearance“ (zurück), das Namensfeld, darunter gedämpft „Based on Nord · my-nord.toml“.
+- Segmente **Window · Editor · Syntax · Compare**. Es ist immer nur eine Gruppe zu sehen, 6 bis 11 Farben, nicht 37 auf einmal.
+- Bei Editor, Syntax und Compare eine Vorschau, rund 130 px hoch, in den Farben des Themes: sechs Zeilen Code mit Zeilennummern, aktueller Zeile, Auswahl, Suchtreffer, Klammerpaar, Leerzeichenpunkten und je einem Wort jeder Syntaxkategorie; bei Compare zwei Zeilen links und rechts mit Zeilen- und Zeichenfarben. Window braucht keine, denn der Dialog selbst ist in diesen Farben gezeichnet.
+
+Darunter, scrollbar, eine Zeile je Farbe:
+
+```
+[■]  Line numbers                          [ #868DA0 ]  ↺
+     editor.line_number · from Nord
+```
+
+- Links ein Farbfeld (28 px), ein Klick klappt die Farbauswahl darunter auf. Daneben der Name und gedämpft der Schlüssel in der Datei, damit man die Datei lesen lernt.
+- Geerbte Farben tragen „from Nord“. Selbst gesetzte haben den Namen in 600 und den Knopf ↺: Er löscht die Zeile aus der Datei, die Farbe der Basis gilt wieder.
+- Rechts das Hex-Feld, 96 px: `#RRGGBB` oder `#RRGGBBAA`, das `#` darf fehlen. Die Farbe gilt, sobald die Eingabe vollständig ist; bis dahin bleibt die alte, und der Rand des Felds steht in der Warnfarbe.
+
+**Was sich bearbeiten lässt:** die Farbschlüssel aus „Farben“, mit den Namen der Theme-Dateien.
+
+| Gruppe | Schlüssel |
+| --- | --- |
+| Window (11) | `ui.chrome`, `ui.ribbon`, `ui.border`, `ui.text`, `ui.text_muted`, `ui.tab_active`, `ui.tab_hover`, `ui.accent`, `ui.accent_on`, `ui.accent_soft`, `ui.accent_strong` |
+| Editor (11) | `editor.background`, `foreground`, `current_line`, `line_number`, `cursor`, `selection`, `selection_inactive`, `find_match`, `whitespace`, `bracket_match`, `control_char` |
+| Syntax (9) | `syntax.keyword`, `string`, `comment`, `function`, `type`, `number`, `constant`, `tag`, `attribute` |
+| Compare (6) | `diff.added_line`, `removed_line`, `changed_line`, `added_char`, `removed_char`, `changed_char` |
+
+Nicht auf der Seite: `ui.shadow` (ein zusammengesetzter Wert), Fett und Kursiv der Syntax, Schrift und Cursor des Themes. Sie bleiben der Datei vorbehalten; „Open file“ öffnet sie als Tab, wie „Edit settings.toml“. Schrift und Schriftgröße stehen ohnehin in Appearance.
+
+**Farbe wählen** ohne Farbwähler: iced 0.14 hat keinen, und eine Abhängigkeit wie `iced_aw` wäre für ein Feld zu viel. Das Farbfeld klappt zwei Reihen auf, immer nur in einer Zeile:
+
+- **Heller und dunkler:** die Farbe in je drei Schritten Richtung Schwarz und Weiß (10, 20, 30 %), in der Mitte die aktuelle. Damit lässt sich eine Farbe fein stellen, ohne Zahlen zu tippen.
+- **Aus diesem Theme:** bis zu zwölf andere Farben des Themes (Text- und Akzentfarben zuerst), damit die Palette zusammenpasst.
+
+**Speichern** geschieht wie im übrigen Dialog sofort, ohne „Übernehmen“:
+
+- **Mitgeliefertes Theme:** Solange nichts geändert ist, entsteht keine Datei. Die erste Änderung schreibt `themes/<name>.toml` im Konfigurationsordner, den Dateinamen aus dem Namensfeld („My Nord“ → `my-nord.toml`, gibt es ihn schon: `my-nord-2`), und stellt `theme = "my-nord"` ein, wie ein Klick auf eine Karte („Like the system“ endet damit).
+- **Eigene Datei:** Sie selbst wird geändert. Jede Änderung ersetzt, ergänzt oder löscht genau eine Zeile; Kommentare, Reihenfolge, Zeilenenden und was die Seite nicht kennt (Schrift, Cursor, Schatten, Fett und Kursiv) bleiben stehen, wie bei `set_setting` für settings.toml. Ein neuer Name ändert nur `name`, nicht den Dateinamen, damit settings.toml weiter stimmt. Kann eine Zeile nicht sicher ersetzt werden (etwa bei `editor = { … }` in einer Zeile), zeigt die Seite die Farben nur an und bietet „Open file“ an.
+- In „Your themes“ steht künftig der `name` der Datei statt des Dateinamens.
+- Eine neue Datei sieht so aus:
+
+```toml
+# Made in Strax: only the colours that differ from "nord".
+name = "My Nord"
+extends = "nord"
+
+[editor]
+background = "#2B303B"
+
+[syntax]
+comment = "#7B88A1"
+```
+
+- **Live:** Nach jedem Schreiben lädt Strax das Theme sofort aus der Datei, auf demselben Weg wie beim Start. Zu sehen ist also genau, was die Datei ergibt, im ganzen Fenster und im Dialog. Der Beobachter des Theme-Ordners lädt 150 ms später dasselbe noch einmal; das ändert nichts.
+- Ein Rückgängig gibt es nicht. Dafür ↺ je Farbe und „Delete theme“ für eine eigene Datei, mit Rückfrage in der Seite („Delete my-nord.toml?“ Ja/Nein); danach gilt wieder die Basis.
+
+**Kontrast.** Nach jeder Änderung rechnet der Kern die Regeln aus „Kontrastregeln“ für das ganze Theme nach. Es sind dieselben wie im Test `built_in_themes_keep_the_contrast_rules`, dazu Text auf dem Menüband und auf den Vergleichsfarben; sie stehen als Daten im Kern, und ein Test prüft, dass Hell, Dunkel und hoher Kontrast keine Warnung bekommen. Ziele: 4,5:1 für Text, 3:1 für Formen ohne Text (Cursor, Akzent, unsichtbare Zeichen) und für Text auf der Auswahl. Erreicht schon die Basis die Ziele des hohen Kontrasts (7:1), gelten diese.
+
+- Gewarnt wird nur bei Regeln, an denen eine selbst gesetzte Farbe beteiligt ist. Wer Nord anpasst, sieht keine Warnung für dessen blasse Kommentare, die so gewollt sind (siehe „Mitgelieferte Themes“), solange er weder Kommentare noch Hintergrund ändert.
+- Die Warnung steht unter der Zeile der geänderten Farbe, mit ⚠ in der Warnfarbe (nicht nur Farbe, siehe „Barrierefreiheit“): „⚠ Comments on this: 3.1:1, needs 4.5:1“. Höchstens drei Zeilen, dann „and 4 more“. Ein Segment trägt ein ⚠, wenn eine seiner Zeilen eine Warnung hat, damit sie auch aus einer anderen Gruppe zu sehen ist.
+- „Fix“ neben der Warnung schiebt die geänderte Farbe in Schritten von 5 % Richtung Schwarz oder Weiß, bis ihre Regeln erfüllt sind (dieselbe Regel wie bei den mitgelieferten Themes).
+- Gespeichert wird auch mit Warnung; es ist das Theme des Nutzers.
+
+**Themes weitergeben.** Ein eigenes Theme ist genau eine Datei im Theme-Ordner. „Customize“ kopiert nur mitgelieferte Themes; eine Datei aus dem Editor erweitert also ein Theme, das jeder mit Strax hat, und gilt bei jedem, der sie bekommt. Eigene Dateien werden selbst bearbeitet, ihr `extends` bleibt, wie es ist.
+
+- „Your themes“ steht immer da, mit „Add theme file …“ rechts neben der Überschrift: ein Dateidialog; die Datei wird wie beim Laden geprüft (ein Syntaxfehler mit Zeile verhindert das Hinzufügen) und in den Theme-Ordner kopiert, dann gewählt. Ohne eigene Dateien steht dort ein gedämpfter Satz, dass sie hier erscheinen.
+- Die Editor-Seite bekommt „Export …“ (Speichern-Dialog), um die Datei weiterzugeben. Beides über rfd, das schon da ist.
+- Die mitgelieferten Themes bleiben Konstanten im Programm (Tim, 4. Dezember 2026); ein Umzug in Dateien im Repository, damit andere Themes zu Strax beitragen, ist nicht gewünscht.
+
+**Startzeit und Nicht-Ziele.** Vor dem ersten Bild geschieht nichts davon: Die Seite liest Basis und Datei erst beim Öffnen; Vorschau, Farbauswahl und Kontrastregeln gibt es nur, solange sie offen ist. Keine neue Abhängigkeit. Das Menüband bleibt, wie es ist; der Dialog behält seine Größe und zeigt je Gruppe nur wenige Zeilen.
+
+**Im Kern** kommt dazu, testgetrieben: die Liste der Farbschlüssel mit Lesen und Setzen am `Theme`; die Kontrastregeln als Daten mit „wer ist beteiligt“; das Ändern einer einzelnen Farbe in einem Dateitext, ohne den Rest anzufassen (über die Positionen, die der TOML-Parser schon liefert); der Name einer neuen Datei aus dem Namensfeld.
+
 ## Farben
 
 Ein Akzent, sonst kühle Grautöne. Der Akzent von Hell und Dunkel ist das Blau des Logos (Entscheidung von Tim, 4. Dezember 2026; vorher Indigo `#4450D0`/`#8C96FF`), im hohen Kontrast bleibt er Gelb. Die Werte sind die Vorgabe für die drei eingebauten Themes. Die Schlüssel sind ein Vorschlag für die Theme-Dateien (TOML), die endgültigen Namen legt die Implementierung fest.
@@ -517,12 +595,14 @@ Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste
   - Vergleiche kommen nach einem Neustart nicht wieder (die Sitzung speichert nur Tabs mit Dateien).
 
 - **Einstellungen** (Stand M16):
-  - Ein Theme-Editor kommt später in den Abschnitt Appearance: eine Karte kopieren, Farben ändern, als eigene Datei speichern.
+  - Theme-Editor: umgesetzt (4. Dezember 2026), siehe „Themes bearbeiten“; Code in `app/theme_editor.rs`, Dateibearbeitung und Kontrast im Kern (`theme/file.rs`, `theme/contrast.rs`). Auf Xvfb geprüft: Anpassen von Dark, Light und hohem Kontrast, Hex-Eingabe, Farbfelder, Warnungen mit „Fix“, ↺, Umbenennen, Esc zurück, Löschen mit Rückfrage; die Datei enthält nur die geänderten Schlüssel, ein geleerter Abschnitt verschwindet wieder. Nicht prüfbar ohne Portal: „Add theme file …“ und „Export …“ (Dateidialoge), dafür Prüfschritt 15.
+  - „Customize …“ und „Add theme file …“ sind per Tastatur erreichbar wie die übrigen Bedienelemente. Die Seite des Theme-Editors selbst ist es noch nicht: Tab springt dort nur zwischen den Abschnitten links und den Knöpfen unten, die Felder und Farbfelder erreicht nur die Maus. Esc führt zurück zu Appearance, der Fokus steht dann auf „Customize …“.
+  - Bei 800 px Fensterhöhe zeigt die Seite unter der Vorschau nur drei bis vier Farbzeilen. Ob die Vorschau beim Scrollen stehen bleiben soll oder mitscrollen darf, entscheidet Tim nach Prüfschritt 15.
 
 - **Programm-Icon** (Stand 4. Dezember 2026):
   - macOS zeigt Programm-Icons seit Big Sur meist auf einer abgerundeten Kachel; `strax.icns` hat die Marke ohne Kachel, so breit wie das Icon. Ob eine Kachel kommt, entscheidet Tim, wenn es ein App-Bundle gibt.
   - Die App-ID ist `strax`. Die Freedesktop-Spezifikation empfiehlt eine umgekehrte Domain (etwa `org.example.Strax`), Flathub verlangt sie. Dafür müsste Tim eine Domain festlegen; dann ändern sich App-ID, Name der Desktop-Datei und der Icons zusammen.
-  - Die kleinen Größen sind aus dem Vektor gerechnet, nicht von Hand aufs Pixelraster gesetzt. Wirken 16 und 24 px unter Windows unscharf (Prüfschritt 12), wäre eine von Hand gesetzte Fassung der nächste Schritt.
+  - Die kleinen Größen sind aus dem Vektor gerechnet, nicht von Hand aufs Pixelraster gesetzt. Wirken 16 und 24 px unter Windows unscharf (Prüfschritt 13), wäre eine von Hand gesetzte Fassung der nächste Schritt.
 - **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links. Umgesetzt mit M14, siehe „Ordner“.
 - **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Zeilenumbruch und abschaltbare Zeilennummern sind nicht freigegeben und entfallen.
 - **Eigene Titelleiste:** mit M10 (3. Dezember 2026) noch verworfen, weil winit unter Windows keine Hit-Test-Rückmeldung bietet und unter Linux Rahmen und Knöpfe nachgebaut werden müssen. Am 4. Dezember 2026 auf Tims Wunsch doch eingebaut, mit den Grenzen unter „Eigene Titelleiste“. Neu prüfen, wenn winit Hit-Tests anbietet: dann ginge das Einrastmenü von Windows 11.
@@ -542,7 +622,8 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 8. In Dateien suchen (Strg+Umschalt+F): Reichen acht Zeilen Ergebnisliste? Stört es, dass der Text nach unten rückt, wenn die Karte über der Cursorzeile aufgeht?
 9. Tastatur zwischen Text, Baum und Karte: Ist jederzeit klar, wohin getippt wird? Der Cursor im Text blinkt weiter, auch wenn der Baum die Tastatur hat.
 10. Einstellungen nur mit der Tastatur (Strg+Komma, dann Tab, Pfeile, Leertaste) in Hell, Dunkel und hohem Kontrast: Ist der Fokusring sofort zu finden? Lassen sich fokussierte und gewählte Theme-Karte auseinanderhalten (beide haben einen Rand in `accent`, die gewählte zusätzlich eine Füllung)? Reicht es, dass die Schriftliste per Tastatur nur geschlossen durchblättert wird?
-10. Vergleichsansicht mit zwei echten Fassungen einer Datei, in allen drei Themes: Sind Platzhalter, Zeilenfarben und Zeichenmarkierung auf einen Blick zu unterscheiden? Treffen sich die Pfeile der Leiste ohne Zielen? Fühlt sich das gemeinsame Scrollen beider Seiten ruhig an?
-11. Eigene Titelleiste unter Windows 11: Fenster an der Kopfzeile ziehen, an den Bildschirmrand ziehen (Einrasten), Doppelklick, Rechtsklick (Fenstermenü), Win+Pfeiltasten, Alt+F4, Klick aufs Taskleistensymbol. An allen vier Kanten und Ecken die Größe ändern: Trifft man die 4-px-Ränder, ohne zu suchen? Schließen mit der Maus in die obere rechte Ecke werfen, maximiert und nicht maximiert. Stört die 1-px-Linie oben im hellen Theme? Dasselbe kurz unter GNOME (Wayland) und über Remote Desktop.
-12. Programm-Icon unter Windows (Release-Build mit MSVC) bei 100 % und 150 %: `strax.exe` im Explorer in den Ansichten Details, Mittelgroß und Extra groß; das laufende Strax in der Taskleiste, in Alt+Tab und im Task-Manager; angeheftet an Taskleiste und Start. Ist es überall das Icon und nicht das allgemeine Programmsymbol? Ist es scharf, und ist die Seite in 16 und 24 px noch als Seite zu erkennen?
-13. Programm-Icon unter Linux mit Wayland (GNOME oder KDE): Icons und Desktop-Datei wie unter „Logo“ installieren, Strax starten. Zeigen Dock bzw. Taskleiste und Alt+Tab das Icon und gruppieren sie das Fenster unter „Strax“? Ohne installierte Desktop-Datei bleibt es beim allgemeinen Symbol, das ist erwartet.
+11. Vergleichsansicht mit zwei echten Fassungen einer Datei, in allen drei Themes: Sind Platzhalter, Zeilenfarben und Zeichenmarkierung auf einen Blick zu unterscheiden? Treffen sich die Pfeile der Leiste ohne Zielen? Fühlt sich das gemeinsame Scrollen beider Seiten ruhig an?
+12. Eigene Titelleiste unter Windows 11: Fenster an der Kopfzeile ziehen, an den Bildschirmrand ziehen (Einrasten), Doppelklick, Rechtsklick (Fenstermenü), Win+Pfeiltasten, Alt+F4, Klick aufs Taskleistensymbol. An allen vier Kanten und Ecken die Größe ändern: Trifft man die 4-px-Ränder, ohne zu suchen? Schließen mit der Maus in die obere rechte Ecke werfen, maximiert und nicht maximiert. Stört die 1-px-Linie oben im hellen Theme? Dasselbe kurz unter GNOME (Wayland) und über Remote Desktop.
+13. Programm-Icon unter Windows (Release-Build mit MSVC) bei 100 % und 150 %: `strax.exe` im Explorer in den Ansichten Details, Mittelgroß und Extra groß; das laufende Strax in der Taskleiste, in Alt+Tab und im Task-Manager; angeheftet an Taskleiste und Start. Ist es überall das Icon und nicht das allgemeine Programmsymbol? Ist es scharf, und ist die Seite in 16 und 24 px noch als Seite zu erkennen?
+14. Programm-Icon unter Linux mit Wayland (GNOME oder KDE): Icons und Desktop-Datei wie unter „Logo“ installieren, Strax starten. Zeigen Dock bzw. Taskleiste und Alt+Tab das Icon und gruppieren sie das Fenster unter „Strax“? Ohne installierte Desktop-Datei bleibt es beim allgemeinen Symbol, das ist erwartet.
+15. Theme-Editor (Einstellungen › Appearance › „Customize …“): ein mitgeliefertes Theme anpassen, bis es gefällt. Sind Farbfelder, Hex-Feld und Vorschau genug, oder fehlt ein Farbwähler? Stören die Warnungen oder helfen sie, und trifft „Fix“ eine brauchbare Farbe? Mit „Export …“ eine Datei speichern, sie löschen und mit „Add theme file …“ wieder holen, unter Windows und unter GNOME (Portal-Dialog). Ist die Seite in einem kleinen Fenster noch zu bedienen?

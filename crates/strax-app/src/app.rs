@@ -30,6 +30,7 @@ mod settings_dialog;
 mod status_bar;
 mod syntax;
 mod tab_bar;
+mod theme_editor;
 mod themes;
 mod view;
 mod window_frame;

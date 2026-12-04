@@ -62,6 +62,8 @@ pub enum Icon {
     ChevronUp,
     ChevronDown,
     ChevronRight,
+    ChevronLeft,
+    Warning,
     NewFile,
     Open,
     Folder,
@@ -75,7 +77,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 59] = [
+    pub const ALL: [Icon; 61] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -126,6 +128,8 @@ impl Icon {
         Icon::ChevronUp,
         Icon::ChevronDown,
         Icon::ChevronRight,
+        Icon::ChevronLeft,
+        Icon::Warning,
         Icon::NewFile,
         Icon::Open,
         Icon::Folder,
@@ -226,6 +230,10 @@ impl Icon {
             Icon::ChevronUp => "M6 15l6-6 6 6",
             Icon::ChevronDown => "M6 9l6 6 6-6",
             Icon::ChevronRight => "M9 6l6 6-6 6",
+            Icon::ChevronLeft => "M15 6l-6 6 6 6",
+            // A triangle with an exclamation mark: contrast warnings of the
+            // theme editor, which must not rely on colour alone.
+            Icon::Warning => "M12 4l9 16H3z M12 10v4.5 M12 17.3v.2",
             Icon::NewFile => {
                 "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z M14 3v5h5 M12 11v6 M9 14h6"
             }

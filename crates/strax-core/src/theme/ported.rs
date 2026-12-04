@@ -334,29 +334,29 @@ impl Source {
         let muted = rgb(self.muted);
         let accent = rgb(self.accent);
         let dark = background.relative_luminance() < 0.2;
-        let current_line = mix(background, surface, 0.5);
-        let accent_soft = mix(background, accent, 0.22);
+        let current_line = background.mix(surface, 0.5);
+        let accent_soft = background.mix(accent, 0.22);
         let (selection, cover) = self.selection;
-        let selection = mix(background, rgb(selection), cover);
+        let selection = background.mix(rgb(selection), cover);
         let [red, yellow, green] = [self.red, self.yellow, self.green].map(rgb);
         Palette {
             name: self.theme.name,
             ui: UiColors {
                 chrome,
                 ribbon: background,
-                border: mix(chrome, text, 0.12),
+                border: chrome.mix(text, 0.12),
                 text: readable(text, chrome, 4.5),
                 // The ribbon is the background: muted text must read on both.
                 text_muted: readable(readable(muted, chrome, 4.5), background, 4.5),
                 // Light themes lift the active tab like their background,
                 // dark ones like their surface.
                 tab_active: if dark { surface } else { background },
-                tab_hover: mix(chrome, text, 0.06),
+                tab_hover: chrome.mix(text, 0.06),
                 shadow: if dark { None } else { LIGHT.ui.shadow },
                 accent,
                 accent_on: on_accent(accent, background, text),
                 accent_soft,
-                accent_strong: readable(mix(accent, text, 0.35), accent_soft, 4.5),
+                accent_strong: readable(accent.mix(text, 0.35), accent_soft, 4.5),
             },
             editor: EditorColors {
                 background,
@@ -366,36 +366,21 @@ impl Source {
                 cursor: rgb(self.cursor),
                 selection,
                 selection_inactive: selection,
-                find_match: fill(mix(background, yellow, 0.35), text, 4.5),
-                whitespace: mix(background, muted, 0.6),
+                find_match: fill(background.mix(yellow, 0.35), text, 4.5),
+                whitespace: background.mix(muted, 0.6),
                 bracket_match: surface,
                 control_char: rgb(self.orange),
             },
             diff: DiffColors {
-                added_line: mix(background, green, 0.14),
-                removed_line: mix(background, red, 0.14),
-                changed_line: mix(background, yellow, 0.14),
-                added_char: mix(background, green, 0.3),
-                removed_char: mix(background, red, 0.3),
-                changed_char: mix(background, yellow, 0.3),
+                added_line: background.mix(green, 0.14),
+                removed_line: background.mix(red, 0.14),
+                changed_line: background.mix(yellow, 0.14),
+                added_char: background.mix(green, 0.3),
+                removed_char: background.mix(red, 0.3),
+                changed_char: background.mix(yellow, 0.3),
             },
             syntax: self.syntax,
         }
-    }
-}
-
-/// `amount` of `to` over `from`, opaque.
-fn mix(from: Color, to: Color, amount: f32) -> Color {
-    let channel = |from: u8, to: u8| {
-        let value = f32::from(from) + (f32::from(to) - f32::from(from)) * amount;
-        // The value lies between two bytes, so it fits into one.
-        value.round().clamp(0.0, 255.0) as u8
-    };
-    Color {
-        r: channel(from.r, to.r),
-        g: channel(from.g, to.g),
-        b: channel(from.b, to.b),
-        a: 0xFF,
     }
 }
 
@@ -416,7 +401,7 @@ fn readable(color: Color, on: Color, goal: f64) -> Color {
     let mut amount = 0.0;
     while result.contrast(on) < goal && amount < 1.0 {
         amount += 0.05;
-        result = mix(color, towards, amount);
+        result = color.mix(towards, amount);
     }
     result
 }
@@ -429,7 +414,7 @@ fn fill(color: Color, text: Color, goal: f64) -> Color {
     let mut amount = 0.0;
     while text.contrast(result) < goal && amount < 1.0 {
         amount += 0.05;
-        result = mix(color, towards, amount);
+        result = color.mix(towards, amount);
     }
     result
 }

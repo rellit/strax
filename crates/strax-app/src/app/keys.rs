@@ -216,6 +216,9 @@ impl App {
             return Task::none();
         }
         let asking = window.prompt.is_some();
+        if !asking && self.leave_theme_editor(id) {
+            return Task::none();
+        }
         if !asking && self.close_settings_dialog(id) {
             return Task::none();
         }

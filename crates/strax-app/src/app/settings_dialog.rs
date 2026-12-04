@@ -3,7 +3,8 @@
 //! is written into the file at once with `set_setting`, which keeps its
 //! comments, and applies like a saved file. What has no place here (settings
 //! per language, a pair of own themes for light and dark) stays in the file,
-//! which a button opens as a tab. Built only while open.
+//! which a button opens as a tab. Appearance turns into the theme editor
+//! (`theme_editor`) on request. Built only while open.
 //!
 //! A section is a list of lines with controls. The view draws them, and the
 //! keyboard walks the same list, so every control is reachable without a
@@ -33,6 +34,7 @@ use strax_core::{
 use super::keys::KeyInput;
 use super::look::{self, Look};
 use super::ribbon_view::muted;
+use super::theme_editor::{ThemeEditor, ThemeEditorEvent};
 use super::themes::follows_system;
 use super::themes::themes_dir;
 use super::{App, Message, WindowEvent};
@@ -103,6 +105,11 @@ pub struct SettingsDialog {
     content_id: Id,
     /// The focused control, found in the layout to scroll to it.
     focused_id: Id,
+    /// The theme editor, shown in place of Appearance while open.
+    pub(super) theme_editor: Option<ThemeEditor>,
+    /// What the last action said (an error, a file exported), in the
+    /// footer.
+    pub(super) message: Option<String>,
 }
 
 impl SettingsDialog {
@@ -115,7 +122,40 @@ impl SettingsDialog {
             show_focus: false,
             content_id: Id::unique(),
             focused_id: Id::unique(),
+            theme_editor: None,
+            message: None,
         }
+    }
+
+    /// Reads the theme files again, after one was made, changed or added.
+    pub(super) fn reload_themes(&mut self, dir: Option<&Path>) {
+        self.themes = theme_entries(dir);
+    }
+
+    /// Shows the theme editor in place of Appearance. The page has no
+    /// keyboard stops of its own, so the focus goes to the sections.
+    pub(super) fn show_theme_editor(&mut self, page: ThemeEditor) {
+        self.message = None;
+        self.theme_editor = Some(page);
+        self.focus = Focus::default();
+    }
+
+    /// Back from the theme editor to Appearance, with the focus on
+    /// "Customize …" where the page was opened; returns whether it was
+    /// open. Names and colours of the theme files may have changed.
+    pub(super) fn close_theme_editor(&mut self, dir: Option<&Path>) -> bool {
+        if self.theme_editor.take().is_none() {
+            return false;
+        }
+        self.reload_themes(dir);
+        self.message = None;
+        self.focus = Focus { stop: 1, card: 0 };
+        true
+    }
+
+    /// Whether the theme editor stands in for Appearance.
+    fn editing_theme(&self) -> bool {
+        self.section == Section::Appearance && self.theme_editor.is_some()
     }
 
     /// A click hides the focus ring until the next key.
@@ -123,10 +163,12 @@ impl SettingsDialog {
         self.show_focus = false;
     }
 
-    /// The lines of the chosen section.
-    fn lines<'a>(&'a self, settings: &Settings) -> Vec<Line<'a>> {
+    /// The lines of the chosen section; `current` is the theme in use.
+    /// The theme editor draws its own page and has none.
+    fn lines<'a>(&'a self, settings: &Settings, current: &str) -> Vec<Line<'a>> {
         match self.section {
-            Section::Appearance => appearance(self, settings),
+            Section::Appearance if self.theme_editor.is_some() => Vec::new(),
+            Section::Appearance => appearance(self, settings, current),
             Section::Editor => editor_options(settings),
             Section::Start => start_options(settings),
         }
@@ -144,8 +186,8 @@ impl SettingsDialog {
     }
 
     /// What `key` does: the focus moves, a setting changes, or nothing.
-    fn react(&self, settings: &Settings, key: Key) -> Reaction {
-        let lines = self.lines(settings);
+    fn react(&self, settings: &Settings, current: &str, key: Key) -> Reaction {
+        let lines = self.lines(settings, current);
         let stops = self.stops(&lines);
         let effect = dialog_focus::effect(&stops, self.focus, key);
         if let Effect::Focus(focus) = effect {
@@ -279,11 +321,15 @@ pub enum SettingsEvent {
     /// Opens settings.toml as a tab and closes the dialog.
     EditFile,
     Close,
+    /// The theme editor and "Add theme file …".
+    Theme(ThemeEditorEvent),
 }
 
 /// A line of a section, from top to bottom.
 enum Line<'a> {
     Heading(&'static str),
+    /// A heading with a control at its right end.
+    HeadingWith(&'static str, Control<'a>),
     /// Extra room above a heading.
     Gap(f32),
     Note(&'static str),
@@ -302,7 +348,7 @@ impl<'a> Line<'a> {
     fn controls(&self) -> &[Control<'a>] {
         match self {
             Line::Setting { controls, .. } => controls,
-            Line::Wide(control) => std::slice::from_ref(control),
+            Line::Wide(control) | Line::HeadingWith(_, control) => std::slice::from_ref(control),
             Line::Heading(_) | Line::Gap(_) | Line::Note(_) => &[],
         }
     }
@@ -336,6 +382,11 @@ enum Control<'a> {
         label: &'static str,
         press: SettingsEvent,
     },
+    /// A framed button that leads somewhere, beside a heading.
+    Action {
+        label: String,
+        press: SettingsEvent,
+    },
     /// Theme cards in rows.
     Themes(Vec<Card<'a>>),
 }
@@ -348,7 +399,9 @@ impl Control<'_> {
                 count: choices.len(),
                 current: *current,
             },
-            Control::Switch { .. } | Control::Button { .. } => Stop::Button,
+            Control::Switch { .. } | Control::Button { .. } | Control::Action { .. } => {
+                Stop::Button
+            }
             Control::Stepper { .. } => Stop::Stepper,
             Control::Font { choices, current } => Stop::List {
                 labels: choices.iter().map(ToString::to_string).collect(),
@@ -372,7 +425,9 @@ impl Control<'_> {
                 choices.get(index).map(font_change)
             }
             (Control::Switch { toggle, .. }, Effect::Press) => Some(toggle.clone()),
-            (Control::Button { press, .. }, Effect::Press) => Some(press.clone()),
+            (Control::Button { press, .. } | Control::Action { press, .. }, Effect::Press) => {
+                Some(press.clone())
+            }
             (Control::Stepper { larger, .. }, Effect::Step { larger: true }) => larger.clone(),
             (Control::Stepper { smaller, .. }, Effect::Step { larger: false }) => smaller.clone(),
             (Control::Themes(cards), Effect::Press) => {
@@ -439,6 +494,7 @@ impl App {
                 self.close_settings_dialog(id);
                 Task::none()
             }
+            SettingsEvent::Theme(event) => self.on_theme_editor_event(id, event),
         }
     }
 
@@ -455,7 +511,10 @@ impl App {
             Some(DialogInput::Section { backward }) => {
                 Reaction::Change(SettingsEvent::Section(dialog.section.step(backward)))
             }
-            Some(DialogInput::Key(key)) => dialog.react(&self.settings, key),
+            Some(DialogInput::Key(key)) => {
+                let current = self.settings.theme_for(self.themes.system_dark);
+                dialog.react(&self.settings, current, key)
+            }
             None => return Task::none(),
         };
         let Some(dialog) = self
@@ -487,7 +546,8 @@ impl App {
         dialog: &'a SettingsDialog,
         look: Look,
     ) -> Element<'a, WindowEvent> {
-        let lines = dialog.lines(&self.settings);
+        let current = self.settings.theme_for(self.themes.system_dark);
+        let lines = dialog.lines(&self.settings, current);
         let controls: usize = lines.iter().map(|line| line.controls().len()).sum();
         let focus = dialog
             .show_focus
@@ -501,18 +561,27 @@ impl App {
             .font(look.weight(Weight::Semibold))
             .size(17)
             .color(look.text);
-        let content = row![
-            container(navigation(dialog.section, at(0), look)).width(NAV_WIDTH),
-            scrollable(
+        let body: Element<'a, WindowEvent> = match &dialog.theme_editor {
+            // The editor page scrolls its colours below a fixed head.
+            Some(page) if dialog.editing_theme() => container(self.theme_editor_page(page, look))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into(),
+            _ => scrollable(
                 container(section_view(lines, focus, &dialog.focused_id, look))
-                    .padding(iced::Padding::default().right(14))
+                    .padding(iced::Padding::default().right(14)),
             )
             .id(dialog.content_id.clone())
             .direction(scrollable::Direction::Vertical(
                 scrollable::Scrollbar::new().width(4).scroller_width(4),
             ))
             .width(Length::Fill)
-            .height(Length::Fill),
+            .height(Length::Fill)
+            .into(),
+        };
+        let content = row![
+            container(navigation(dialog.section, at(0), look)).width(NAV_WIDTH),
+            body,
         ]
         .spacing(20)
         .height(Length::Fill);
@@ -520,7 +589,7 @@ impl App {
             column![
                 title,
                 content,
-                footer(at(controls + 1), at(controls + 2), look)
+                footer(dialog, at(controls + 1), at(controls + 2), look)
             ]
             .spacing(18)
             .height(Length::Fill),
@@ -640,7 +709,7 @@ fn change(key: &'static str, value: impl Into<String>) -> SettingsEvent {
 }
 
 /// A TOML string.
-fn quoted(value: &str) -> String {
+pub(super) fn quoted(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
@@ -687,7 +756,13 @@ fn navigation<'a>(chosen: Section, focused: bool, look: Look) -> Element<'a, Win
     Column::with_children(entries).spacing(2).into()
 }
 
-fn footer<'a>(edit_focused: bool, done_focused: bool, look: Look) -> Element<'a, WindowEvent> {
+/// What the last action said, else where changes go, and the buttons.
+fn footer<'a>(
+    dialog: &'a SettingsDialog,
+    edit_focused: bool,
+    done_focused: bool,
+    look: Look,
+) -> Element<'a, WindowEvent> {
     let edit = button(
         text("Edit settings.toml")
             .font(look.font)
@@ -704,9 +779,18 @@ fn footer<'a>(edit_focused: bool, done_focused: bool, look: Look) -> Element<'a,
     .padding([9, 18])
     .on_press(event(SettingsEvent::Close))
     .style(move |_, status| look.accent_button(status, 9.0));
+    let note: Element<'a, WindowEvent> = match &dialog.message {
+        Some(said) => text(said)
+            .font(look.font)
+            .size(look::TEXT_STATUS)
+            .color(look.text)
+            .wrapping(text::Wrapping::Word)
+            .into(),
+        None if dialog.editing_theme() => muted("Saved to the theme file at once.", look).into(),
+        None => muted("Saved to settings.toml at once.", look).into(),
+    };
     row![
-        muted("Saved to settings.toml at once.", look),
-        Space::new().width(Length::Fill),
+        container(note).width(Length::Fill),
         ring(edit.into(), edit_focused, 9.0, None, look),
         ring(done.into(), done_focused, 9.0, None, look),
     ]
@@ -752,6 +836,13 @@ fn section_view<'a>(
     for line in lines {
         column = column.push(match line {
             Line::Heading(name) => heading(name, look),
+            Line::HeadingWith(name, control) => row![
+                heading(name, look),
+                Space::new().width(Length::Fill),
+                control_view(control, next_focus(), focused_id, look),
+            ]
+            .align_y(Alignment::Center)
+            .into(),
             Line::Gap(height) => Space::new().height(height).into(),
             Line::Note(note) => muted(note, look).wrapping(text::Wrapping::Word).into(),
             Line::Setting {
@@ -792,6 +883,7 @@ fn control_view<'a>(
         } => (stepper(value, smaller, larger, look), 8.0),
         Control::Font { choices, current } => (font_choice(choices, current, look), 8.0),
         Control::Button { label, press } => (small_button(label, press, look), 7.0),
+        Control::Action { label, press } => (action_button(label, press, look), 8.0),
     };
     ring(element, focus.is_some(), radius, Some(focused_id), look)
 }
@@ -950,9 +1042,38 @@ fn small_button<'a>(
         .into()
 }
 
-fn appearance<'a>(dialog: &'a SettingsDialog, settings: &Settings) -> Vec<Line<'a>> {
+/// A framed button beside a heading: it opens something rather than
+/// changing a setting.
+fn action_button<'a>(label: String, press: SettingsEvent, look: Look) -> Element<'a, WindowEvent> {
+    button(text(label).font(look.font).size(look::TEXT_STATUS))
+        .padding([6, 12])
+        .on_press(event(press))
+        .style(move |_, status| look.outline_button(status, 8.0))
+        .into()
+}
+
+/// The theme section; `current` is the theme in use, which "Customize …"
+/// opens in the theme editor.
+fn appearance<'a>(dialog: &'a SettingsDialog, settings: &Settings, current: &str) -> Vec<Line<'a>> {
+    let theme_heading = match dialog.themes.iter().find(|theme| theme.name == current) {
+        Some(theme) => {
+            let verb = if theme.origin == ThemeOrigin::File {
+                "Edit"
+            } else {
+                "Customize"
+            };
+            Line::HeadingWith(
+                "Theme",
+                Control::Action {
+                    label: format!("{verb} {} …", theme.label),
+                    press: SettingsEvent::Theme(ThemeEditorEvent::Open),
+                },
+            )
+        }
+        None => Line::Heading("Theme"),
+    };
     let mut lines = vec![
-        Line::Heading("Theme"),
+        theme_heading,
         Line::Wide(Control::Themes(own_theme_cards(dialog, settings))),
         Line::Note("Like the system: light or dark as the system is set."),
         Line::Gap(6.0),
@@ -992,15 +1113,22 @@ fn appearance<'a>(dialog: &'a SettingsDialog, settings: &Settings) -> Vec<Line<'
             ThemeOrigin::Ported,
         ))),
     ];
-    // "Your themes" only when the themes folder has theme files.
     let files = theme_cards(dialog, settings, ThemeOrigin::File);
-    if !files.is_empty() {
-        lines.extend([
-            Line::Gap(4.0),
-            Line::Heading("Your themes"),
-            Line::Wide(Control::Themes(files)),
-        ]);
-    }
+    lines.extend([
+        Line::Gap(4.0),
+        Line::HeadingWith(
+            "Your themes",
+            Control::Action {
+                label: "Add theme file …".to_owned(),
+                press: SettingsEvent::Theme(ThemeEditorEvent::AddFile),
+            },
+        ),
+        if files.is_empty() {
+            Line::Note("Themes you customize or add are files of their own and appear here.")
+        } else {
+            Line::Wide(Control::Themes(files))
+        },
+    ]);
     lines
 }
 
@@ -1074,7 +1202,7 @@ fn theme_grid<'a>(
 }
 
 /// Whether `name` comes with Strax; a file of that name changes it.
-fn is_builtin(name: &str) -> bool {
+pub(super) fn is_builtin(name: &str) -> bool {
     Theme::BUILTIN.contains(&name) || Theme::PORTED.iter().any(|ported| ported.name == name)
 }
 
@@ -1457,7 +1585,8 @@ fn theme_entries(dir: Option<&Path>) -> Vec<ThemeEntry> {
         let loaded = Theme::load(&name, dir);
         entries.push(ThemeEntry {
             preview: Preview::of(&loaded.theme),
-            label: name.clone(),
+            // The `name` in the file, else the file name.
+            label: loaded.theme.name.clone(),
             origin: ThemeOrigin::File,
             name,
         });
@@ -1465,7 +1594,8 @@ fn theme_entries(dir: Option<&Path>) -> Vec<ThemeEntry> {
     entries
 }
 
-fn builtin_label(name: &str) -> &str {
+/// The name of one of Strax's own themes in the dialog.
+pub(super) fn builtin_label(name: &str) -> &str {
     match name {
         "light" => "Light",
         "dark" => "Dark",
@@ -1512,7 +1642,7 @@ mod tests {
 
     fn controls(dialog: &SettingsDialog, settings: &Settings) -> usize {
         dialog
-            .lines(settings)
+            .lines(settings, settings.theme_for(None))
             .iter()
             .map(|line| line.controls().len())
             .sum()
@@ -1522,7 +1652,7 @@ mod tests {
     fn focused_on(section: Section, settings: &Settings, name: &str) -> SettingsDialog {
         let mut dialog = dialog(section);
         let mut stop = 1;
-        for line in dialog.lines(settings) {
+        for line in dialog.lines(settings, settings.theme_for(None)) {
             if matches!(line, Line::Setting { name: found, .. } if found == name) {
                 dialog.focus = Focus { stop, card: 0 };
                 return dialog;
@@ -1550,9 +1680,10 @@ mod tests {
     fn every_setting_of_each_section_has_a_control() {
         let settings = Settings::default();
         let counts = Section::ALL.map(|section| controls(&dialog(section), &settings));
-        // Appearance: own themes, tabs, font, font size, zoom step, more
-        // themes; Editor: eight settings; Start and system: four.
-        assert_eq!(counts, [6, 8, 4]);
+        // Appearance: customize, own themes, tabs, font, font size, zoom
+        // step, more themes, add theme file; Editor: eight settings; Start
+        // and system: four.
+        assert_eq!(counts, [8, 8, 4]);
     }
 
     #[test]
@@ -1563,7 +1694,8 @@ mod tests {
             let last = controls(&dialog, &settings) + 2;
             let mut visited = Vec::new();
             for _ in 0..=last {
-                let Reaction::Focus(focus) = dialog.react(&settings, TAB) else {
+                let Reaction::Focus(focus) = dialog.react(&settings, settings.theme_for(None), TAB)
+                else {
                     panic!("Tab does not move the focus in {section:?}");
                 };
                 dialog.focus = focus;
@@ -1579,11 +1711,11 @@ mod tests {
         let settings = Settings::default();
         let dialog = dialog(Section::Appearance);
         assert_eq!(
-            dialog.react(&settings, Key::Down),
+            dialog.react(&settings, settings.theme_for(None), Key::Down),
             Reaction::Change(SettingsEvent::Section(Section::Editor))
         );
         assert_eq!(
-            dialog.react(&settings, Key::Up),
+            dialog.react(&settings, settings.theme_for(None), Key::Up),
             Reaction::Change(SettingsEvent::Section(Section::Start))
         );
     }
@@ -1593,7 +1725,7 @@ mod tests {
         let settings = Settings::default();
         let dialog = focused_on(Section::Editor, &settings, "Line endings");
         assert_eq!(
-            dialog.react(&settings, Key::Press),
+            dialog.react(&settings, settings.theme_for(None), Key::Press),
             writes("show_line_endings", "true")
         );
     }
@@ -1603,11 +1735,11 @@ mod tests {
         let settings = Settings::default();
         let dialog = focused_on(Section::Appearance, &settings, "Tabs");
         assert_eq!(
-            dialog.react(&settings, Key::Right),
+            dialog.react(&settings, settings.theme_for(None), Key::Right),
             writes("tab_position", "\"left\"")
         );
         assert_eq!(
-            dialog.react(&settings, Key::Left),
+            dialog.react(&settings, settings.theme_for(None), Key::Left),
             writes("tab_position", "\"right\""),
             "around the start"
         );
@@ -1620,9 +1752,12 @@ mod tests {
             ..Settings::default()
         };
         let dialog = focused_on(Section::Editor, &settings, "Tab width");
-        assert_eq!(dialog.react(&settings, Key::Right), Reaction::Nothing);
         assert_eq!(
-            dialog.react(&settings, Key::Left),
+            dialog.react(&settings, settings.theme_for(None), Key::Right),
+            Reaction::Nothing
+        );
+        assert_eq!(
+            dialog.react(&settings, settings.theme_for(None), Key::Left),
             writes("tab_width", "15")
         );
     }
@@ -1632,7 +1767,7 @@ mod tests {
         let settings = Settings::default();
         let dialog = focused_on(Section::Appearance, &settings, "Font");
         assert_eq!(
-            dialog.react(&settings, Key::Letter('f')),
+            dialog.react(&settings, settings.theme_for(None), Key::Letter('f')),
             writes("font_family", "\"Fira Code\"")
         );
     }
@@ -1645,7 +1780,7 @@ mod tests {
         };
         let dialog = focused_on(Section::Appearance, &settings, "Font");
         assert_eq!(
-            dialog.react(&settings, Key::Home),
+            dialog.react(&settings, settings.theme_for(None), Key::Home),
             Reaction::Change(SettingsEvent::Change(vec![("font_family", None)]))
         );
     }
@@ -1659,7 +1794,7 @@ mod tests {
         let mut dialog = focused_on(Section::Appearance, &settings, "Font size");
         dialog.focus.stop += 1;
         assert_eq!(
-            dialog.react(&settings, Key::Press),
+            dialog.react(&settings, settings.theme_for(None), Key::Press),
             Reaction::Change(SettingsEvent::Change(vec![("font_size", None)]))
         );
     }
@@ -1668,10 +1803,10 @@ mod tests {
     fn enter_on_a_theme_card_chooses_its_theme() {
         let settings = Settings::default();
         let mut dialog = dialog(Section::Appearance);
-        // The first control: light, dark, high contrast, like the system.
-        dialog.focus = Focus { stop: 1, card: 2 };
+        // After "Customize …": light, dark, high contrast, like the system.
+        dialog.focus = Focus { stop: 2, card: 2 };
         assert_eq!(
-            dialog.react(&settings, Key::Press),
+            dialog.react(&settings, settings.theme_for(None), Key::Press),
             Reaction::Change(theme_change("high-contrast"))
         );
     }
@@ -1679,10 +1814,12 @@ mod tests {
     #[test]
     fn tab_into_the_theme_cards_lands_on_the_chosen_theme() {
         let settings = Settings::default();
-        let dialog = dialog(Section::Appearance);
+        let mut dialog = dialog(Section::Appearance);
+        // From "Customize …" beside the heading.
+        dialog.focus = Focus { stop: 1, card: 0 };
         assert_eq!(
-            dialog.react(&settings, TAB),
-            Reaction::Focus(Focus { stop: 1, card: 1 }),
+            dialog.react(&settings, settings.theme_for(None), TAB),
+            Reaction::Focus(Focus { stop: 2, card: 1 }),
             "dark"
         );
     }
@@ -1694,12 +1831,12 @@ mod tests {
         let last = controls(&dialog, &settings) + 2;
         dialog.focus.stop = last - 1;
         assert_eq!(
-            dialog.react(&settings, Key::Press),
+            dialog.react(&settings, settings.theme_for(None), Key::Press),
             Reaction::Change(SettingsEvent::EditFile)
         );
         dialog.focus.stop = last;
         assert_eq!(
-            dialog.react(&settings, Key::Press),
+            dialog.react(&settings, settings.theme_for(None), Key::Press),
             Reaction::Change(SettingsEvent::Close)
         );
     }
