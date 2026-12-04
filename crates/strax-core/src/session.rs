@@ -52,6 +52,12 @@ pub struct Session {
     pub recent_files: Vec<PathBuf>,
     /// Encoding names, most recent first.
     pub recent_encodings: Vec<String>,
+    /// When Strax last looked for a new release, in seconds since the Unix
+    /// epoch; `None` if it never did.
+    pub update_checked: Option<i64>,
+    /// A release the user chose to skip: it is not offered again, a newer
+    /// one is.
+    pub skipped_version: Option<String>,
 }
 
 impl Session {
@@ -83,6 +89,8 @@ impl Session {
             .map(PathBuf::from)
             .collect();
         session.recent_encodings = table.strings("recent_encodings").unwrap_or_default();
+        session.update_checked = table.integer("update_checked", 0..=i64::MAX);
+        session.skipped_version = table.string("skipped_version");
         table.for_each_table("window", |window| session.windows.push(read_window(window)));
         (session, reader.problems)
     }
@@ -105,6 +113,12 @@ impl Session {
             "recent_encodings = {}",
             string_array(&self.recent_encodings)
         );
+        if let Some(checked) = self.update_checked {
+            let _ = writeln!(out, "update_checked = {checked}");
+        }
+        if let Some(version) = &self.skipped_version {
+            let _ = writeln!(out, "skipped_version = {}", string(version));
+        }
         for window in &self.windows {
             write_window(&mut out, window);
         }
@@ -244,6 +258,8 @@ mod tests {
             ribbon_collapsed: true,
             recent_files: vec![PathBuf::from("/a \"quoted\" \\ path\twith tab.txt")],
             recent_encodings: vec!["Shift_JIS".into()],
+            update_checked: Some(1_764_850_000),
+            skipped_version: Some("0.2.0".into()),
         }
     }
 
@@ -268,6 +284,14 @@ mod tests {
         let (session, problems) = Session::parse("zoom_percent = [\n");
         assert_eq!(session, Session::new());
         assert_eq!(problems.len(), 1);
+    }
+
+    #[test]
+    fn a_session_from_before_update_checks_has_never_checked() {
+        let (session, problems) = Session::parse("version = 1\nzoom_percent = 120\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(session.update_checked, None);
+        assert_eq!(session.skipped_version, None);
     }
 
     #[test]

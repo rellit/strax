@@ -130,6 +130,8 @@ pub struct Settings {
     pub restore_session: bool,
     /// A second start hands its files to the running instance.
     pub single_instance: bool,
+    /// Look for a new release once a day, after the first frame.
+    pub check_for_updates: bool,
     pub languages: HashMap<Language, LanguageSettings>,
 }
 
@@ -155,6 +157,7 @@ impl Default for Settings {
             remote_mode: RemoteMode::Auto,
             restore_session: true,
             single_instance: true,
+            check_for_updates: true,
             languages: HashMap::new(),
         }
     }
@@ -180,6 +183,7 @@ const KEYS: &[&str] = &[
     "remote_mode",
     "restore_session",
     "single_instance",
+    "check_for_updates",
     "language",
 ];
 
@@ -241,6 +245,10 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 # Reopen the tabs of the last session; hand files to a running Strax.
 # restore_session = true
 # single_instance = true
+
+# Look for a new release of Strax once a day (on GitHub, after the window
+# is shown) and offer it in the header. Nothing is sent but the request.
+# check_for_updates = true
 
 # Per-language overrides, by language id (rust, python, markdown, ...):
 # [language.markdown]
@@ -349,6 +357,7 @@ impl Settings {
         }
         read_bool(table, "restore_session", &mut self.restore_session);
         read_bool(table, "single_instance", &mut self.single_instance);
+        read_bool(table, "check_for_updates", &mut self.check_for_updates);
         if let Some(mut languages) = table.table("language") {
             self.read_languages(&mut languages);
         }
@@ -496,6 +505,14 @@ mod tests {
         assert_eq!(settings.zoom_step, 25);
         assert_eq!(settings.default_eol.line_ending(), LineEnding::CrLf);
         assert_eq!(settings.renderer, RendererChoice::Gpu);
+    }
+
+    #[test]
+    fn update_checks_are_on_unless_switched_off() {
+        assert!(Settings::default().check_for_updates);
+        let (settings, problems) = Settings::parse("check_for_updates = false\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert!(!settings.check_for_updates);
     }
 
     #[test]
