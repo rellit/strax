@@ -195,7 +195,7 @@ impl App {
             }),
             UiAction::SaveAll => self.save_all(),
             UiAction::NewWindow => self.open_window(WindowPlan::default()).1,
-            UiAction::Settings => self.open_settings(id),
+            UiAction::Settings => self.open_settings_dialog(id),
             UiAction::Exit => self.quit(),
             UiAction::Paste => self.paste_from_clipboard(id),
             UiAction::Cut => self.copy_to_clipboard(id, true),
@@ -572,7 +572,7 @@ impl App {
 
     /// Writes settings to settings.toml, keeping everything else in it, and
     /// applies them at once.
-    fn set_settings(&mut self, changes: &[(&str, Option<&str>)]) -> Task<Message> {
+    pub(super) fn set_settings(&mut self, changes: &[(&str, Option<&str>)]) -> Task<Message> {
         let Some(file) = self.folders.as_ref().map(|folders| folders.settings_file()) else {
             self.notice = Some("No configuration folder found for settings.toml".into());
             return Task::none();

@@ -14,6 +14,7 @@ use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 use super::chrome::Chrome;
 use super::compare::Comparison;
 use super::folder_view::FolderView;
+use super::settings_dialog::SettingsDialog;
 use super::syntax::TabSyntax;
 use crate::editor::ViewState;
 use crate::measure::FrameProbe;
@@ -238,6 +239,8 @@ pub struct Window {
     /// Tells when a frame with text has been presented.
     pub probe: FrameProbe,
     pub prompt: Option<Prompt>,
+    /// The settings dialog is open over the window.
+    pub settings: Option<SettingsDialog>,
     /// The window closes and asks about unsaved tabs one by one.
     pub closing: bool,
     /// Menus, key tips and dragging in the header, ribbon and tab bar.

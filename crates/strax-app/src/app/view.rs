@@ -43,7 +43,8 @@ impl App {
         let inset = card_bottom.map_or(0.0, |bottom| {
             (bottom + 4.0 - self.theme.padding_top).max(0.0)
         });
-        let interactive = window.prompt.is_none() && !window.chrome.takes_keys();
+        let interactive =
+            window.prompt.is_none() && window.settings.is_none() && !window.chrome.takes_keys();
         let editor = Editor::new(active.and_then(Tab::document), view, notice, &self.theme)
             .interactive(interactive)
             .probe(&window.probe)
@@ -164,6 +165,10 @@ impl App {
         if let Some(quick_open) = self.quick_open_layer(window, look) {
             layers = layers.push(quick_open);
         }
+        if let Some(dialog) = &window.settings {
+            layers = layers.push(self.settings_dialog(dialog, look));
+        }
+        // A question (a broken theme, say) comes above the settings.
         if let Some(prompt) = &window.prompt {
             layers = layers.push(super::dialog::dialog(prompt, look));
         }

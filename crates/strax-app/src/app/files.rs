@@ -246,8 +246,9 @@ impl App {
         self.show(id, tab)
     }
 
-    /// Menu › Settings: settings.toml as a tab, written from the template
-    /// first if it does not exist. Saving it applies it.
+    /// "Edit settings.toml" in the settings dialog: the file as a tab,
+    /// written from the template first if it does not exist. Saving it
+    /// applies it.
     pub(super) fn open_settings(&mut self, id: window::Id) -> Task<Message> {
         let Some(file) = self.folders.as_ref().map(|folders| folders.settings_file()) else {
             self.notice = Some("No configuration folder found for settings.toml".into());

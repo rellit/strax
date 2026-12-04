@@ -60,7 +60,7 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 
 Der Menüknopf ☰ öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Er ist ein flacher 42-px-Knopf wie Suchen und Hell/Dunkel rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier ein in Akzentfarbe gefüllter Knopf **Datei**; neben den Reiter-Pillen sah er aus wie ein gewählter Reiter (Tim).
 
-Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen (öffnet die TOML-Datei) · Beenden
+Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Beenden
 
 Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 
@@ -244,6 +244,20 @@ Gestaltet mit M13 (3. Dezember 2026). Ein Vergleich ist ein Tab wie jeder andere
 - Jedes Feld ist ein flacher Knopf (32 px hoch, 8 px Radius) und öffnet seine Auswahl. Die Sprache hebt sich als Chip ab (`accent.soft` / `accent.strong`).
 - Ein geratener Zeichensatz erscheint als „Windows-1252 (geraten)“; „Gemischt“ bei gemischten Zeilenenden in `syntax.number` (orange), damit es auffällt.
 
+## Einstellungen
+
+Menü › Einstellungen … und Strg+, öffnen einen Dialog über dem abgedunkelten Fenster. `settings.toml` bleibt die Quelle: Jede Änderung im Dialog steht sofort in der Datei (Kommentare und Reihenfolge bleiben, wie bei jedem Schreiben über `set_setting`) und wirkt sofort; einen Knopf „Übernehmen“ gibt es nicht. Wer lieber in der Datei arbeitet, kommt über „Edit settings.toml“ unten im Dialog hin.
+
+- Karte auf `ui.ribbon`, 14 px Radius, höchstens 820 × 600 px, Schatten wie bei Popups; Abdunkeln 25 % (50 % ohne Schatten, damit der Dialog auch im Remote-Modus absetzt).
+- Links die Abschnitte (180 px, gewählter Abschnitt wie ein eingeschalteter Knopf), rechts ihr Inhalt, scrollbar. Jede Zeile: Name, darunter ein Satz in `ui.text_muted`, rechts das Bedienelement. Überschriften gliedern einen Abschnitt.
+- **Appearance:** Theme als Karten mit Vorschau (eingebaute, „Like the system“ aus Hell und Dunkel, dann eigene Dateien aus dem Theme-Ordner), Tab-Position, Schrift, Schriftgröße, Zoom-Schritt. Die Schriftliste zeigt die Monospace-Schriften des Systems nur bei `system_fonts = true`; sonst gibt es nur die mitgelieferte.
+- **Editor:** Leerzeichen zeigen, Zeilenenden zeigen, Klammern und Tags schließen, Einrückung, Tab-Breite, Einrückung erkennen, Zeilenende neuer Dateien.
+- **Start and system:** Sitzung wiederherstellen, eine laufende Instanz, Zeichnen (wirkt beim nächsten Start), Remote-Modus.
+- Bedienelemente: Segmente für bis zu vier Werte, Schalter für ja/nein, Minus und Plus für Zahlen, eine Aufklappliste nur für die Schrift.
+- Schließen mit Esc, „Done“ oder einem Klick neben den Dialog. Solange er offen ist, gehen keine Tasten an den Text.
+- Nicht im Dialog: Tastenkürzel und Listen wie Sprachen je Dateiendung; die bleiben der Datei vorbehalten, ein Dialog dafür wäre ein eigener Editor.
+- Der Dialog lädt die Theme-Vorschauen und die Schriftliste erst beim Öffnen, nicht beim Start.
+
 ## Farben
 
 Ein Akzent, sonst kühle Grautöne. Der Akzent von Hell und Dunkel ist das Blau des Logos (Entscheidung von Tim, 4. Dezember 2026; vorher Indigo `#4450D0`/`#8C96FF`), im hohen Kontrast bleibt er Gelb. Die Werte sind die Vorgabe für die drei eingebauten Themes. Die Schlüssel sind ein Vorschlag für die Theme-Dateien (TOML), die endgültigen Namen legt die Implementierung fest.
@@ -412,6 +426,10 @@ Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste
   - Die Seite ohne Fokus hebt ihre aktuelle Zeile weiter hervor; ob das stört oder beim Lesen hilft, prüft Tim.
   - Der Pfeil `↔` im Tab-Namen wird in der Oberflächenschrift (600) unruhig gezeichnet. Ersatz: ein eigenes Icon im Tab oder „a – b“.
   - Vergleiche kommen nach einem Neustart nicht wieder (die Sitzung speichert nur Tabs mit Dateien).
+
+- **Einstellungen** (Stand M16):
+  - Der Dialog ist nur mit der Maus bedienbar: iced-Knöpfe bekommen keinen Tastaturfokus, Tab wandert nicht durch den Dialog. Für „alles per Tastatur“ fehlt eine eigene Fokusführung wie im Menüband.
+  - Ein Theme-Editor kommt später in den Abschnitt Appearance: eine Karte kopieren, Farben ändern, als eigene Datei speichern.
 
 - **Dateibaum:** entschieden (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte; erscheint nach „Ordner öffnen“. Gestaltung wie die Tab-Spalte (`ui.chrome`, 1-px-Linie zum Editor), auf der den Tabs gegenüberliegenden Seite, bei Tabs oben links. Umgesetzt mit M14, siehe „Ordner“.
 - **Kandidaten** im Menüband: entschieden (3. Dezember 2026): alle freigegeben. Damit bleibt der Reiter „Werkzeuge“. Zeilenumbruch und abschaltbare Zeilennummern sind nicht freigegeben und entfallen.

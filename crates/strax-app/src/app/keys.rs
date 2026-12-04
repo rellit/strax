@@ -29,7 +29,7 @@ impl App {
         let Some(window) = self.window_mut(id) else {
             return Task::none();
         };
-        if window.prompt.is_some() {
+        if window.prompt.is_some() || window.settings.is_some() {
             return Task::none();
         }
         let chrome = &mut window.chrome;
@@ -204,7 +204,7 @@ impl App {
     }
 
     /// Esc: closes what the chrome has open, else cancels the question,
-    /// else closes the search bar.
+    /// else closes the settings dialog or the search bar.
     pub(super) fn on_escape(&mut self, id: window::Id) -> Task<Message> {
         let Some(window) = self.window_mut(id) else {
             return Task::none();
@@ -213,6 +213,9 @@ impl App {
             return Task::none();
         }
         let asking = window.prompt.is_some();
+        if !asking && self.close_settings_dialog(id) {
+            return Task::none();
+        }
         if !asking && self.folder_escape(id) {
             return Task::none();
         }

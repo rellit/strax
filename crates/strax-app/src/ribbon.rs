@@ -964,7 +964,7 @@ pub const MENU: &[Option<Item>] = &[
         Icon::Settings,
         "T",
         Some(Shortcut::command(",")),
-        "Opens settings.toml as a tab; saving it applies it.",
+        "Theme, tabs, font, editor and start; written to settings.toml.",
     )),
     Some(small(
         UiAction::Exit,

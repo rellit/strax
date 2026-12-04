@@ -26,6 +26,7 @@ mod persistence;
 mod quick_open;
 mod ribbon_view;
 mod search;
+mod settings_dialog;
 mod status_bar;
 mod syntax;
 mod tab_bar;
@@ -66,6 +67,7 @@ use self::frame_bench::FrameBench;
 use self::keys::KeyInput;
 use self::look::Look;
 use self::persistence::Persistence;
+use self::settings_dialog::SettingsEvent;
 use self::syntax::SyntaxState;
 use self::themes::Themes;
 use self::workspace::{Answer, Content, Tab, Window};
@@ -217,6 +219,8 @@ pub enum WindowEvent {
     Folder(FolderEvent),
     /// A comparison tab and its commands.
     Compare(CompareEvent),
+    /// The settings dialog.
+    Settings(SettingsEvent),
 }
 
 /// The application state.
@@ -540,6 +544,7 @@ impl App {
             WindowEvent::Ui(event) => self.on_ui(id, event),
             WindowEvent::Folder(event) => self.on_folder_event(id, event),
             WindowEvent::Compare(event) => self.on_compare_event(id, event),
+            WindowEvent::Settings(event) => self.on_settings_event(id, event),
         }
     }
 
@@ -593,7 +598,7 @@ impl App {
                 let shown = window.tabs.step_in_bar(backward);
                 shown.map_or_else(Task::none, |tab| self.load_tab(id, tab))
             }
-            Action::OpenSettings => self.open_settings(id),
+            Action::OpenSettings => self.open_settings_dialog(id),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
                 self.zoom(&action);
                 Task::none()
