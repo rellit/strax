@@ -42,8 +42,8 @@
     <Property Id="ARPPRODUCTICON" Value="strax.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/rellit/strax" />
     <Property Id="ARPHELPLINK" Value="https://github.com/rellit/strax/issues" />
-    <Property Id="ARPNOMODIFY" Value="1" />
 
+    <!-- WixUI_Minimal sets ARPNOMODIFY itself: Apps offers no "Modify". -->
     <ui:WixUI Id="WixUI_Minimal" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
 
