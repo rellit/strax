@@ -1,7 +1,9 @@
 //! What runs beside the windows, started only after the first frame: the
 //! single-instance server that takes files from second starts, and the
-//! watcher that applies changes to settings.toml.
+//! watcher that applies changes to settings.toml. Files the system asks to
+//! open (macOS: the Finder) take the same way as those of second starts.
 
+use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
@@ -117,24 +119,54 @@ impl App {
         if self.quitting {
             return Task::none();
         }
-        let target = self
-            .focused
-            .filter(|id| self.window(*id).is_some())
-            .or_else(|| self.windows.last().map(|(id, _)| *id));
-        let diff = instance::diff_files(&request.paths);
-        let (target, task) = match (target, diff) {
-            (Some(target), Some(files)) => (target, self.compare_files(target, files)),
-            (Some(target), None) if !request.paths.is_empty() => {
-                let task = self.open_files(target, request.paths.clone());
-                (target, task)
-            }
-            _ => self.open_window(WindowPlan::default()),
-        };
+        let (target, task) = self.open_handed_over(&request.paths);
         if let Some(window) = self.window(target) {
             window.probe.arm();
         }
         self.background.acks.push((target, request));
         Task::batch([task, window::gain_focus(target)])
+    }
+
+    /// Opens files the system asks for like those of a second start. Until
+    /// the start-up documents are loaded they wait, so that an empty
+    /// start-up tab can give way to them.
+    pub(super) fn on_system_open(&mut self, paths: Vec<PathBuf>) -> Task<Message> {
+        if let Some(waiting) = &mut self.opens_before_start {
+            waiting.extend(paths);
+            return Task::none();
+        }
+        if self.quitting || paths.is_empty() {
+            return Task::none();
+        }
+        let (target, task) = self.open_handed_over(&paths);
+        Task::batch([task, window::gain_focus(target)])
+    }
+
+    /// Once the start-up documents are loaded: the files the system asked
+    /// for in the meantime.
+    pub(super) fn open_waiting_system_files(&mut self) -> Task<Message> {
+        let waiting = self.opens_before_start.take().unwrap_or_default();
+        if waiting.is_empty() {
+            return Task::none();
+        }
+        self.on_system_open(waiting)
+    }
+
+    /// Files from outside, as on the command line: in the window used last,
+    /// or a new window when there are none (or no files: a second start
+    /// without files asks for a window).
+    fn open_handed_over(&mut self, paths: &[PathBuf]) -> (window::Id, Task<Message>) {
+        let target = self
+            .focused
+            .filter(|id| self.window(*id).is_some())
+            .or_else(|| self.windows.last().map(|(id, _)| *id));
+        match (target, instance::diff_files(paths)) {
+            (Some(target), Some(files)) => (target, self.compare_files(target, files)),
+            (Some(target), None) if !paths.is_empty() => {
+                (target, self.open_files(target, paths.to_vec()))
+            }
+            _ => self.open_window(WindowPlan::default()),
+        }
     }
 
     /// The window shows its tabs: second starts waiting for it may finish.

@@ -33,18 +33,23 @@ pub fn label(path: &Path) -> String {
 /// Folders the syntax grammars are loaded from, in this order: the
 /// `grammars` folder in the user's configuration folder `config` (to add or
 /// replace grammars), then the folders shipped with the program, found from
-/// the path of the `executable`: beside it (Windows, portable), in
-/// `../share/<name>/grammars` (Linux packages), `../Resources/grammars`
-/// (macOS app bundle) and `../grammars` (a development build in
-/// `target/<profile>/`; `cargo xtask build-grammars` writes
-/// `target/grammars`). Missing folders cost nothing: the registry looks
-/// into them only when a document needs a grammar.
+/// the path of the `executable` with symbolic links resolved: beside it
+/// (Windows, portable), in `../share/<name>/grammars` (Linux packages),
+/// `../Resources/grammars` (macOS app bundle) and `../grammars` (a
+/// development build in `target/<profile>/`; `cargo xtask build-grammars`
+/// writes `target/grammars`). Missing folders cost nothing: the registry
+/// looks into them only when a document needs a grammar.
 pub fn grammar_roots(config: Option<&Path>, executable: Option<&Path>) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = config
         .map(|config| config.join("grammars"))
         .into_iter()
         .collect();
-    if let Some(executable) = executable
+    // A link such as /usr/local/bin/strax pointing into Strax.app must lead
+    // to the bundle, and `current_exe` returns the link itself on macOS.
+    // One system call, made when the syntax thread starts after the first
+    // frame.
+    let executable = executable.map(identity);
+    if let Some(executable) = &executable
         && let Some(folder) = executable.parent()
     {
         let name = executable.file_stem().unwrap_or_default();

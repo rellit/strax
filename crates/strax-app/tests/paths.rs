@@ -64,18 +64,50 @@ fn a_tab_is_labelled_with_the_file_name() {
 
 #[test]
 fn grammars_come_from_the_user_first_then_next_to_the_program() {
-    let roots = grammar_roots(
-        Some(Path::new("/home/u/.config/strax")),
-        Some(Path::new("/opt/strax/bin/strax")),
-    );
+    let folder = tempfile::tempdir().expect("temp dir");
+    let program = folder.path().join("bin").join("strax");
+    fs::create_dir(program.parent().expect("bin")).expect("bin");
+    fs::write(&program, "").expect("program");
+    // The temporary folder itself may lie behind a link (/var on macOS).
+    let bin = identity(&folder.path().join("bin"));
+
+    let roots = grammar_roots(Some(Path::new("/home/u/.config/strax")), Some(&program));
+
     assert_eq!(
         roots,
         [
             PathBuf::from("/home/u/.config/strax/grammars"),
-            PathBuf::from("/opt/strax/bin/grammars"),
-            PathBuf::from("/opt/strax/bin/../share/strax/grammars"),
-            PathBuf::from("/opt/strax/bin/../Resources/grammars"),
-            PathBuf::from("/opt/strax/bin/../grammars"),
+            bin.join("grammars"),
+            bin.join("..").join("share").join("strax").join("grammars"),
+            bin.join("..").join("Resources").join("grammars"),
+            bin.join("..").join("grammars"),
         ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn grammars_are_found_in_the_app_bundle_a_symbolic_link_points_into() {
+    // /usr/local/bin/strax -> /Applications/Strax.app/Contents/MacOS/strax:
+    // `current_exe` returns the link on macOS.
+    let folder = tempfile::tempdir().expect("temp dir");
+    let contents = folder.path().join("Strax.app").join("Contents");
+    let program = contents.join("MacOS").join("strax");
+    let shipped = contents.join("Resources").join("grammars");
+    fs::create_dir_all(program.parent().expect("MacOS folder")).expect("MacOS");
+    fs::write(&program, "").expect("program");
+    fs::create_dir_all(&shipped).expect("grammars");
+    let bin = folder.path().join("bin");
+    fs::create_dir(&bin).expect("bin");
+    let link = bin.join("strax");
+    std::os::unix::fs::symlink(&program, &link).expect("symlink");
+
+    let roots = grammar_roots(None, Some(&link));
+
+    assert!(
+        roots
+            .iter()
+            .any(|root| identity(root) == identity(&shipped)),
+        "{roots:?}"
     );
 }

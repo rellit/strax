@@ -10,7 +10,7 @@ Wie aus einem Tag die Pakete für Windows, macOS und Linux werden und wie sie in
 | --- | --- | --- |
 | `strax-<v>-windows-x86_64.msi` | Windows 10/11 | Installer für alle Benutzer nach `Program Files\Strax`: Startmenü, `PATH`, „Öffnen mit“ und Standard-Apps für Text- und Quelldateien (übernimmt keinen Dateityp). Taugt für winget |
 | `strax-<v>-windows-x86_64.zip` | Windows | portabel: `strax.exe`, `grammars\`, Lizenzen |
-| `strax-<v>-macos-universal.dmg` | macOS 11+ | `Strax.app` mit einem Programm für Apple silicon und Intel |
+| `strax-<v>-macos-universal.dmg` | macOS 11+ | `Strax.app` mit einem Programm für Apple silicon und Intel; steht in „Öffnen mit“ für Text- und Quelldateien (übernimmt keinen Dateityp) |
 | `strax-<v>-linux-<arch>.AppImage` (+ `.zsync`) | Linux x86_64, aarch64 | läuft ohne Installation; die `.zsync`-Datei erlaubt Updates mit AppImageUpdate oder Gear Lever |
 | `strax-<v>-linux-<arch>.tar.xz` | Linux x86_64, aarch64 | portabel; Grundlage für `strax-bin` im AUR |
 | `SHA256SUMS` | – | Prüfsummen aller Dateien |
@@ -22,6 +22,10 @@ Jedes Paket enthält die Grammatiken und `THIRD-PARTY-LICENSES.html` (`cargo abo
 | MSI, ZIP | `strax.exe` | `grammars\` daneben |
 | DMG | `Strax.app/Contents/MacOS/strax` | `Strax.app/Contents/Resources/grammars` |
 | AppImage, tar.xz, AUR | `bin/strax` bzw. `/usr/bin/strax` | `share/strax/grammars` bzw. `/usr/share/strax/grammars` |
+
+Symbolische Links auf das Programm löst `grammar_roots` auf; ein Link wie `/usr/local/bin/strax` → `/Applications/Strax.app/Contents/MacOS/strax` findet also die Grammatiken im Bundle.
+
+**macOS, Dateien aus dem Finder:** Doppelklick, „Öffnen mit“ und Ablegen auf dem Dock-Symbol übergeben Dateien als Apple Event, nicht als Argument. `crates/strax-app/src/open_documents.rs` nimmt es an, beim Start wie bei laufendem Strax; die Dateien öffnen wie die einer zweiten Instanz. Welche Dateien Strax in „Öffnen mit“ anbietet, steht in `packaging/macos/Info.plist` (`CFBundleDocumentTypes`): die Systemtypen für Text, Quelltext, Skripte, JSON, XML, HTML, YAML, CSV/TSV und Logs, dazu dieselben Endungen wie im MSI. Auf einem echten Mac ist das noch nicht geprüft.
 
 Linux wird auf Ubuntu 22.04 gebaut und läuft damit ab glibc 2.35. Das Programm lädt X11, Wayland und D-Bus erst zur Laufzeit; gelinkt sind nur glibc und libgcc.
 
@@ -120,6 +124,5 @@ Neue Versionen von appimagetool und Laufzeit: URL und Prüfsumme in `packaging/l
 ## Offen
 
 - **Windows-Konsole:** `strax.exe` ist eine Konsolenanwendung (kein `windows_subsystem`). Aus dem Startmenü oder per Doppelklick öffnet sich neben dem Fenster eine Konsole. Das muss im Programm gelöst sein, bevor das MSI veröffentlicht wird; `--help` und `--version` sollen dann weiter im Terminal antworten.
-- **macOS, Dateien aus dem Finder:** Finder übergibt Dateien als Apple Event, nicht als Argument, und Strax wertet diese Events noch nicht aus. Deshalb meldet `Info.plist` noch keine Dokumenttypen an, und Strax steht nicht in „Öffnen mit“. Im Terminal funktioniert `/Applications/Strax.app/Contents/MacOS/strax datei`. Ein symbolischer Link darauf, etwa in `/usr/local/bin`, findet die Grammatiken nicht, weil `current_exe` unter macOS den Pfad des Links liefert; ein kleines Shell-Skript mit `exec` funktioniert.
 - **AppImage-Aufschlag:** Laut Konzept zu messen und zu dokumentieren (FUSE-Mount beim Start); noch nicht gemessen.
 - **Weitere Pakete:** Windows auf ARM64 (wasmtime und Winch dort ungeprüft), `.deb` und `.rpm` (laut Konzept der Hauptweg unter Linux), Flatpak und Homebrew. Für die offiziellen Homebrew-Casks braucht die App eine Notarisierung.

@@ -38,9 +38,10 @@ mod window_icon;
 mod workspace;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use iced::futures::channel::oneshot;
+use iced::futures::channel::{mpsc, oneshot};
 use iced::keyboard::{self, key::Named};
 use iced::{Event, Size, Subscription, Task, Theme, event, mouse, window};
 
@@ -94,8 +95,13 @@ pub struct Boot {
     /// `--diff`: the comparison to show.
     pub diff: Option<DiffStart>,
     pub opened: oneshot::Receiver<Opened>,
+    /// Files the system asks to open while Strax runs (macOS: the Finder).
+    pub system_opens: Option<SystemOpens>,
     pub startup: Startup,
 }
+
+/// Paths the system asks the running Strax to open, one batch per request.
+pub type SystemOpens = mpsc::UnboundedReceiver<Vec<PathBuf>>;
 
 /// The comparison of `--diff` at start-up.
 pub struct DiffStart {
@@ -146,6 +152,8 @@ pub enum Message {
     ReloadSettings,
     /// A second start handed over files.
     InstanceRequest(Box<instance::Request>),
+    /// The system asks to open files (macOS: Finder, Dock, "Open With").
+    SystemOpen(Vec<PathBuf>),
     /// The system fonts were added after the first frame; the value is how
     /// long reading them took.
     SystemFontsLoaded(Duration),
@@ -271,6 +279,9 @@ pub struct App {
     startup_tabs: Vec<(window::Id, TabId)>,
     /// A window presented its first frame with text.
     started: bool,
+    /// Files the system asked to open before the start-up documents were
+    /// loaded; `None` once they are.
+    opens_before_start: Option<Vec<PathBuf>>,
     quitting: bool,
     /// The view of a window without tabs, which only exists for a moment.
     empty_view: ViewState,
@@ -326,6 +337,7 @@ impl App {
             fonts_ready: false,
             startup: boot.startup,
             startup_tabs: Vec::new(),
+            opens_before_start: Some(Vec::new()),
             started: false,
             quitting: false,
             empty_view: ViewState::default(),
@@ -341,6 +353,9 @@ impl App {
             Task::perform(boot.opened, |opened| Message::Started(opened.map(Box::new))),
             iced::system::theme().map(Message::SystemTheme),
         ];
+        if let Some(system_opens) = boot.system_opens {
+            tasks.push(Task::run(system_opens, Message::SystemOpen));
+        }
         for plan in boot.plans {
             let (window, active) = Window::planned(plan);
             let (id, opened) = window::open(window_settings());
@@ -408,6 +423,7 @@ impl App {
                 self.after_settings_reload()
             }
             Message::InstanceRequest(request) => self.on_instance_request(*request),
+            Message::SystemOpen(paths) => self.on_system_open(paths),
             Message::Syntax(report) => self.on_syntax_report(report),
             Message::SystemFontsLoaded(duration) => {
                 if self.startup.verbose {
@@ -504,6 +520,15 @@ impl App {
     }
 
     fn on_started(&mut self, opened: Result<Box<Opened>, oneshot::Canceled>) -> Task<Message> {
+        let loaded = self.apply_startup_documents(opened);
+        Task::batch([loaded, self.open_waiting_system_files()])
+    }
+
+    /// Fonts and the start-up documents into their tabs.
+    fn apply_startup_documents(
+        &mut self,
+        opened: Result<Box<Opened>, oneshot::Canceled>,
+    ) -> Task<Message> {
         self.startup.t_loaded = Some(Instant::now());
         self.fonts_ready = true;
         let targets = std::mem::take(&mut self.startup_tabs);
