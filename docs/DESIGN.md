@@ -32,7 +32,7 @@ Begründung in Tims Worten: A ist optisch am schönsten, das Menü aus B wird ge
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────┐
-│ ▣ [Datei]  Start  Ansicht  Kodierung  Sprache  Werkzeuge   server.js  ⌕ ◐ ⌃ │  Kopfzeile   54 px
+│ ▣ ☰  Start  Ansicht  Kodierung  Sprache  Werkzeuge         server.js  ⌕ ◐ ⌃ │  Kopfzeile   54 px
 │ ╭───────────────────────────────────────────────────────────────────────╮ │
 │ │ Zwischenablage │ Verlauf │ Auswahl │ Suchen …                           │ │  Menüband   118 px (+10 Rand)
 │ ╰───────────────────────────────────────────────────────────────────────╯ │
@@ -51,14 +51,14 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 
 ## Kopfzeile
 
-- Von links: Logo (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), Knopf **Datei** (gefüllt in Akzentfarbe), die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen, Hell/Dunkel, Menüband ein-/ausklappen.
+- Von links: Logo (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), der Menüknopf ☰, die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen, Hell/Dunkel, Menüband ein-/ausklappen.
 - Der aktive Reiter ist eine Pille in `ui.ribbon` mit 1-px-Rand, inaktive Reiter sind Text in `ui.text_muted`.
 - Die Kopfzeile dient als Titelleiste: Ziehen verschiebt das Fenster, Doppelklick maximiert. Fensterknöpfe plattformgerecht: Windows und Linux rechts, macOS links (Ampel), dann rückt das Logo nach rechts.
 - **Vorbehalt:** Eine eigene Titelleiste braucht Client-Side-Decorations über winit/iced. Klappt das auf einer Plattform nicht sauber (Einrasten unter Windows, Wayland), bleibt die native Titelleiste und die Kopfzeile wird eine normale Leiste darunter. Geprüft mit M10: vorerst native Titelleiste auf allen Plattformen, Begründung unter „Offene Punkte“.
 
-### Das Datei-Menü
+### Das Menü
 
-Der Knopf **Datei** öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer):
+Der Menüknopf ☰ öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Er ist ein flacher 42-px-Knopf wie Suchen und Hell/Dunkel rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier ein in Akzentfarbe gefüllter Knopf **Datei**; neben den Reiter-Pillen sah er aus wie ein gewählter Reiter (Tim).
 
 Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen (öffnet die TOML-Datei) · Beenden
 
@@ -388,7 +388,7 @@ Im ersten Bild sind sichtbar: Kopfzeile, Menüband (nur der aktive Reiter), Tabl
 
 - Menüband-Inhalte sind feste Daten im Programm; nur der sichtbare Reiter wird gelayoutet, die anderen beim ersten Anklicken.
 - Icons sind Vektorpfade im Programm (siehe Icons).
-- Tooltips, Aufklappmenüs, Datei-Menü und KeyTips werden erst bei Bedarf gebaut.
+- Tooltips, Aufklappmenüs, das Menü und KeyTips werden erst bei Bedarf gebaut.
 - Der Spike baut kein Menüband. Ob es das erste Bild verzögert, wird in Phase 1 gemessen (Kaltstart mit und ohne Menüband, gleiches Messverfahren wie im Spike). Kostet es mehr als 5 ms, wird es nach dem ersten Bild nachgezeichnet.
 - **Gemessen mit M10** (Linux, Software-Renderer, `docs/measurements/results-linux-m10.md`): Das offene Menüband kostet gegenüber dem eingeklappten 2,3 ms (warm) bzw. 2,1 ms (Kaltstart-Näherung) bis zum ersten präsentierten Bild, die Icons davon etwa 1 ms. Nach dem Zusammenführen mit M11 sind es 2,4 ms warm und kalt. Es bleibt im ersten Bild.
 - **Ordner (M14):** Vor dem ersten Bild wird kein Ordner gelesen und kein Beobachter gestartet. Stellt die Sitzung ein Fenster mit Ordner und offenem Dateibaum wieder her, zeigt das erste Bild die Spalte nur mit Kopf und „Reading …“, damit der Text danach nicht zur Seite springt; die Einträge kommen nach dem ersten Bild. Gemessen (Linux, Software-Renderer, `docs/measurements/results-linux-m14.md`): 0,2–0,4 ms mehr bis zum ersten präsentierten Bild (rund 1 %), gleich bei einem Ordner mit 50 000 Dateien.
@@ -402,7 +402,7 @@ Im ersten Bild sind sichtbar: Kopfzeile, Menüband (nur der aktive Reiter), Tabl
 
 ## Was noch nicht gestaltet ist
 
-Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste, Dialoge (ungespeicherte Änderungen, Fehlermeldung bei kaputtem Theme), das Theme „hoher Kontrast“ als Mockup, Icons in Endfassung. Diese entstehen mit Claude Design auf derselben Leinwand.
+Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste, Dialoge (ungespeicherte Änderungen, Fehlermeldung bei kaputtem Theme), das Theme „hoher Kontrast“ als Mockup, Icons in Endfassung. Diese entstehen mit Claude Design auf derselben Leinwand.
 
 ## Offene Punkte
 

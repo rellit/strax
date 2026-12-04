@@ -28,6 +28,9 @@ use crate::popover::{Placement, Popover};
 const TOOLTIP_DELAY: Duration = Duration::from_millis(600);
 /// The logo mark in the header: as high as a ribbon tab pill.
 const LOGO_HEIGHT: f32 = 30.0;
+/// The square buttons of the header (menu, find, light/dark, collapse).
+const HEADER_BUTTON: f32 = 42.0;
+const HEADER_ICON: f32 = 20.0;
 const LARGE_ICON: f32 = 28.0;
 const SMALL_ICON: f32 = 19.0;
 const SMALL_HEIGHT: f32 = 40.0;
@@ -275,33 +278,45 @@ impl App {
             .into()
     }
 
+    /// The menu button: three lines, flat like the buttons on the right,
+    /// pressed while its menu is open (DESIGN.md, "Das Menü").
     fn menu_button<'a>(
         &'a self,
         window: &'a Window,
         look: Look,
         tip: bool,
     ) -> Element<'a, WindowEvent> {
-        let open = matches!(window.chrome.popup, Some(Popup::Menu { .. }));
-        let file = button(
-            text("File")
-                .font(look.weight(Weight::Semibold))
-                .size(look::TEXT_UI)
-                .color(look.accent_on),
-        )
-        .padding([8, 16])
-        .on_press(ui(UiEvent::Toggle(Popup::Menu { recent: false })))
-        .style(move |_, status| look.accent_button(status, 10.0));
-        let popup = if let Some(Popup::Picker(picker, Origin::Menu)) = &window.chrome.popup {
-            Some(self.picker(window, *picker, Origin::Menu, look))
-        } else if open {
-            Some(self.main_menu(window, look))
-        } else {
-            None
+        let popup = match &window.chrome.popup {
+            Some(Popup::Picker(picker, Origin::Menu)) => {
+                Some(self.picker(window, *picker, Origin::Menu, look))
+            }
+            Some(Popup::Menu { .. }) => Some(self.main_menu(window, look)),
+            _ => None,
         };
-        let file = Popover::new(key_tip(file.into(), tip.then_some(MENU_KEY_TIP), look))
+        let open = popup.is_some();
+        let press =
+            button(container(icon(Icon::Menu, HEADER_ICON, look.text)).center(Length::Fill))
+                .width(HEADER_BUTTON)
+                .height(HEADER_BUTTON)
+                .on_press(ui(UiEvent::Toggle(Popup::Menu { recent: false })))
+                .style(move |_, status| {
+                    let mut style = look.flat_button(status, 10.0, false, false);
+                    if open {
+                        style.background = Some(look.tab_hover.into());
+                    }
+                    style
+                });
+        let press = key_tip(press.into(), tip.then_some(MENU_KEY_TIP), look);
+        // A tooltip below the open button would cover the menu.
+        let press = if open {
+            press
+        } else {
+            header_tooltip(press, "Menu", look)
+        };
+        Popover::new(press)
             .popup(popup)
-            .on_dismiss(ui(UiEvent::Dismiss));
-        file.into()
+            .on_dismiss(ui(UiEvent::Dismiss))
+            .into()
     }
 
     fn header_button<'a>(
@@ -318,25 +333,14 @@ impl App {
         } else {
             look.disabled()
         };
-        let mut press = button(container(icon(glyph, 20.0, color)).center(Length::Fill))
-            .width(42)
-            .height(42)
+        let mut press = button(container(icon(glyph, HEADER_ICON, color)).center(Length::Fill))
+            .width(HEADER_BUTTON)
+            .height(HEADER_BUTTON)
             .style(move |_, status| look.flat_button(status, 10.0, false, false));
         if state.enabled {
             press = press.on_press(ui(UiEvent::Action(action)));
         }
-        let tip = container(
-            text(name)
-                .font(look.font)
-                .size(look::TEXT_STATUS)
-                .color(look.text),
-        )
-        .padding([6, 10])
-        .style(move |_| look.menu());
-        tooltip(press, tip, tooltip::Position::Bottom)
-            .delay(TOOLTIP_DELAY)
-            .gap(4)
-            .into()
+        header_tooltip(press, name, look)
     }
 
     /// The ribbon card of the chosen tab.
@@ -614,4 +618,24 @@ pub(super) fn muted<'a>(content: impl text::IntoFragment<'a>, look: Look) -> tex
         .size(look::TEXT_STATUS)
         .color(look.text_muted)
         .wrapping(text::Wrapping::None)
+}
+
+/// A header button with its name below it after the tooltip delay.
+fn header_tooltip<'a>(
+    content: impl Into<Element<'a, WindowEvent>>,
+    name: &'a str,
+    look: Look,
+) -> Element<'a, WindowEvent> {
+    let tip = container(
+        text(name)
+            .font(look.font)
+            .size(look::TEXT_STATUS)
+            .color(look.text),
+    )
+    .padding([6, 10])
+    .style(move |_| look.menu());
+    tooltip(content, tip, tooltip::Position::Bottom)
+        .delay(TOOLTIP_DELAY)
+        .gap(4)
+        .into()
 }
