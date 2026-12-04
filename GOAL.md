@@ -135,6 +135,7 @@ Nach Tims Rückmeldung zur fertigen Oberfläche (4. Dezember 2026): Das Logo ste
 - [x] Das Logo ist der Menüknopf; der Knopf „Datei“ entfällt.
 - [x] Einstellungsdialog (Strg+, und Menü › Einstellungen), jede Änderung steht sofort in `settings.toml`.
 - [x] Reiter Ansicht geht in Start auf; Theme und Tab-Position nur noch im Dialog; kein Knopf Hell/Dunkel mehr.
+- [x] Menüband neu verteilt, nachdem Start 1700 px breit geworden war: Ansicht wieder als Reiter (Anzeigen, Schriftgröße, Vergleichen), Sortieren und Groß/klein in Werkzeuge › Text, Knöpfe ohne eigene Wirkung gestrichen; jeder Reiter höchstens 986 px (`docs/DESIGN.md`, „Reiter und Inhalte“).
 - [x] Vergleichen-Knöpfe mit Beschriftung „Compare with …“.
 - [x] Dateibaum vom Menüband bis zur Statusleiste, die Tableiste nur über dem Text.
 - [x] In Dateien suchen ohne geöffneten Ordner, mit Ordnerwahl.

@@ -13,14 +13,16 @@ use crate::icons::Icon;
 pub enum RibbonTab {
     #[default]
     Home,
+    View,
     Encoding,
     Language,
     Tools,
 }
 
 impl RibbonTab {
-    pub const ALL: [RibbonTab; 4] = [
+    pub const ALL: [RibbonTab; 5] = [
         RibbonTab::Home,
+        RibbonTab::View,
         RibbonTab::Encoding,
         RibbonTab::Language,
         RibbonTab::Tools,
@@ -30,6 +32,7 @@ impl RibbonTab {
     pub fn name(self) -> &'static str {
         match self {
             RibbonTab::Home => "Home",
+            RibbonTab::View => "View",
             RibbonTab::Encoding => "Encoding",
             RibbonTab::Language => "Language",
             RibbonTab::Tools => "Tools",
@@ -40,6 +43,7 @@ impl RibbonTab {
     pub fn key_tip(self) -> &'static str {
         match self {
             RibbonTab::Home => "H",
+            RibbonTab::View => "V",
             RibbonTab::Encoding => "E",
             RibbonTab::Language => "L",
             RibbonTab::Tools => "T",
@@ -50,6 +54,7 @@ impl RibbonTab {
     pub fn groups(self) -> &'static [Group] {
         match self {
             RibbonTab::Home => HOME,
+            RibbonTab::View => VIEW,
             RibbonTab::Encoding => ENCODING,
             RibbonTab::Language => LANGUAGE,
             RibbonTab::Tools => TOOLS,
@@ -427,24 +432,11 @@ const HOME: &[Group] = &[
                 Some(Shortcut::command_shift("K")),
                 "Deletes the selected lines.",
             ),
-            small(
-                UiAction::SortLines,
-                "Sort",
-                Icon::SortLines,
-                "S",
-                None,
-                "Sorts the selected lines, or all lines.",
-            ),
-            small(
-                UiAction::ChangeCase,
-                "Upper/lower case",
-                Icon::Case,
-                "K",
-                None,
-                "Turns the selection into upper or lower case.",
-            ),
         ],
     },
+];
+
+const VIEW: &[Group] = &[
     Group {
         name: "Show",
         items: &[
@@ -452,7 +444,7 @@ const HOME: &[Group] = &[
                 UiAction::FileTree,
                 "File tree",
                 Icon::Folder,
-                "T",
+                "B",
                 Some(Shortcut::command("B")),
                 "Shows the opened folder in a column beside the text; without a folder it asks for one.",
             ),
@@ -500,6 +492,43 @@ const HOME: &[Group] = &[
                 "0",
                 Some(Shortcut::command("0")),
                 "Shows the text at its normal size.",
+            ),
+        ],
+    },
+    Group {
+        name: "Compare",
+        items: &[
+            large(
+                UiAction::CompareWithFile,
+                "Compare with file …",
+                Icon::Compare,
+                "F",
+                None,
+                "Compares this tab with a file, side by side.",
+            ),
+            large(
+                UiAction::CompareWithActiveTab,
+                "Compare with tab …",
+                Icon::CompareTabs,
+                "T",
+                None,
+                "Compares this tab with another open tab.",
+            ),
+            small(
+                UiAction::CompareWithSaved,
+                "Compare with saved",
+                Icon::Save,
+                "S",
+                None,
+                "Compares the unsaved changes with the file on disk.",
+            ),
+            small(
+                UiAction::CompareWithClipboard,
+                "Compare with clipboard",
+                Icon::Paste,
+                "C",
+                None,
+                "Compares this tab with the text on the clipboard.",
             ),
         ],
     },
@@ -617,45 +646,24 @@ const LANGUAGE: &[Group] = &[
 
 const TOOLS: &[Group] = &[
     Group {
-        name: "Compare",
-        items: &[
-            large(
-                UiAction::CompareWithFile,
-                "Compare with file …",
-                Icon::Compare,
-                "F",
-                None,
-                "Compares this tab with a file, side by side.",
-            ),
-            large(
-                UiAction::CompareWithActiveTab,
-                "Compare with tab …",
-                Icon::CompareTabs,
-                "T",
-                None,
-                "Compares this tab with another open tab.",
-            ),
-            small(
-                UiAction::CompareWithSaved,
-                "Compare with saved",
-                Icon::Save,
-                "S",
-                None,
-                "Compares the unsaved changes with the file on disk.",
-            ),
-            small(
-                UiAction::CompareWithClipboard,
-                "Compare with clipboard",
-                Icon::Paste,
-                "C",
-                None,
-                "Compares this tab with the text on the clipboard.",
-            ),
-        ],
-    },
-    Group {
         name: "Text",
         items: &[
+            small(
+                UiAction::SortLines,
+                "Sort",
+                Icon::SortLines,
+                "S",
+                None,
+                "Sorts the selected lines, or all lines.",
+            ),
+            small(
+                UiAction::ChangeCase,
+                "Upper/lower case",
+                Icon::Case,
+                "K",
+                None,
+                "Turns the selection into upper or lower case.",
+            ),
             small(
                 UiAction::RemoveDuplicateLines,
                 "Remove duplicates",
@@ -892,25 +900,15 @@ mod tests {
     fn the_ribbon_has_every_decided_and_approved_group() {
         assert_eq!(
             labels(RibbonTab::Home),
-            [
-                "Clipboard",
-                "History",
-                "Selection",
-                "Find",
-                "Lines",
-                "Show",
-                "Font size"
-            ]
+            ["Clipboard", "History", "Selection", "Find", "Lines"]
         );
+        assert_eq!(labels(RibbonTab::View), ["Show", "Font size", "Compare"]);
         assert_eq!(
             labels(RibbonTab::Encoding),
             ["Character set", "Line ending", "Indentation"]
         );
         assert_eq!(labels(RibbonTab::Language), ["Language", "Comments"]);
-        assert_eq!(
-            labels(RibbonTab::Tools),
-            ["Compare", "Text", "Convert", "Macro"]
-        );
+        assert_eq!(labels(RibbonTab::Tools), ["Text", "Convert", "Macro"]);
     }
 
     #[test]

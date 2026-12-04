@@ -30,7 +30,7 @@ each milestone.
   characters; font zoom; bracket matching; column selection.
 - Open folder with a file tree (Ctrl+B), quick open (Ctrl+P) and find in
   files (Ctrl+Shift+F).
-- Comparison view: `strax --diff a b` or Tools › Compare, side by side with
+- Comparison view: `strax --diff a b` or View › Compare, side by side with
   placeholders, word and character marks, an overview bar, F7 and
   Shift+F7, and taking blocks over with Alt+arrows.
 - `settings.toml` with live reload and a separate session state.

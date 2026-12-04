@@ -97,22 +97,24 @@ Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 | Start | Auswahl | Nächstes Vorkommen (Strg+D), Alle Vorkommen (Strg+Umschalt+L); der Tooltip von „Alle Vorkommen“ nennt die Spaltenauswahl (Umschalt+Alt+Ziehen) | beschlossen |
 | Start | Suchen | Suchen (groß), Ersetzen, Gehe zu Zeile | beschlossen |
 | Start | Suchen | In Dateien suchen (im Ordner des Fensters, sonst im Ordner der Datei oder einem gewählten) | freigegeben |
-| Start | Zeilen | Duplizieren, Löschen, Sortieren, Groß/klein | freigegeben |
-| Start | Anzeigen | Dateibaum, Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
-| Start | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
+| Start | Zeilen | Duplizieren, Löschen | freigegeben |
+| Ansicht | Anzeigen | Dateibaum, Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
+| Ansicht | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
+| Ansicht | Vergleichen | Mit Datei vergleichen, Mit Tab vergleichen (groß), Mit gespeicherter Fassung, Mit Zwischenablage; jede Beschriftung sagt „Compare with …“, das Icon allein reicht nicht (Tim) | beschlossen |
 | Kodierung | Zeichensatz | aktueller Zeichensatz (groß), Neu öffnen mit …, Speichern mit … | beschlossen |
 | Kodierung | Zeilenende | aktuelles Zeilenende (groß), öffnet dieselbe Auswahl wie die Statusleiste; Umwandeln ist ein Undo-Schritt | beschlossen |
 | Kodierung | Einrückung | Leerzeichen, Tabs, Breite | beschlossen |
 | Sprache | Sprache | aktuelle Sprache (groß); ihre Liste beginnt mit „Detect automatically“ | beschlossen |
 | Sprache | Kommentare | Zeile kommentieren, Block kommentieren | freigegeben |
-| Werkzeuge | Vergleichen | Mit Datei vergleichen, Mit Tab vergleichen (groß), Mit gespeicherter Fassung, Mit Zwischenablage; jede Beschriftung sagt „Compare with …“, das Icon allein reicht nicht (Tim) | beschlossen |
-| Werkzeuge | Text | Duplikate entfernen, Leerzeichen am Zeilenende entfernen, Leerzeilen entfernen | freigegeben |
+| Werkzeuge | Text | Sortieren, Groß/klein, Duplikate entfernen, Leerzeichen am Zeilenende entfernen, Leerzeilen entfernen | freigegeben |
 | Werkzeuge | Umwandeln | Base64, URL-Kodierung, JSON formatieren | freigegeben |
 | Werkzeuge | Makro | Aufnehmen, Abspielen | freigegeben |
 
 Tim hat am 3. Dezember 2026 freigegeben: Zeilen und Kommentare, Text-Werkzeuge und Umwandeln, In Dateien suchen, Makros. Nicht freigegeben: Zeilenumbruch und abschaltbare Zeilennummern; sie entfallen. Damit bleibt der Reiter „Werkzeuge“.
 
-Am 4. Dezember 2026 hat Tim den Reiter „Ansicht“ aufgelöst: Tab-Position und Theme stehen in den Einstellungen, weil sie selten geändert werden und das Theme später dort auch bearbeitet wird; Anzeigen und Schriftgröße sind in „Start“ aufgegangen. „Start“ ist damit rund 1700 px breit und scrollt in schmaleren Fenstern waagerecht (siehe „Aufbau“).
+Am 4. Dezember 2026 hat Tim den Reiter „Ansicht“ aufgelöst: Tab-Position und Theme stehen in den Einstellungen, weil sie selten geändert werden und das Theme später dort auch bearbeitet wird; Anzeigen und Schriftgröße sind in „Start“ aufgegangen. „Start“ war damit rund 1700 px breit und scrollte schon im Standardfenster (1200 px) waagerecht.
+
+Deshalb hat Tim das Menüband am selben Tag neu verteilt: „Ansicht“ ist wieder ein Reiter, mit Anzeigen, Schriftgröße und Vergleichen (wie in IntelliJ unter „View › Compare With“; ein Vergleich ist eine Ansicht zweier Texte). Sortieren und Groß/klein haben kein Tastenkürzel und wandeln Text um wie die übrigen Text-Werkzeuge; sie stehen jetzt in Werkzeuge › Text. „Start“ behält, was man täglich braucht und meist per Kürzel kennt. Gemessen auf Xvfb (x-Position des letzten gezeichneten Pixels im Menüband, Fensterbreite 2560 px): Start 892 px (vorher 1703), Ansicht 913, Kodierung 540 (vorher 700), Sprache 252 (vorher 409), Werkzeuge 986 (vorher 1257). Jeder Reiter passt damit in ein Fenster von 1000 px; der Sitzungszustand speichert den Reiter nicht, es verschiebt sich also nichts.
 
 Ebenfalls am 4. Dezember 2026 hat Tim Knöpfe gestrichen, die nur wiederholen, was einen Klick entfernt schon da ist: „Spaltenauswahl“ (zeigte nur einen Hinweis, wie man zieht; der steht jetzt im Tooltip von „Alle Vorkommen“), „Automatisch erkennen“ und „Alle Sprachen …“ (dieselbe Liste wie der große Sprachknopf) sowie die drei großen Knöpfe LF, CRLF und CR (jetzt ein Knopf mit der Auswahl der Statusleiste). Das spart in Kodierung rund 160 px.
 
@@ -120,7 +122,7 @@ Ebenfalls am 4. Dezember 2026 hat Tim Knöpfe gestrichen, die nur wiederholen, w
 
 - **Einklappen:** Strg+F1 oder der Pfeil rechts in der Kopfzeile. Eingeklappt bleiben nur die Reiter sichtbar; ein Klick auf einen Reiter öffnet das Menüband vorübergehend über dem Text, bis eine Aktion gewählt oder Esc gedrückt wird. Der Zustand bleibt in der Sitzung erhalten.
 - **Standard:** ausgeklappt.
-- **Tastatur:** Alt (macOS: Ctrl+F2) zeigt Zugriffsbuchstaben an Reitern und Knöpfen (wie Office-KeyTips), zum Beispiel Alt, H, T für Start › Anzeigen › Dateibaum. Pfeiltasten wandern zwischen Knöpfen, Tab zwischen Gruppen.
+- **Tastatur:** Alt (macOS: Ctrl+F2) zeigt Zugriffsbuchstaben an Reitern und Knöpfen (wie Office-KeyTips), zum Beispiel Alt, V, B für Ansicht › Anzeigen › Dateibaum (B wie Strg+B). Pfeiltasten wandern zwischen Knöpfen, Tab zwischen Gruppen.
 - **Tooltips:** Name, Tastenkürzel und ein Satz Erklärung, nach 600 ms.
 - Das Menüband enthält keine Eingabefelder und keine Galerien. Was eine Eingabe braucht (Gehe zu Zeile, Zeichensatz wählen), öffnet eine kleine Auswahl am Knopf.
 
@@ -165,7 +167,7 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 - **Kopf:** Ordnername (Schrift 600) und ein ×-Knopf (28 px), der den Baum ausblendet.
 - **Zeilen:** 14 px Einzug je Ebene. Ordner mit Pfeil (zu ›, auf ⌄; 16 px) und Schrift 500; Dateien in Schrift 400 ohne Pfeil, dessen Platz frei bleibt, damit die Namen einer Ebene bündig stehen. Ordner, die nicht gelesen werden können, gedämpft. Reihenfolge: Ordner zuerst, dann Dateien, je nach Name ohne Groß-/Kleinschreibung.
 - **Was fehlt:** was `.gitignore` (in einem Repository) oder `.ignore` ausschließt, und die Ordner der Versionsverwaltung. Versteckte Dateien wie `.gitignore` oder `.github` stehen im Baum, wie in anderen Editoren.
-- **Ein- und ausblenden:** Start › Anzeigen › Dateibaum (Schalter) oder Strg+B, je Fenster; der Zustand bleibt in der Sitzung. Nach Datei › Ordner öffnen ist der Baum offen. Ohne Ordner fragen Schalter und Strg+B nach einem Ordner. Standard: kein Ordner, also kein Baum.
+- **Ein- und ausblenden:** Ansicht › Anzeigen › Dateibaum (Schalter) oder Strg+B, je Fenster; der Zustand bleibt in der Sitzung. Nach Datei › Ordner öffnen ist der Baum offen. Ohne Ordner fragen Schalter und Strg+B nach einem Ordner. Standard: kein Ordner, also kein Baum.
 - **Lesen:** Ein Ordner wird erst gelesen, wenn er aufgeklappt wird (eine Ebene, im Hintergrund); bis dahin steht „Reading …“. Was auf der Platte dazukommt, verschwindet oder umbenannt wird, erscheint nach 150 ms Ruhe von selbst. Beobachtet werden nur die sichtbaren Ordner, jeder für sich und nicht rekursiv. Ausgeblendet beobachtet der Baum nichts; beim Einblenden liest er die sichtbaren Ordner neu.
 - **Maus:** Klick auf eine Datei öffnet sie in einem Tab oder zeigt ihren Tab; Klick auf einen Ordner klappt ihn auf oder zu.
 - **Tastatur:** Ein Klick in den Baum gibt ihm die Tastatur, Strg+B beim Einblenden ebenso. Pfeil auf/ab wandert, Bild auf/ab seitenweise, Pos1/Ende zum ersten und letzten Eintrag. Pfeil rechts klappt einen Ordner auf, bei offenem Ordner geht es zum ersten Eintrag darin; Pfeil links klappt zu, sonst geht es zum Elternordner. Enter öffnet die Datei (die Tastatur geht an den Text) oder klappt den Ordner. Esc oder ein Klick in den Text gibt die Tastatur an den Text zurück.
@@ -591,7 +593,7 @@ Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste
 
 - **Vergleichsansicht** (Stand M13):
   - Die Pfeile der Leiste haben je 22 × 29 px Klickfläche, die Chevron-Knöpfe im Kopf 32 × 32 px; beides liegt unter der 40-px-Regel. Eine breitere Leiste nimmt beiden Seiten Text; erst nach Tims Prüfung entscheiden.
-  - Die Optionen im Kopf sind nur mit der Maus erreichbar. Damit „alles per Tastatur“ gilt, brauchen sie KeyTips oder Einträge im Menüband-Reiter „Werkzeuge“, solange ein Vergleich aktiv ist.
+  - Die Optionen im Kopf sind nur mit der Maus erreichbar. Damit „alles per Tastatur“ gilt, brauchen sie KeyTips oder Einträge im Menüband-Reiter „Ansicht“, solange ein Vergleich aktiv ist.
   - Die Seite ohne Fokus hebt ihre aktuelle Zeile weiter hervor; ob das stört oder beim Lesen hilft, prüft Tim.
   - Der Pfeil `↔` im Tab-Namen wird in der Oberflächenschrift (600) unruhig gezeichnet. Ersatz: ein eigenes Icon im Tab oder „a – b“.
   - Vergleiche kommen nach einem Neustart nicht wieder (die Sitzung speichert nur Tabs mit Dateien).

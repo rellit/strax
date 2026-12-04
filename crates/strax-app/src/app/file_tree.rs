@@ -267,7 +267,7 @@ impl App {
         }
     }
 
-    /// Ctrl+B and Home › File tree: shows the tree with the keyboard in
+    /// Ctrl+B and View › File tree: shows the tree with the keyboard in
     /// it, or hides it. Without a folder it asks for one.
     pub(super) fn toggle_tree(&mut self, id: window::Id) -> Task<Message> {
         let Some(window) = self.window_mut(id) else {

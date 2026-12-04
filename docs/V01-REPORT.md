@@ -217,7 +217,7 @@ Was ein Test auf Xvfb nicht zeigen kann. Bauen wie in der README beschrieben (`c
 2. Alt antippen zeigt KeyTips; V, T, L schiebt die Tabs nach links. `@` und `€` mit AltGr im Editor dürfen keine KeyTips zeigen; Alt+F4 schließt weiter. Strg+/ auf deutscher Tastatur: kommentiert es?
 3. Statusleiste: jedes Feld öffnet seine Auswahl; Zeichensatz bietet „Neu öffnen mit“ und „Speichern mit“; eine Datei mit gemischten Zeilenenden zeigt orange „Gemischt“.
 4. Themes: „Wie das System“, dann Windows zwischen hell und dunkel umschalten: Strax folgt sofort. Eine Theme-Datei mit `extends` speichern: Farben ändern sich ohne Neustart; ein kaputter Wert zeigt Datei und Zeile.
-5. Datei-Dialoge Öffnen, Speichern unter, Ordner öffnen und Werkzeuge › Vergleichen › Mit Datei: erscheinen sie, sind sie übersetzt?
+5. Datei-Dialoge Öffnen, Speichern unter, Ordner öffnen und Ansicht › Vergleichen › Mit Datei: erscheinen sie, sind sie übersetzt?
 6. Im Explorer in einem aufgeklappten Ordner Dateien anlegen, umbenennen, löschen: Der Baum folgt nach etwa 0,2 s.
 7. Mit laufendem Strax `strax --diff a b` und `strax datei` aus einem Terminal: öffnet es im laufenden Fenster?
 8. Messen: `cargo xtask gen-testdata`, dann `cargo xtask bench-startup --runs 20` (DirectX 12) und `cargo xtask bench-startup --runs 20 --renderer software`, `cargo xtask bench-single-instance --runs 20`. Ergebnisse landen in `docs/measurements/`.
