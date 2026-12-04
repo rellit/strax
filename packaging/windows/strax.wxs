@@ -50,15 +50,7 @@
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Strax">
         <Component Id="Program">
-          <File Id="Program" Source="$(var.StageDir)\$(var.Bin).exe" KeyPath="yes">
-            <Shortcut Id="StartMenu"
-                      Directory="ProgramMenuFolder"
-                      Name="Strax"
-                      Description="Edit text files"
-                      WorkingDirectory="INSTALLFOLDER"
-                      Icon="strax.ico"
-                      Advertise="no" />
-          </File>
+          <File Id="Program" Source="$(var.StageDir)\$(var.Bin).exe" KeyPath="yes" />
           <Environment Id="Path"
                        Name="PATH"
                        Value="[INSTALLFOLDER]"
@@ -109,6 +101,24 @@
           <?endforeach?>
         </Component>
       </Directory>
+    </StandardDirectory>
+
+    <!-- The Start menu entry has a component of its own: the validation
+         (ICE43, ICE57) counts the Start menu as per-user data, which must
+         not share a component with the program and needs a key path under
+         HKCU. With Scope="perMachine" the entry is in the Start menu of all
+         users. -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenu">
+        <Shortcut Id="StartMenu"
+                  Name="Strax"
+                  Description="Edit text files"
+                  Target="[#Program]"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="strax.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Strax" Name="StartMenuShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
     </StandardDirectory>
   </Package>
 </Wix>
