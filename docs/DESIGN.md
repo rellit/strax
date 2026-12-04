@@ -51,7 +51,7 @@ Bei 1280 × 800 bleiben mit Tabs oben rund 520 px Editor-Höhe (18 Zeilen bei 10
 
 ## Kopfzeile
 
-- Von links: Logo (32 px, Platzhalter), Knopf **Datei** (gefüllt in Akzentfarbe), die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen, Hell/Dunkel, Menüband ein-/ausklappen.
+- Von links: Logo (Bildmarke, 30 px hoch, in den Farben des Themes, siehe „Logo“), Knopf **Datei** (gefüllt in Akzentfarbe), die Menüband-Reiter, Dateiname und Ordner des aktiven Tabs (gedämpft), dann rechts Suchen, Hell/Dunkel, Menüband ein-/ausklappen.
 - Der aktive Reiter ist eine Pille in `ui.ribbon` mit 1-px-Rand, inaktive Reiter sind Text in `ui.text_muted`.
 - Die Kopfzeile dient als Titelleiste: Ziehen verschiebt das Fenster, Doppelklick maximiert. Fensterknöpfe plattformgerecht: Windows und Linux rechts, macOS links (Ampel), dann rückt das Logo nach rechts.
 - **Vorbehalt:** Eine eigene Titelleiste braucht Client-Side-Decorations über winit/iced. Klappt das auf einer Plattform nicht sauber (Einrasten unter Windows, Wayland), bleibt die native Titelleiste und die Kopfzeile wird eine normale Leiste darunter. Geprüft mit M10: vorerst native Titelleiste auf allen Plattformen, Begründung unter „Offene Punkte“.
@@ -364,7 +364,15 @@ Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare n
 - Eigene Linien-Icons im 24-px-Raster, Strichstärke 1,8 (klein) bzw. 1,7 (groß), runde Enden, Farbe = Textfarbe.
 - Im Programm als Vektorpfade (SVG-Pfaddaten, zur Build-Zeit eingebettet). Keine PNG-Dateien, kein Icon-Font, nichts wird beim Start dekodiert.
 - Benötigt für v0.1: Einfügen, Ausschneiden, Kopieren, Rückgängig, Wiederholen, Suchen, Ersetzen, Gehe zu, Mehrfachauswahl, Spaltenauswahl, Tabs oben/links/rechts, Leerraum (¶), Größer, Kleiner, Sonne, Mond, Kontrast, Zeichensatz, Zeilenende, Einrückung, Sprache, Vergleichen, Schließen, Plus, Pfeil auf/ab, Pfeil rechts/unten und Ordner (Dateibaum, M14).
-- Die Pfade aus den Entwürfen sind Platzhalter. Icons und Logo entstehen mit Claude Design (Entscheidung im Konzept).
+- Die Pfade aus den Entwürfen sind Platzhalter. Die Icons entstehen mit Claude Design (Entscheidung im Konzept); das Logo steht (siehe „Logo“).
+
+## Logo
+
+Tim hat das Logo am 4. Dezember 2026 festgelegt: eine kursiv geneigte Seite mit Eselsohr, drei Textzeilen und einem Text-Cursor, links drei Tempostreifen, die nach links auslaufen; darunter der Schriftzug „Strax“ in fetter Kursiver. Das Blau läuft von `#00AEFF` oben links nach `#0040DC` unten rechts.
+
+- **Dateien** in `assets/logo/`: `strax-logo-original.webp` ist die Vorlage (2000 × 2000 px). Daraus erzeugt `generate.py` die Vektordateien: `strax-mark.svg` (nur die Bildmarke), `strax-logo.svg` (Marke und Schriftzug für hellen Grund) und `strax-logo-dark.svg` (heller Schriftzug für dunklen Grund). Die Bildmarke ist aus vermessenen Formen neu gebaut, damit ihre Kanten in jeder Größe sauber sind; der Schriftzug ist mit potrace aus der Vorlage nachgezogen. README und später die Homepage nutzen diese Dateien in Blau.
+- **Im Programm** steht nur die Bildmarke, als Vektorpfade wie die Icons (`crates/strax-app/src/logo.rs`, von `generate.py` geschrieben; ein Test prüft, dass sie mit `strax-mark.svg` übereinstimmen). Sie nimmt die Farben des Themes an: Rahmen, Streifen und Cursor in `accent`, die Seite in `ui.ribbon`, die Textzeilen in `ui.text_muted`. Im hohen Kontrast ist sie also gelb. Statt des Blauverlaufs eine Fläche (Grundsatz „keine Verläufe“); nur die Tempostreifen laufen nach links in Transparenz aus, sonst wären sie keine.
+- Unter 16 px wird die Marke zum Fleck; für Programm-Icons (Fenster, Taskleiste, Installer) braucht es eine eigene, vereinfachte Fassung.
 
 ## Bewegung und Remote-Modus
 
@@ -394,7 +402,7 @@ Im ersten Bild sind sichtbar: Kopfzeile, Menüband (nur der aktive Reiter), Tabl
 
 ## Was noch nicht gestaltet ist
 
-Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste, Dialoge (ungespeicherte Änderungen, Fehlermeldung bei kaputtem Theme), das Theme „hoher Kontrast“ als Mockup, Logo und Icons in Endfassung. Diese entstehen mit Claude Design auf derselben Leinwand.
+Datei-Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste, Dialoge (ungespeicherte Änderungen, Fehlermeldung bei kaputtem Theme), das Theme „hoher Kontrast“ als Mockup, Icons in Endfassung. Diese entstehen mit Claude Design auf derselben Leinwand.
 
 ## Offene Punkte
 

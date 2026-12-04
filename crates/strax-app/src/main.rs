@@ -5,6 +5,7 @@ mod editor;
 mod focus_area;
 mod fonts;
 mod icon;
+mod logo_mark;
 mod measure;
 mod popover;
 mod search_bar;

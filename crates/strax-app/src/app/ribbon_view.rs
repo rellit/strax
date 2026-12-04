@@ -21,10 +21,13 @@ use super::chrome::{Origin, Popup, TipLevel, UiEvent};
 use super::look::{self, Look};
 use super::workspace::{Tab, Window};
 use crate::icon::icon;
+use crate::logo_mark;
 use crate::popover::{Placement, Popover};
 
 /// DESIGN.md: tooltips after 600 ms.
 const TOOLTIP_DELAY: Duration = Duration::from_millis(600);
+/// The logo mark in the header: as high as a ribbon tab pill.
+const LOGO_HEIGHT: f32 = 30.0;
 const LARGE_ICON: f32 = 28.0;
 const SMALL_ICON: f32 = 19.0;
 const SMALL_HEIGHT: f32 = 40.0;
@@ -169,7 +172,7 @@ impl App {
         let mut left = Row::new()
             .spacing(6)
             .align_y(Alignment::Center)
-            .push(container(icon(Icon::Logo, 32.0, look.accent)).padding([0, 6]));
+            .push(container(logo_mark::mark(LOGO_HEIGHT, look.mark_colors())).padding([0, 4]));
         left = left.push(self.file_button(window, look, tips.is_some()));
         for tab in RibbonTab::ALL {
             let chosen =

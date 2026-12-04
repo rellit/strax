@@ -56,27 +56,32 @@ impl<Message> canvas::Program<Message> for Glyph {
     }
 }
 
+/// The path of SVG path `data`, every coordinate multiplied by `scale`.
+pub fn path_of(data: &str, scale: f32) -> Path {
+    let point = |x: f32, y: f32| Point::new(x * scale, y * scale);
+    Path::new(|builder| {
+        // The paths are tested to read (`icons::tests`, `logo::tests`); a
+        // broken one would draw what was read up to the error.
+        let _ = read_path(data, &mut |segment| match segment {
+            Segment::MoveTo(x, y) => builder.move_to(point(x, y)),
+            Segment::LineTo(x, y) => builder.line_to(point(x, y)),
+            Segment::CubicTo(x1, y1, x2, y2, x, y) => {
+                builder.bezier_curve_to(point(x1, y1), point(x2, y2), point(x, y));
+            }
+            Segment::QuadTo(x1, y1, x, y) => {
+                builder.quadratic_curve_to(point(x1, y1), point(x, y));
+            }
+            Segment::Close => builder.close(),
+        });
+    })
+}
+
 impl Glyph {
     fn stroke(&self, frame: &mut Frame, size: Size) {
         let scale = size.width.min(size.height) / GRID;
         // DESIGN.md: 1.8 on the grid for small icons, 1.7 for large ones.
         let width = if size.width < LARGE_FROM { 1.8 } else { 1.7 } * scale;
-        let point = |x: f32, y: f32| Point::new(x * scale, y * scale);
-        let path = Path::new(|builder| {
-            // The paths are tested to read (`icons::tests`); a broken one
-            // would draw what was read up to the error.
-            let _ = read_path(self.icon.path(), &mut |segment| match segment {
-                Segment::MoveTo(x, y) => builder.move_to(point(x, y)),
-                Segment::LineTo(x, y) => builder.line_to(point(x, y)),
-                Segment::CubicTo(x1, y1, x2, y2, x, y) => {
-                    builder.bezier_curve_to(point(x1, y1), point(x2, y2), point(x, y));
-                }
-                Segment::QuadTo(x1, y1, x, y) => {
-                    builder.quadratic_curve_to(point(x1, y1), point(x, y));
-                }
-                Segment::Close => builder.close(),
-            });
-        });
+        let path = path_of(self.icon.path(), scale);
         frame.stroke(
             &path,
             Stroke::default()

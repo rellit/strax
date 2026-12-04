@@ -74,12 +74,11 @@ pub enum Icon {
     Folder,
     Window,
     Settings,
-    Logo,
 }
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 63] = [
+    pub const ALL: [Icon; 62] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -142,7 +141,6 @@ impl Icon {
         Icon::Folder,
         Icon::Window,
         Icon::Settings,
-        Icon::Logo,
     ];
 
     /// The SVG path data on the 24-pixel grid.
@@ -265,9 +263,6 @@ impl Icon {
             }
             Icon::Settings => {
                 "M4 7h10 M18 7h2 M4 17h2 M10 17h10 M18 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0z M10 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0z"
-            }
-            Icon::Logo => {
-                "M16 8.5A3.5 3 0 0 0 12.5 6h-1a3.5 3.5 0 0 0 0 7h1a3.5 3.5 0 0 1 0 7h-1A3.5 3 0 0 1 8 17.5"
             }
         }
     }

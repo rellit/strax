@@ -10,6 +10,7 @@ use iced::{Background, Border, Color, Font, Shadow, Vector};
 
 use strax_core::Theme;
 
+use crate::logo_mark::MarkColors;
 use crate::theme::color;
 
 /// Text sizes in logical pixels.
@@ -51,6 +52,16 @@ pub struct Look {
 }
 
 impl Look {
+    /// The colours of the logo mark: frame and cursor in the accent, the
+    /// page like the ribbon card, the lines of text muted.
+    pub fn mark_colors(&self) -> MarkColors {
+        MarkColors {
+            accent: self.accent,
+            page: self.ribbon,
+            lines: self.text_muted,
+        }
+    }
+
     /// The chrome of `theme` in the interface `font`. Without `shadows`
     /// (remote mode, software renderer) a 1-pixel border stands in
     /// (DESIGN.md, "Bewegung und Remote-Modus").

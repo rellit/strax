@@ -12,6 +12,7 @@ pub mod icons;
 pub mod instance;
 pub mod keymap;
 pub mod loader;
+pub mod logo;
 pub mod paths;
 pub mod persist;
 pub mod quick_open;
