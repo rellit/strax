@@ -1,6 +1,9 @@
-//! Themes: colours, fonts and cursor as data. Three themes are built in
-//! (values from docs/DESIGN.md, section „Farben“); theme files in TOML extend
-//! one of them and change only what they name.
+//! Themes: colours, fonts and cursor as data. Three themes of Strax's own
+//! are built in (values from docs/DESIGN.md, section „Farben“), and popular
+//! free themes come ported ([`ported`]); theme files in TOML extend one of
+//! them and change only what they name.
+
+mod ported;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -9,6 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::config::{Problem, Reader, Severity, Table};
+
+pub use ported::PortedTheme;
 
 /// An sRGB colour with alpha.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -457,8 +462,12 @@ impl Default for Theme {
 }
 
 impl Theme {
-    /// Names of the built-in themes.
+    /// Names of Strax's own themes.
     pub const BUILTIN: [&str; 3] = ["light", "dark", "high-contrast"];
+
+    /// Popular free themes that come with Strax, ported from their
+    /// published palettes. [`Theme::builtin`] knows them too.
+    pub const PORTED: [PortedTheme; 14] = ported::LIST;
 
     /// Syntax categories every theme colours; tree-sitter capture names map
     /// to them (`function.method` → `function`).
@@ -474,12 +483,13 @@ impl Theme {
         "attribute",
     ];
 
-    /// A built-in theme by name.
+    /// A theme that comes with Strax, its own or a ported one, by name.
     pub fn builtin(name: &str) -> Option<Theme> {
         [LIGHT, DARK, HIGH_CONTRAST]
             .iter()
             .find(|palette| palette.name == name)
             .map(Palette::theme)
+            .or_else(|| ported::palette(name).as_ref().map(Palette::theme))
     }
 
     /// The style for a syntax category or tree-sitter capture name: the

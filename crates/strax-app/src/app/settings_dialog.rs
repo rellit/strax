@@ -72,7 +72,20 @@ pub struct SettingsDialog {
 struct ThemeEntry {
     name: String,
     label: String,
+    origin: ThemeOrigin,
     preview: Preview,
+}
+
+/// Where a theme comes from; the dialog shows each kind under its own
+/// heading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ThemeOrigin {
+    /// Light, dark and high contrast.
+    Strax,
+    /// A popular free theme that comes with Strax.
+    Ported,
+    /// A file in the themes folder.
+    File,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -473,34 +486,50 @@ fn appearance<'a>(
             zoom_step(settings, look),
             look
         ),
+        Space::new().height(4),
+        heading("More themes", look),
+        theme_grid(dialog, settings, ThemeOrigin::Ported, Vec::new(), look),
+        your_themes(dialog, settings, look),
     ]
     .spacing(14)
     .into()
 }
 
+/// The theme files of the themes folder, if there are any.
+fn your_themes<'a>(
+    dialog: &'a SettingsDialog,
+    settings: &'a Settings,
+    look: Look,
+) -> Element<'a, WindowEvent> {
+    if !dialog
+        .themes
+        .iter()
+        .any(|theme| theme.origin == ThemeOrigin::File)
+    {
+        return Space::new().into();
+    }
+    column![
+        Space::new().height(4),
+        heading("Your themes", look),
+        theme_grid(dialog, settings, ThemeOrigin::File, Vec::new(), look),
+    ]
+    .spacing(14)
+    .into()
+}
+
+/// Strax's own themes and "Like the system".
 fn theme_cards<'a>(
     dialog: &'a SettingsDialog,
     settings: &'a Settings,
     look: Look,
 ) -> Element<'a, WindowEvent> {
-    let system = follows_system(settings);
     let entry = |name: &str| dialog.themes.iter().find(|theme| theme.name == name);
-    let mut cards: Vec<Element<'a, WindowEvent>> = Vec::new();
-    for theme in dialog.themes.iter().filter(|theme| is_builtin(&theme.name)) {
-        let chosen = !system && settings.theme == theme.name;
-        cards.push(theme_card(
-            &theme.label,
-            &[theme.preview],
-            chosen,
-            theme_change(&theme.name),
-            look,
-        ));
-    }
+    let mut system = Vec::new();
     if let (Some(light), Some(dark)) = (entry("light"), entry("dark")) {
-        cards.push(theme_card(
+        system.push(theme_card(
             "Like the system",
             &[light.preview, dark.preview],
-            system,
+            follows_system(settings),
             SettingsEvent::Change(vec![
                 ("theme_light", Some(quoted("light"))),
                 ("theme_dark", Some(quoted("dark"))),
@@ -508,20 +537,33 @@ fn theme_cards<'a>(
             look,
         ));
     }
-    for theme in dialog
+    theme_grid(dialog, settings, ThemeOrigin::Strax, system, look)
+}
+
+/// The cards of the themes from `origin`, then `extra` cards, in rows.
+fn theme_grid<'a>(
+    dialog: &'a SettingsDialog,
+    settings: &'a Settings,
+    origin: ThemeOrigin,
+    extra: Vec<Element<'a, WindowEvent>>,
+    look: Look,
+) -> Element<'a, WindowEvent> {
+    let system = follows_system(settings);
+    let mut cards: Vec<Element<'a, WindowEvent>> = dialog
         .themes
         .iter()
-        .filter(|theme| !is_builtin(&theme.name))
-    {
-        let chosen = !system && settings.theme == theme.name;
-        cards.push(theme_card(
-            &theme.label,
-            &[theme.preview],
-            chosen,
-            theme_change(&theme.name),
-            look,
-        ));
-    }
+        .filter(|theme| theme.origin == origin)
+        .map(|theme| {
+            theme_card(
+                &theme.label,
+                &[theme.preview],
+                !system && settings.theme == theme.name,
+                theme_change(&theme.name),
+                look,
+            )
+        })
+        .collect();
+    cards.extend(extra);
     let mut rows = Column::new().spacing(10);
     let mut cards = cards.into_iter().peekable();
     while cards.peek().is_some() {
@@ -531,8 +573,9 @@ fn theme_cards<'a>(
     rows.into()
 }
 
+/// Whether `name` comes with Strax; a file of that name changes it.
 fn is_builtin(name: &str) -> bool {
-    Theme::BUILTIN.contains(&name)
+    Theme::BUILTIN.contains(&name) || Theme::PORTED.iter().any(|ported| ported.name == name)
 }
 
 /// The theme as the only one: the system's appearance no longer chooses.
@@ -577,7 +620,8 @@ fn theme_card<'a>(
                 }))
                 .size(look::TEXT_STATUS)
                 .color(look.text)
-                .wrapping(text::Wrapping::None),
+                .align_x(iced::alignment::Horizontal::Center)
+                .wrapping(text::Wrapping::Word),
         ]
         .spacing(6)
         .align_x(Alignment::Center),
@@ -943,15 +987,23 @@ fn start_options<'a>(settings: &'a Settings, look: Look) -> Element<'a, WindowEv
     .into()
 }
 
-/// The built-in themes, then the theme files of `dir` by name.
+/// Strax's own themes, the ported ones, then the theme files of `dir` by
+/// name.
 fn theme_entries(dir: Option<&Path>) -> Vec<ThemeEntry> {
-    let mut entries: Vec<ThemeEntry> = Theme::BUILTIN
+    let own = Theme::BUILTIN
         .iter()
-        .filter_map(|&name| {
+        .map(|&name| (name, builtin_label(name), ThemeOrigin::Strax));
+    let ported = Theme::PORTED
+        .iter()
+        .map(|ported| (ported.name, ported.label, ThemeOrigin::Ported));
+    let mut entries: Vec<ThemeEntry> = own
+        .chain(ported)
+        .filter_map(|(name, label, origin)| {
             let theme = Theme::builtin(name)?;
             Some(ThemeEntry {
                 name: name.to_string(),
-                label: builtin_label(name).to_string(),
+                label: label.to_string(),
+                origin,
                 preview: Preview::of(&theme),
             })
         })
@@ -976,6 +1028,7 @@ fn theme_entries(dir: Option<&Path>) -> Vec<ThemeEntry> {
         entries.push(ThemeEntry {
             preview: Preview::of(&loaded.theme),
             label: name.clone(),
+            origin: ThemeOrigin::File,
             name,
         });
     }

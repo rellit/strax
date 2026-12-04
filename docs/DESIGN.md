@@ -253,7 +253,8 @@ Menü › Einstellungen … und Strg+, öffnen einen Dialog über dem abgedunkel
 
 - Karte auf `ui.ribbon`, 14 px Radius, höchstens 820 × 600 px, Schatten wie bei Popups; Abdunkeln 25 % (50 % ohne Schatten, damit der Dialog auch im Remote-Modus absetzt).
 - Links die Abschnitte (180 px, gewählter Abschnitt wie ein eingeschalteter Knopf), rechts ihr Inhalt, scrollbar. Jede Zeile: Name, darunter ein Satz in `ui.text_muted`, rechts das Bedienelement. Überschriften gliedern einen Abschnitt.
-- **Appearance:** Theme als Karten mit Vorschau (eingebaute, „Like the system“ aus Hell und Dunkel, dann eigene Dateien aus dem Theme-Ordner), Tab-Position, Schrift, Schriftgröße, Zoom-Schritt. Die Schriftliste zeigt die Monospace-Schriften des Systems nur bei `system_fonts = true`; sonst gibt es nur die mitgelieferte.
+- **Appearance:** Theme als Karten mit Vorschau (die eigenen und „Like the system“ aus Hell und Dunkel), Tab-Position, Schrift, Schriftgröße, Zoom-Schritt. Die Schriftliste zeigt die Monospace-Schriften des Systems nur bei `system_fonts = true`; sonst gibt es nur die mitgelieferte.
+- Unter den Einstellungen von Appearance folgen „More themes“ mit den mitgelieferten Themes (siehe „Mitgelieferte Themes“) und „Your themes“ mit den Dateien aus dem Theme-Ordner; die Überschrift „Your themes“ erscheint nur, wenn es solche Dateien gibt. Lange Namen brechen unter der Vorschau um.
 - **Editor:** Leerzeichen zeigen, Zeilenenden zeigen, Klammern und Tags schließen, Einrückung, Tab-Breite, Einrückung erkennen, Zeilenende neuer Dateien.
 - **Start and system:** Sitzung wiederherstellen, eine laufende Instanz, Zeichnen (wirkt beim nächsten Start), Remote-Modus.
 - Bedienelemente: Segmente für bis zu vier Werte, Schalter für ja/nein, Minus und Plus für Zahlen, eine Aufklappliste nur für die Schrift.
@@ -348,6 +349,60 @@ Gerechnet nach WCAG 2.x (relative Leuchtdichte), Werte vom 4. Dezember 2026 (bla
 Die Kriterien aus dem Konzept (hoher Kontrast ≥ 7:1 für Text) sind damit erfüllt. Der Kern-Test `built_in_themes_keep_the_contrast_rules` (`crates/strax-core/tests/themes.rs`) rechnet diese Regeln aus den eingebauten Themes nach; `light_and_dark_take_their_accent_from_the_logo_blue` hält Akzent und Cursor im Farbton des Logos.
 
 Hinweis: Die Mockups auf der Leinwand nutzen für Zeilennummern und Kommentare noch etwas hellere Werte. Gültig sind die Tabellen hier.
+
+Die Regeln gelten für die drei eigenen Themes. Für die mitgelieferten gelten schwächere, siehe nächster Abschnitt.
+
+## Mitgelieferte Themes
+
+Neben Hell, Dunkel und hohem Kontrast bringt Strax 14 verbreitete freie Themes mit (Wunsch von Tim, 4. Dezember 2026, „auf jeden Fall die Catppuccin-Themes“). Name in `settings.toml` und für `extends`, dann die Beschriftung im Dialog:
+
+| Name | Im Dialog | Art |
+| --- | --- | --- |
+| `catppuccin-latte` | Catppuccin Latte | hell |
+| `catppuccin-frappe` | Catppuccin Frappé | dunkel |
+| `catppuccin-macchiato` | Catppuccin Macchiato | dunkel |
+| `catppuccin-mocha` | Catppuccin Mocha | dunkel |
+| `dracula` | Dracula | dunkel |
+| `nord` | Nord | dunkel |
+| `gruvbox-dark` | Gruvbox Dark | dunkel |
+| `gruvbox-light` | Gruvbox Light | hell |
+| `solarized-dark` | Solarized Dark | dunkel |
+| `solarized-light` | Solarized Light | hell |
+| `one-dark` | One Dark | dunkel |
+| `tokyo-night` | Tokyo Night | dunkel |
+| `rose-pine` | Rosé Pine | dunkel |
+| `rose-pine-dawn` | Rosé Pine Dawn | hell |
+
+- Sie stehen als Konstanten im Kern (`crates/strax-core/src/theme/ported.rs`), wie die eigenen Themes: keine Dateien, nichts wird beim Start gelesen.
+- `theme_light` und `theme_dark` nehmen sie auch, etwa Latte und Mocha nach dem System. Im Dialog setzt „Like the system“ weiter Hell und Dunkel; ein anderes Paar gibt es nur über die Datei.
+- Eine Theme-Datei kann eines davon mit `extends` erweitern und einzelne Farben ändern.
+- Quellen und Lizenzen der Paletten: `docs/DEPENDENCIES.md`, „Farbpaletten (im Programm)“.
+
+**Übernommen** wird, was die Palette veröffentlicht: Hintergrund, Fenster (die dunklere Stufe, z. B. Catppuccin `mantle`), Text, gedämpfter Text, Akzent, Cursor, Auswahl, Rot, Orange, Gelb, Grün und die acht Syntaxfarben in den Rollen, die das Theme selbst dafür vorsieht.
+
+**Abgeleitet** wird, was Strax darüber hinaus braucht:
+
+| Schlüssel | Regel |
+| --- | --- |
+| `ui.ribbon` | Editor-Hintergrund |
+| `ui.border` | 12 % Text in Fensterfarbe |
+| `ui.tab_active` | dunkle Themes die Fläche über dem Hintergrund (Catppuccin `surface0`), helle der Hintergrund |
+| `ui.tab_hover` | 6 % Text in Fensterfarbe |
+| `ui.shadow` | wie bei Hell in hellen Themes, sonst keiner |
+| `accent.on` | Hintergrund oder Text des Themes, was auf `accent` besser lesbar ist; erreicht keines 4,5:1, Schwarz oder Weiß |
+| `accent.soft` | 22 % Akzent im Hintergrund |
+| `accent.strong` | Akzent mit 35 % Text, bis ≥ 4,5:1 auf `accent.soft` geschoben |
+| `editor.current_line` | halb zwischen Hintergrund und Fläche |
+| `editor.selection` | die Auswahlfarbe des Themes mit der Deckkraft, die es angibt |
+| `editor.find_match` | 35 % Gelb im Hintergrund, bis Text darauf ≥ 4,5:1 hat |
+| `editor.whitespace` | 60 % gedämpfter Text im Hintergrund |
+| `editor.bracket_match` | Fläche |
+| `editor.control_char` | Orange |
+| `diff.*` | Grün, Rot, Gelb: 14 % im Hintergrund für Zeilen, 30 % für Zeichen |
+
+**Kontrast:** Die Farben des Texts bleiben die des Originals, auch wo sie unter den Regeln der eigenen Themes liegen. Wer Nord oder Rosé Pine wählt, will sie so sehen; ein „verbessertes“ Nord wäre kein Nord mehr. Am schwächsten sind in dunklen Themes die Kommentare (Nord 2,4:1, One Dark 2,3:1), in hellen das Gelb und Orange (Catppuccin Latte Typen 2,3:1, Rosé Pine Dawn Strings und Zahlen 2,1:1, Solarized Light Kommentare 2,5:1). Text auf Hintergrund liegt überall bei mindestens 4,1:1 (Solarized Light).
+
+Die Fensterfarben dagegen werden geschoben, bis sie lesbar sind, denn für Menüband, Tabs und Statusleiste hat das Original sie nicht gewählt: Text und gedämpfter Text auf Fenster und Menüband, `accent.strong` auf `accent.soft`, Zeilennummern auf der aktuellen Zeile und Text auf Suchtreffern je ≥ 4,5:1. Geschoben heißt: in Schritten von 5 % Richtung Schwarz oder Weiß, so wenig wie nötig. `accent.on` auf `accent` erreicht 4,5:1 nach der Regel oben; der Akzent selbst bleibt der veröffentlichte und hat auf dem Fenster in allen 14 Themes ≥ 3:1 (Logo und Fokus). Der Kern-Test `ported_themes_keep_the_window_readable` rechnet das für alle 14 nach, `popular_free_themes_come_with_their_published_palettes` prüft Stichproben der veröffentlichten Werte.
 
 ## Schrift
 

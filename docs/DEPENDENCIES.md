@@ -99,6 +99,23 @@ iced läuft **ohne** Standard-Features. Eingeschaltet: `wgpu`, `tiny-skia`, `cri
 
 Die Oberflächenschrift wird nicht mitgeliefert: Strax liest genau eine Datei der Systemschrift über feste Pfade (Segoe UI, SF Pro, unter Linux Adwaita Sans, Cantarell, Ubuntu, Noto Sans oder DejaVu Sans; `crates/strax-app/src/fonts.rs`). Fehlt sie, gilt JetBrains Mono.
 
+## Farbpaletten (im Programm)
+
+Die 14 mitgelieferten Themes (docs/DESIGN.md, „Mitgelieferte Themes“) übernehmen die veröffentlichten Farbwerte, keinen Code. Alle stehen unter MIT; die Hinweise stehen in `about.hbs` und damit in `THIRD-PARTY-LICENSES.html`. Größe: 14 Paletten zu je 14 Farben plus Ableitung, zusammen wenige Kilobyte; nichts davon läuft vor dem ersten Frame, außer das gewählte Theme ist eines davon (dann eine Ableitung, Mikrosekunden).
+
+| Themes | Quelle der Werte | Lizenz |
+| --- | --- | --- |
+| Catppuccin Latte, Frappé, Macchiato, Mocha | `palette.json` in github.com/catppuccin/palette | MIT, „Copyright (c) 2021 Catppuccin“ |
+| Dracula | spec.draculatheme.com | MIT, „Copyright (c) 2016 Dracula Theme“ (Lizenz von github.com/dracula/visual-studio-code, auf das die Spezifikation verweist) |
+| Nord | nordtheme.com, „Colors and Palettes“ | MIT, „Copyright (c) 2016-present Sven Greb“ (github.com/nordtheme/nord, Datei `license`) |
+| Gruvbox Dark, Gruvbox Light | `README.md` und `colors/gruvbox.vim` in github.com/morhetz/gruvbox | MIT/X11 laut README; eine Lizenzdatei mit Copyright-Zeile hat das Projekt nicht, genannt wird der Autor morhetz |
+| Solarized Dark, Solarized Light | ethanschoonover.com/solarized | MIT, „Copyright (c) 2011 Ethan Schoonover“ (github.com/altercation/solarized) |
+| One Dark | `packages/one-dark-syntax/styles/colors.less` in github.com/atom/atom | MIT, „Copyright (c) 2016 GitHub Inc.“ |
+| Tokyo Night | Variante „night“ aus github.com/folke/tokyonight.nvim (`colors/storm.lua`, `colors/night.lua`); das Original ist github.com/enkia/tokyo-night-vscode-theme | Original MIT, „Copyright (c) 2018-present Enkia“; die Neovim-Fassung Apache-2.0 ohne Copyright-Zeile. Übernommen sind nur Farbwerte |
+| Rosé Pine, Rosé Pine Dawn | `palette.json` in github.com/rose-pine/palette | MIT, „Copyright (c) mvllow“ |
+
+Übernommen sind nur benannte Palettenfarben, keine Werte aus Editor-Fassungen der Themes. Die Auswahl ist eine Palettenfarbe; wo das Theme sie durchscheinend vorsieht (Catppuccin `overlay2`, Solarized, Tokyo Night, Rosé Pine), wird sie zu 18–25 % in den Hintergrund gemischt, weil Theme-Farben in Strax deckend sind. Geprüft am 4. Dezember 2026 gegen die genannten Dateien; der Kern-Test `popular_free_themes_come_with_their_published_palettes` hält Stichproben fest.
+
 ## strax-testdata und xtask (nicht im Programm)
 
 | Crate | Lizenz | Zweck |

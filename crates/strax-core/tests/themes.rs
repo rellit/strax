@@ -247,6 +247,88 @@ fn built_in_themes_keep_the_contrast_rules() {
     }
 }
 
+#[test]
+fn popular_free_themes_come_with_their_published_palettes() {
+    assert_eq!(Theme::PORTED.len(), 14);
+    for ported in Theme::PORTED {
+        assert_eq!(builtin(ported.name).name, ported.name);
+        assert!(!Theme::BUILTIN.contains(&ported.name));
+    }
+    let mocha = builtin("catppuccin-mocha");
+    assert_eq!(mocha.editor.background, Color::rgb(0x1E1E2E));
+    assert_eq!(mocha.editor.foreground, Color::rgb(0xCDD6F4));
+    assert_eq!(mocha.syntax_style("keyword").color, Color::rgb(0xCBA6F7));
+    assert_eq!(
+        builtin("catppuccin-latte").editor.background,
+        Color::rgb(0xEFF1F5)
+    );
+    assert_eq!(
+        builtin("dracula").syntax_style("string").color,
+        Color::rgb(0xF1FA8C)
+    );
+    assert_eq!(builtin("nord").ui.accent, Color::rgb(0x88C0D0));
+    assert_eq!(
+        builtin("rose-pine-dawn").editor.foreground,
+        Color::rgb(0x464261)
+    );
+}
+
+/// The text colours of a ported theme are its original's, some of which
+/// are faint on purpose (Solarized). What Strax adds around them, the
+/// window, keeps Strax's rules.
+#[test]
+fn ported_themes_keep_the_window_readable() {
+    for ported in Theme::PORTED {
+        let theme = builtin(ported.name);
+        let (ui, editor) = (&theme.ui, &theme.editor);
+        let name = ported.name;
+        let check = |what: &str, foreground: Color, background: Color, goal: f64| {
+            let ratio = foreground.contrast(background);
+            assert!(
+                ratio >= goal,
+                "{name}: {what} is {ratio:.2}:1, goal {goal}:1"
+            );
+        };
+        check("ui text on chrome", ui.text, ui.chrome, 4.5);
+        check("muted text on chrome", ui.text_muted, ui.chrome, 4.5);
+        check("muted text on ribbon", ui.text_muted, ui.ribbon, 4.5);
+        check("text on accent", ui.accent_on, ui.accent, 4.5);
+        check(
+            "strong accent on soft accent",
+            ui.accent_strong,
+            ui.accent_soft,
+            4.5,
+        );
+        check("accent on chrome", ui.accent, ui.chrome, 3.0);
+        check(
+            "line numbers on current line",
+            editor.line_number,
+            editor.current_line,
+            4.5,
+        );
+        check(
+            "text on find match",
+            editor.foreground,
+            editor.find_match,
+            4.5,
+        );
+        check(
+            "text on editor background",
+            editor.foreground,
+            editor.background,
+            4.0,
+        );
+    }
+}
+
+#[test]
+fn a_theme_file_can_extend_a_ported_theme() {
+    let (theme, problems) = parse("extends = \"nord\"\n\n[editor]\ncursor = \"#FF0000\"\n");
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(theme.editor.background, Color::rgb(0x2E3440));
+    assert_eq!(theme.editor.cursor, Color::rgb(0xFF0000));
+}
+
 fn themes_folder(files: &[(&str, &str)]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("temporary directory");
     for (name, text) in files {

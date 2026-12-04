@@ -76,8 +76,8 @@ pub use syntax::{
 };
 pub use text_changes::TextChanges;
 pub use theme::{
-    Color, CursorShape, CursorStyle, DiffColors, EditorColors, LoadedTheme, Shadow, SyntaxStyle,
-    Theme, ThemeFonts, ThemeProblem, UiColors,
+    Color, CursorShape, CursorStyle, DiffColors, EditorColors, LoadedTheme, PortedTheme, Shadow,
+    SyntaxStyle, Theme, ThemeFonts, ThemeProblem, UiColors,
 };
 pub use transform::{Transform, TransformError, TransformFailure, apply_transform};
 
