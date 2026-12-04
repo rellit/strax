@@ -67,8 +67,10 @@ Einmalig einrichten:
    `aur-strax.pub` im AUR-Konto unter *My Account › SSH Public Key* eintragen.
 3. Im GitHub-Repository unter *Settings › Secrets and variables › Actions*:
    - Secret `AUR_SSH_PRIVATE_KEY`: Inhalt von `aur-strax`
+   - Secrets `AUR_USERNAME` und `AUR_EMAIL`: Autor der AUR-Commits (ohne sie `github-actions[bot]`)
    - Variable `AUR_PUBLISH`: `true`
-   - optional Variablen `AUR_COMMIT_NAME` und `AUR_COMMIT_EMAIL` als Autor der AUR-Commits (sonst `github-actions[bot]`)
+
+   Die drei Secrets heißen wie im AUR-Workflow von mdnotes; dieselben Werte und derselbe Schlüssel gehen auch hier, solange beide Pakete zum selben AUR-Konto gehören.
 
 Lokal ohne Push prüfen (Arch Linux): `packaging/aur/publish.sh strax-bin 0.1.0 --dry-run`.
 

@@ -13,8 +13,8 @@
 #   --dry-run  everything except the push
 #
 #   AUR_SSH_PRIVATE_KEY  private key of the AUR account (not for --dry-run)
-#   AUR_COMMIT_NAME      author of the AUR commit (optional)
-#   AUR_COMMIT_EMAIL
+#   AUR_USERNAME         author of the AUR commit (optional; the same
+#   AUR_EMAIL            secrets as in the AUR workflow of mdnotes)
 #
 # Started as root (in the container), it installs the tools, creates a
 # build user and runs itself again as that user: makepkg refuses root.
@@ -30,7 +30,7 @@ if [ "$(id -u)" = 0 ]; then
     id builder > /dev/null 2>&1 || useradd --create-home builder
     echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
     exec sudo --user=builder \
-        --preserve-env=AUR_SSH_PRIVATE_KEY,AUR_COMMIT_NAME,AUR_COMMIT_EMAIL \
+        --preserve-env=AUR_SSH_PRIVATE_KEY,AUR_USERNAME,AUR_EMAIL \
         "$0" "$@"
 fi
 
@@ -90,8 +90,8 @@ cp PKGBUILD .SRCINFO "$work/aur/"
 cd "$work/aur"
 git add PKGBUILD .SRCINFO
 release=$(sed -n 's/^pkgrel=//p' PKGBUILD)
-git -c user.name="${AUR_COMMIT_NAME:-github-actions[bot]}" \
-    -c user.email="${AUR_COMMIT_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}" \
+git -c user.name="${AUR_USERNAME:-github-actions[bot]}" \
+    -c user.email="${AUR_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}" \
     commit --quiet --message "Update to $version-$release"
 git show --stat HEAD
 

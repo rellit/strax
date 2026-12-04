@@ -41,8 +41,8 @@ jobs:
         shell: bash
         env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          AUR_COMMIT_NAME: ${{ vars.AUR_COMMIT_NAME }}
-          AUR_COMMIT_EMAIL: ${{ vars.AUR_COMMIT_EMAIL }}
+          AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
+          AUR_EMAIL: ${{ secrets.AUR_EMAIL }}
         run: packaging/aur/publish.sh "${{ matrix.package }}" "${TAG#v}"
 
   winget:
