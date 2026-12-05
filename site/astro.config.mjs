@@ -7,6 +7,8 @@ import { defineConfig, passthroughImageService } from "astro/config";
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 
 export default defineConfig({
+  // The Pages workflow passes the real address with --site and --base
+  // (rellit.github.io/strax until the domain is set up).
   site: "https://strax-edit.dev",
   // Images are prepared by hand and served as they are. The default
   // service would need sharp, whose libvips binaries are LGPL.

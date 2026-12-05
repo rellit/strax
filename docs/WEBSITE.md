@@ -1,6 +1,6 @@
 # Website
 
-`strax-edit.dev` ist eine einzelne Seite, gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework, nur ein Skript von wenigen Zeilen; die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
+Die Website ist eine einzelne Seite, gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages: zuerst unter `rellit.github.io/strax`, sobald die Domain eingerichtet ist unter `strax-edit.dev`. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework, nur ein Skript von wenigen Zeilen; die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
 
 ## Gestaltung
 
@@ -27,7 +27,7 @@ Abweichungen vom Entwurf:
 | `site/src/data/release.ts` | neuestes veröffentlichtes Release über die GitHub-API: Version, Datum, Release-Seite, Download-Adressen |
 | `site/src/data/repository.ts` | Adresse des Repositorys aus `Cargo.toml` (`[workspace.package] repository`) |
 | `site/src/data/measurements.ts` | die Messwerte der Tabelle |
-| `site/astro.config.mjs` | Adresse der Seite, Bilder unverändert ausliefern, Zugriff auf Dateien außerhalb von `site/` |
+| `site/astro.config.mjs` | Adresse der Seite für lokale Builds, Bilder unverändert ausliefern, Zugriff auf Dateien außerhalb von `site/` |
 
 Logo, App-Symbol und Bildschirmfoto liest die Seite aus `assets/` und `docs/images/`; es gibt keine Kopien unter `site/`.
 
@@ -55,13 +55,23 @@ Beim Bauen fragt die Seite GitHub nach dem neuesten Release, ohne Anmeldung (60 
 
 Pull Requests mit Änderungen an der Seite bauen sie nur, ohne zu veröffentlichen.
 
-## Einmalig einrichten
+Die Adresse fragt der Workflow bei GitHub ab (`actions/configure-pages`) und gibt sie Astro mit `--site` und `--base`: ohne eigene Domain `https://rellit.github.io` mit Pfad `/strax`, mit Domain `https://strax-edit.dev` ohne Pfad. Links, Bilder und Schriften der Seite folgen dem Pfad. Wird die Domain eingetragen, genügt ein neuer Lauf; im Code ändert sich nichts.
+
+## Einrichten
 
 Die Schritte kann nur Tim erledigen; sie brauchen die Rechte am Repository und am Domain-Anbieter.
 
-1. **Quelle:** im Repository unter *Settings › Pages › Build and deployment › Source* „GitHub Actions“ wählen.
-2. **Domain bestätigen** (empfohlen, verhindert, dass ein fremdes Repository die Domain übernimmt): in den eigenen Kontoeinstellungen unter *Settings › Pages* die Domain `strax-edit.dev` hinzufügen. GitHub nennt einen TXT-Eintrag; ihn beim Domain-Anbieter anlegen, *Verify* drücken und den Eintrag stehen lassen.
-3. **DNS** beim Domain-Anbieter für `strax-edit.dev`:
+### Zuerst: `rellit.github.io/strax`
+
+1. Im Repository unter *Settings › Pages › Build and deployment › Source* „GitHub Actions“ wählen. Einen Branch oder Ordner gibt es bei dieser Quelle nicht; was veröffentlicht wird, bestimmt der Workflow.
+2. Den Workflow laufen lassen: Er startet bei einem Push auf `main`, der die Seite ändert, oder von Hand unter *Actions › Website › Run workflow*.
+
+Läuft der Workflow auf `main`, bevor Pages eingeschaltet ist, scheitert er im Schritt „Pages address“; nach Schritt 1 genügt *Run workflow*.
+
+### Später: `strax-edit.dev`
+
+1. **Domain bestätigen** (empfohlen, verhindert, dass ein fremdes Repository die Domain übernimmt): in den eigenen Kontoeinstellungen unter *Settings › Pages* die Domain `strax-edit.dev` hinzufügen. GitHub nennt einen TXT-Eintrag; ihn beim Domain-Anbieter anlegen, *Verify* drücken und den Eintrag stehen lassen.
+2. **DNS** beim Domain-Anbieter für `strax-edit.dev`:
 
    | Name | Typ | Wert |
    | --- | --- | --- |
@@ -70,9 +80,9 @@ Die Schritte kann nur Tim erledigen; sie brauchen die Rechte am Repository und a
    | `www` | CNAME | `rellit.github.io` |
 
    Andere A-, AAAA- oder ALIAS-Einträge für `@` entfernen, sonst bekommt die Seite kein Zertifikat. Mit `www` leitet GitHub `www.strax-edit.dev` auf `strax-edit.dev` um. Adressen Stand 5. Dezember 2026, vor dem Eintragen mit der GitHub-Hilfe „Managing a custom domain for your GitHub Pages site“ vergleichen.
-4. **Domain eintragen:** im Repository unter *Settings › Pages › Custom domain* `strax-edit.dev` eintragen und speichern. Eine Datei `CNAME` braucht es nicht; beim Veröffentlichen über einen Workflow ignoriert GitHub sie.
+3. **Domain eintragen:** im Repository unter *Settings › Pages › Custom domain* `strax-edit.dev` eintragen und speichern. Eine Datei `CNAME` braucht es nicht; beim Veröffentlichen über einen Workflow ignoriert GitHub sie.
+4. **Neu bauen:** *Actions › Website › Run workflow*. Danach verweisen Links, Bilder und Vorschau-Angaben der Seite auf `strax-edit.dev`.
 5. **HTTPS:** sobald GitHub das Zertifikat ausgestellt hat (bis zu einem Tag nach dem DNS-Eintrag), *Enforce HTTPS* einschalten. `.dev` steht auf der HSTS-Preload-Liste der Browser: Bis das Zertifikat da ist, öffnet kein Browser die Seite, auch nicht über HTTP.
-6. **Erster Lauf:** *Actions › Website › Run workflow* auf `main`.
 
 ## Pflegen
 
@@ -84,4 +94,4 @@ Die Schritte kann nur Tim erledigen; sie brauchen die Rechte am Repository und a
 ## Was nur Tim prüfen kann
 
 - Optik im echten Browser auf Windows, macOS und einem Telefon, besonders das überlappende Bildschirmfoto bei 1140 bis 1440 px Breite und die Markierung der Download-Zeile auf jedem System.
-- Ob die Domain nach den Schritten oben mit gültigem Zertifikat unter `strax-edit.dev` und `www.strax-edit.dev` erscheint.
+- Ob die Seite unter `rellit.github.io/strax` vollständig erscheint und später mit gültigem Zertifikat unter `strax-edit.dev` und `www.strax-edit.dev`.

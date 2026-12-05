@@ -40,7 +40,9 @@ const neverList = [
   "a terminal or a browser",
 ];
 
-const canonical = new URL("/", Astro.site);
+// "/" on its own domain, "/strax/" as a project page on github.io.
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const canonical = new URL(base, Astro.site);
 const previewImage = new URL(screenshot.src, Astro.site);
 ---
 
@@ -87,7 +89,7 @@ const previewImage = new URL(screenshot.src, Astro.site);
   <body>
     <div class="desk">
       <nav class="menubar" aria-label="Main">
-        <a href="/" class="home"><img src={markUrl} alt="" />Strax</a>
+        <a href={base} class="home"><img src={markUrl} alt="" />Strax</a>
         <a href={releasePage}>Download</a>
         <a href="#measured">Measured</a>
         <a href="#never">Never</a>
@@ -271,7 +273,7 @@ const previewImage = new URL(screenshot.src, Astro.site);
           <a href="#never" class="tab">never.txt</a>
         </nav>
         <span class="taskbar-note">
-          Measured on Linux · Windows and macOS built by CI, not yet tried by people · <a href="/licenses.txt">Licenses</a>
+          Measured on Linux · Windows and macOS built by CI, not yet tried by people · <a href={`${base}licenses.txt`}>Licenses</a>
         </span>
       </footer>
     </div>

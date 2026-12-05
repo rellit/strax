@@ -147,7 +147,7 @@ Die 14 mitgelieferten Themes (docs/DESIGN.md, „Mitgelieferte Themes“) übern
 
 ## Website (`site/`, nicht im Programm)
 
-Die Website `strax-edit.dev` (`docs/WEBSITE.md`) ist eine eigene npm-Anwendung. Nichts davon kommt ins Programm; ausgeliefert wird nur, was `npm run build` nach `site/dist` schreibt: HTML, eingebettetes CSS, ein Skript von wenigen Zeilen, die zwei Schriften, Logo und Bildschirmfoto. Versionen stehen fest in `site/package.json` und `site/package-lock.json`. Node.js mindestens 22.23.4 (Vorgabe von Astro).
+Die Website (`docs/WEBSITE.md`) ist eine eigene npm-Anwendung. Nichts davon kommt ins Programm; ausgeliefert wird nur, was `npm run build` nach `site/dist` schreibt: HTML, eingebettetes CSS, ein Skript von wenigen Zeilen, die zwei Schriften, Logo und Bildschirmfoto. Versionen stehen fest in `site/package.json` und `site/package-lock.json`. Node.js mindestens 22.23.4 (Vorgabe von Astro).
 
 | Paket | Lizenz | Zweck | Größe |
 | --- | --- | --- | --- |
