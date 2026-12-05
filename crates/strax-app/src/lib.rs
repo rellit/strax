@@ -5,6 +5,7 @@ pub mod appearance;
 pub mod compare;
 pub mod dialog_focus;
 pub mod display;
+pub mod extension_thread;
 pub mod file_tree;
 pub mod find_in_files;
 pub mod folders;

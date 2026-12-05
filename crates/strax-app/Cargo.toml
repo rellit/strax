@@ -39,6 +39,7 @@ objc2-app-kit.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+wat.workspace = true
 
 [lints]
 workspace = true

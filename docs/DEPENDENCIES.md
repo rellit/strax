@@ -69,6 +69,8 @@ Das spart 3 263 608 Bytes Syntax (−29 %); Grammatiken übersetzen 18–25 % la
 
 Der Extension-Host (`strax_core::extension`, `docs/EXTENSIONS.md`) braucht keine neue Abhängigkeit. Er nutzt dasselbe wasmtime mit Winch wie die Grammatiken, aber eine eigene Engine: nur sie zählt Fuel (`consume_fuel`), das Rechenbudget je Aufruf; die Grammatiken bezahlen dafür nichts. Die Engine entsteht erst, wenn jemand eine Ansicht öffnet (0,2 ms), das Modul wird dann übersetzt (Hex: 7 ms). Größe: siehe M18 unter „strax-app“.
 
+Nur für Tests nutzt auch strax-app wat (wie oben): Die Tests des Extension-Threads (`crates/strax-app/tests/extension_thread.rs`) schreiben ihre Testmodule als WebAssembly-Text in einen temporären Ordner. Nicht im Programm.
+
 ## strax-app (Oberfläche)
 
 | Crate | Lizenz | Zweck | Größe / Startzeit |
