@@ -13,6 +13,13 @@ use strax_app::update::{
 };
 
 const ARCH: &str = std::env::consts::ARCH;
+/// An architecture that is not the one running the tests, for a package the
+/// update must not pick.
+const OTHER_ARCH: &str = if cfg!(target_arch = "aarch64") {
+    "x86_64"
+} else {
+    "aarch64"
+};
 
 fn version(text: &str) -> Version {
     Version::parse(text).expect("a valid version")
@@ -24,7 +31,7 @@ fn sum(digit: char) -> String {
 
 fn checksums(version: &str) -> String {
     [
-        format!("{}  strax-{version}-linux-aarch64.AppImage", sum('a')),
+        format!("{}  strax-{version}-linux-{OTHER_ARCH}.AppImage", sum('a')),
         format!("{}  strax-{version}-linux-{ARCH}.AppImage", sum('b')),
         format!("{}  strax-{version}-linux-{ARCH}.tar.xz", sum('c')),
         format!("{}  strax-{version}-macos-universal.dmg", sum('d')),
