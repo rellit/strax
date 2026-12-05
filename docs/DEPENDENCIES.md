@@ -165,6 +165,8 @@ Die Lizenztexte beider Schriften liefert die Seite unter `/licenses.txt` mit (`s
 | sharp mit `@img/sharp-libvips-*` | Apache-2.0, libvips LGPL-3.0-or-later | optionale Abhängigkeit von Astro, wird mit installiert | ungenutzt: `astro.config.mjs` stellt den Bilddienst auf `passthroughImageService`, Bilder gehen unverändert in die Seite |
 | lru-cache, sax, common-ancestor-path | BlueOak-1.0.0 | über unstorage, svgo, @astrojs/vite-plugin-astro | freizügig (wie MIT mit Patentklausel), steht aber nicht in der Liste aus `CLAUDE.md`. Nur beim Bauen |
 
+**Ausnahme von der Lizenzregel (Tim, 5. Dezember 2026):** Diese Pakete laufen nur beim Bauen der Website und kommen weder in den Editor noch in die ausgelieferte Seite; deshalb dürfen sie außerhalb der Liste aus `CLAUDE.md` liegen. Für alles, was die Seite ausliefert (Schriften, Bilder, eigener Code), gilt die Regel weiter.
+
 `cargo-deny` sieht die npm-Pakete nicht; eine eigene Prüfung in der CI gibt es dafür nicht. Wer `site/package-lock.json` aktualisiert, prüft die Lizenzen erneut.
 
 ## Release-Profil

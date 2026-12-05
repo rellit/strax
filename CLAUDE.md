@@ -52,6 +52,7 @@ iced, ropey, encoding_rs, memmap2. Später: tree-sitter, notify, regex.
 Jede neue Abhängigkeit wird in `docs/DEPENDENCIES.md` mit Zweck und Größen-/Startzeit-Einfluss begründet. Im Zweifel keine Abhängigkeit.
 
 Lizenzen: Strax selbst ist MIT. Abhängigkeiten nur mit freizügiger Lizenz (MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense; Schriften OFL-1.1), nie Copyleft (GPL, LGPL, AGPL, MPL, EUPL, CDDL) und nie ohne Lizenzangabe. Bei Wahlmöglichkeit gilt MIT. `cargo-deny` in der CI setzt das durch. Begründung: `docs/KONZEPT-LANG.md`, Abschnitt „Lizenzen der Abhängigkeiten“.
+Ausnahme (Tim, 5. Dezember 2026): Werkzeuge, die nur die Website in `site/` bauen, dürfen andere Lizenzen haben, weil nichts davon in den Editor oder in die ausgelieferte Seite kommt; sie stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
 
 ## Arbeitsweise
 
