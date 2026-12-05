@@ -182,6 +182,16 @@ Gemessen am 3. Dezember 2026 unter Linux (x86_64) mit dem Platzhalter-Fenster au
 
 Die Wirkung auf die Startzeit misst Z6 mit dem echten Editor.
 
+**regex-syntax und notify auf Größe optimiert (5. Dezember 2026):** Mit der Update-Prüfung (Commits 09c4c44 bis 9d40a2b) wuchs das Programm in der CI unter Linux um 99 680 Bytes auf 23 044 952 Bytes und damit über die Grenze von 23 MB, die der CI-Job „Binary size“ prüft. Seitdem übersetzt das Release-Profil auch regex-syntax und notify mit `opt-level = "s"` (wie wasmtime, siehe „Auf Größe optimiert“ unter strax-core). Beide liegen weder auf dem Weg zum ersten Bild noch beim Tippen: regex-syntax liest nur Muster (Suche, `.gitignore`, Abfragen der Grammatiken), das eigentliche Suchen machen regex-automata und aho-corasick, die bei `opt-level = 3` bleiben; notify reicht nur Dateiänderungen weiter, auf die Strax ohnehin 150 ms Ruhe wartet. Gemessen unter Linux x86_64, Rust 1.100.1, Release, je Variante eigener Build aus demselben Arbeitsordner (Stand 1895236 plus diese Änderung):
+
+| | vorher | regex-syntax und notify mit `"s"` |
+| --- | ---: | ---: |
+| `strax` (Bytes) | 23 028 256 | 22 864 864 (−163 392) |
+| Start bis editierbar, warm, 100 KB, Software auf Xvfb, Median aus 3 × 20 Läufen abwechselnd (ms) | 25,6 / 24,6 / 25,4 | 25,9 / 25,5 / 25,1 |
+| Muster übersetzen (`RegexBuilder::build`), Text / `\b(fn\|let\|const)\s+(\w+)\s*=` / Unicode-Klassen, bester Median aus 3 × 201 Läufen (µs) | 87 / 279 / 796 | 89 / 287 / 818 |
+
+Die Startzeit (`cargo xtask bench-startup --renderer software --runs 20 --no-build --binary …`) unterscheidet sich nur im Rauschen; ein Suchmuster übersetzt 2–3 % langsamer, um höchstens 22 µs. Das Muster-Übersetzen ist mit einem eigenen Testprogramm gemessen (regex 1.13.2 mit denselben Features und demselben Release-Profil, regex-syntax mit `opt-level = 3` bzw. `"s"`). Die CI baute dasselbe Programm bisher 16 696 Bytes größer als dieser Arbeitsordner, dort sind also rund 22,88 MB zu erwarten. Nicht eigens gemessen: die Verarbeitung von Dateiereignissen in notify.
+
 ## Debug- und Test-Profil
 
 Abhängigkeiten werden auch im Debug-Build mit `opt-level = 2` übersetzt, damit der Editor beim Entwickeln flüssig bleibt, und nur mit Zeilentabellen als Debug-Information (`debug = "line-tables-only"` für `[profile.dev.package."*"]`; das Test-Profil erbt das). Backtraces nennen auch in Abhängigkeiten weiter Datei und Zeile; Variablen von Abhängigkeiten zeigt ein Debugger nicht mehr. Die eigenen Crates behalten die volle Debug-Information.
