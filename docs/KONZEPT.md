@@ -113,7 +113,6 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 - **Phase 1 – v0.1 (täglich nutzbar):** die Must-haves oben; Oberfläche nach `docs/DESIGN.md` (Menüband, Datei-Menü, Tabs oben/links/rechts); dazu mehrere Fenster, Single-Instance; tree-sitter für 20 Sprachen; Suchen/Ersetzen mit Regex; Undo/Redo, Absturz-Wiederherstellung; Ordner öffnen, Dateibaum, Schnellöffnen; Einstellungen als TOML; erste Fassung der README.
 - **Phase 2 – v0.2:** Extension-API; Git (Diff nutzt die Vergleichsansicht); Hex-Ansicht/-Bearbeitung; SSH/SFTP.
 - **Phase 3 – v1.0:** Dateien > 1 GB, lange Zeilen; IME; Barrierefreiheit; Installer (winget, Homebrew, Flatpak, AUR); Updates (abschaltbar).
-- **Nie:** Sprachserver, Debugger, KI, Marktplatz.
 
 ## Entscheidungen
 
@@ -127,7 +126,6 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 - Menüband-Kandidaten (3. Dezember 2026): alle freigegeben (Zeilen, Kommentare, Text-Werkzeuge, Umwandeln, In Dateien suchen, Makros)
 - Zeilenumbruch und abschaltbare Zeilennummern (3. Dezember 2026): nicht freigegeben, entfallen
 - Schrift (3. Dezember 2026): JetBrains Mono (OFL-1.1) wird mitgeliefert; vor dem ersten Bild werden keine Systemschriften durchsucht (Patch an iced_graphics), Begründung in `docs/SPIKE-REPORT.md`
-- Browser-Ersatz (5. Dezember 2026): kein Nicht-Ziel mehr; ein Texteditor wird so wenig zum Browser wie zu CAD oder Videoschnitt, der Punkt war überflüssig
 - Terminal (5. Dezember 2026): kein Nicht-Ziel mehr. Eine Terminalsicht folgt als nächster Schritt; sie ist für Entwickler sinnvoll und darf keine Startzeit kosten
 - Titelleiste (4. Dezember 2026): eigene; die Kopfzeile mit den Menüband-Reitern ist die Titelleiste, unter macOS mit der Ampel des Systems. Grenzen in `docs/DESIGN.md`, „Eigene Titelleiste“
 

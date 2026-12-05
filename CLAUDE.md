@@ -45,10 +45,9 @@ Zahlen werden gemessen, nicht geschätzt. Behauptungen über Performance immer m
 
 ## Technik
 
-Rust stable, Edition 2024. Bausteine (aktuelle Versionen beim Hinzufügen per `cargo search` prüfen):
-iced, ropey, encoding_rs, memmap2. Später: tree-sitter, notify, regex.
+Rust stable, Edition 2024.
 
-Jede neue Abhängigkeit wird in `docs/DEPENDENCIES.md` mit Zweck und Größen-/Startzeit-Einfluss begründet. Im Zweifel keine Abhängigkeit.
+Jede neue Abhängigkeit wird in `docs/DEPENDENCIES.md` mit Zweck und Größen-/Startzeit-Einfluss begründet; ihre aktuelle Version beim Hinzufügen per `cargo search` prüfen. Im Zweifel keine Abhängigkeit.
 
 Lizenzen: Strax selbst ist MIT. Abhängigkeiten nur mit freizügiger Lizenz (MIT, Apache-2.0, BSD-2/3-Clause, ISC, Zlib, BSL-1.0, Unicode-3.0, CC0-1.0, Unlicense; Schriften OFL-1.1), nie Copyleft (GPL, LGPL, AGPL, MPL, EUPL, CDDL) und nie ohne Lizenzangabe. Bei Wahlmöglichkeit gilt MIT. `cargo-deny` in der CI setzt das durch. Begründung: `docs/KONZEPT-LANG.md`, Abschnitt „Lizenzen der Abhängigkeiten“.
 Ausnahme (Tim, 5. Dezember 2026): Werkzeuge, die nur die Website in `site/` bauen, dürfen andere Lizenzen haben, weil nichts davon in den Editor oder in die ausgelieferte Seite kommt; sie stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
@@ -59,7 +58,6 @@ Ausnahme (Tim, 5. Dezember 2026): Werkzeuge, die nur die Website in `site/` baue
 - Vor jedem Commit: `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, `cargo test --all`.
 - Kern-Logik testgetrieben: erst Test, dann Implementierung.
 - Kein `unsafe` ohne Kommentar, der die Notwendigkeit begründet.
-- Kleine, thematische Commits. Nach jedem abgeschlossenen Zwischenziel aus `GOAL.md`: Checkbox dort abhaken und committen.
 - Nicht raten bei APIs von iced/wgpu: Dokumentation bzw. Quellcode der verwendeten Version prüfen, die Versionen ändern sich häufig.
 - Plattformen: entwickelt wird auf Windows. macOS und Linux werden über GitHub Actions geprüft.
 
@@ -72,7 +70,7 @@ Ausnahme (Tim, 5. Dezember 2026): Werkzeuge, die nur die Website in `site/` baue
 - Fehler: im Kern eigene Fehlertypen mit `Display`, keine Panics. `unwrap`/`expect` nur in Tests oder mit Kommentar, warum der Fall nicht eintreten kann. Die Oberfläche zeigt Fehler als Meldung, sie stürzt nicht ab.
 - Tests heißen nach dem erwarteten Verhalten (`mixed_line_endings_survive_a_save`), nicht nach der Funktion (`test_save`). Ein Test prüft eine Sache.
 - Keine toten Codepfade, keine auskommentierten Blöcke, keine `TODO` ohne Verweis auf `GOAL.md` oder ein Issue.
-- Abhängigkeiten nur nach den Regeln unter „Technik“; `use` gruppiert nach `std`, externe Crates, eigene Module.
+- `use` gruppiert nach `std`, externe Crates, eigene Module.
 
 ## Commits
 
@@ -90,7 +88,7 @@ Co-Authored-By: …
 - **Teil** ist der betroffene Bereich, klein geschrieben: der Crate oder ein fester Bereich, bei Bedarf mit Unterbereich, z. B. `[core]`, `[core/diff]`, `[app/ribbon]`, `[xtask]`, `[ci]`, `[docs]`, `[deps]`. Betrifft ein Commit mehrere Bereiche, gilt der wichtigste; sind es gleichwertig mehrere, mit Komma: `[core, app]`.
 - **Kurzbeschreibung:** Englisch, Imperativ, höchstens 60 Zeichen, kein Punkt am Ende („Detect encodings with chardetng“).
 - **Lange Beschreibung:** Englisch, Pflicht außer bei trivialen Änderungen (Tippfehler). Sagt, warum die Änderung nötig ist und was sie bewirkt, nicht Zeile für Zeile, was geändert wurde. Messwerte mit Methode.
-- Ein Commit = ein Thema. Formatierung, Umbenennungen und Verhaltensänderungen nicht mischen.
+- Kleine Commits, ein Commit = ein Thema. Formatierung, Umbenennungen und Verhaltensänderungen nicht mischen.
 - Zwischenziel aus `GOAL.md` erreicht: Checkbox und Fortschrittsnotiz im selben Commit.
 
 ## Was nur Tim prüfen kann

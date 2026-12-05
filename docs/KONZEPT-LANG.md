@@ -37,8 +37,6 @@ Das Kernversprechen ist messbar: Doppelklick auf eine Datei, und nach unter 150 
 | Datei mit 1 GB | öffnet, scrollt flüssig, wird stufenweise geladen | Log-Datei |
 | Programmgröße | unter 20 MB | Installer ohne Extensions |
 
-Vergleichswert zur Einordnung: Zed startet laut Tests in etwa 0,6 s, VS Code in etwa 1,3 s ([WebProNews](https://web.archive.org/web/20260501014359/https://www.webpronews.com/zed-hits-1-0-atom-creators-deliver-rust-powered-editor-that-challenges-vs-codes-dominance/)).
-
 ### Sind die Ziele auf Windows und Linux erreichbar?
 
 **Windows: ja, wenn das erste Bild per Software kommt.** Der Engpass ist nicht Rust, sondern das Hochfahren der Grafikschnittstelle.
@@ -55,8 +53,6 @@ Vergleichswert zur Einordnung: Zed startet laut Tests in etwa 0,6 s, VS Code in 
 | AppImage | Abbild wird per FUSE eingehängt und beim Lesen entpackt; braucht FUSE auf dem System ([Vergleich](https://botmonster.com/self-hosting/flatpak-vs-snap-vs-appimage-definitive-linux-packaging-comparison/)) | angeboten als portable Variante, Aufschlag messen und dokumentieren |
 | Flatpak | Sandbox wird bei jedem Aufruf aufgebaut, auch wenn nur ein Pfad an die laufende Instanz geht; Dateizugriff außerhalb der Freigaben nur über Portale | angeboten, mit Hinweis auf langsameren Start |
 | Snap | Abbild wird eingehängt, gilt als langsamstes der drei Formate ([Analyse](https://users.aalto.fi/~ltuuri/apu/flatpak/)) | nicht anbieten |
-
-Bei einem kleinen Programm ohne mitgelieferte Bibliotheken fällt der AppImage-Aufschlag geringer aus als bei Electron-Apps. Die genaue Zahl liefert erst die Messung im Spike.
 
 ## Rendering: CPU oder GPU, und wann wofür
 
@@ -114,8 +110,6 @@ Strax soll auch in VMs und über Remote Desktop schnell sein. Das löst der Soft
 - **Nur zeichnen, was sich ändert (Damage Tracking):** Tippt man ein Zeichen, wird nur diese Zeile neu gezeichnet und übertragen, nicht das ganze Fenster. Das spart in VMs CPU und bei Remote Desktop Bandbreite.
 - **Remote-Modus:** keine Animationen, kein weiches Scrollen, kein Cursor-Blinken. Jede Animation erzeugt sonst einen Strom von Bildern übers Netz.
 
-Das ist kein Extra-Aufwand: Der Software-Renderer existiert ohnehin als Fallback (vorheriger Abschnitt).
-
 ### Fall 2: Dateien auf einem anderen Rechner bearbeiten
 
 Strax läuft lokal, die Datei liegt auf einem Server. Dafür gibt es zwei Ansätze:
@@ -131,7 +125,7 @@ WSL unter Windows braucht nichts Besonderes: Pfade wie `\\wsl$\Ubuntu\home\...` 
 
 ### Warum „optional“ hier wirklich optional bedeutet
 
-In Rust lassen sich Programmteile beim Kompilieren ein- und ausschalten (sogenannte Cargo Features). Die SSH-Funktion ist eine Extension, die erst geladen wird, wenn man einen SSH-Pfad öffnet. Wer sie nie nutzt, zahlt weder Startzeit noch Speicher dafür.
+Die SSH-Funktion ist eine Extension, die erst geladen wird, wenn man einen SSH-Pfad öffnet. Wer sie nie nutzt, zahlt weder Startzeit noch Speicher dafür.
 
 ## Technik-Stack
 
@@ -157,7 +151,6 @@ Strax wird in Rust geschrieben, mit iced als Oberfläche, weil iced beide Render
 | Git (Extension) | gix | reines Rust, kein externes git nötig |
 | SSH (Extension) | russh | reines Rust, SFTP-Unterstützung |
 | Extensions | WebAssembly (wasmi) | abgeschottet, plattformunabhängig, klein |
-| Lizenz | MIT | kurz, maximal offen; Abhängigkeiten siehe nächster Abschnitt |
 
 ### Warum nicht Java, Electron oder Zeds GPUI
 
@@ -615,10 +608,6 @@ Ziel: beweisen, dass die Startzeit erreichbar ist, bevor Funktionen gebaut werde
 - Installer und Paketquellen: winget, Homebrew, Flatpak, AUR
 - automatische Updates (abschaltbar)
 
-### Bewusst nicht auf der Roadmap
-
-Sprachserver, Debugger, KI-Funktionen, Extension-Marktplatz.
-
 ## Akzeptanzkriterien und Arbeitsweise mit Claude Code
 
 Claude Code arbeitet gegen prüfbare Kriterien, nicht gegen Beschreibungen. Jedes Feature bekommt vor dem Bauen eine kurze Spezifikation mit Kriterien, die ein Test oder eine Messung entscheidet.
@@ -673,22 +662,16 @@ Kriterien für die erste Fassung:
 - [ ] Jede Zahl in der README stammt aus einer Ergebnisdatei unter `docs/`.
 - [ ] Die Befehle aus „Build from source“ laufen in der CI auf allen drei Systemen.
 - [ ] Alle Links funktionieren (Linkprüfung in der CI).
-- [ ] Der Projektname steht nur an Stellen, die bei einer Umbenennung in einem Durchgang mitgeändert werden.
 
 ## Offene Entscheidungen
 
-- [x] **Name:** Strax (entschieden 3. Dezember 2026).
-  - Verworfen: Gazelle (Crate `gazelle` vergeben, Bazel-Tool und Dart-Framework gleichen Namens, Domains belegt), Strax (strax.io/.info/.app belegt), Osmia und Bower (.io/.app/.dev belegt), Dikdik (Dating-App), Ondatra (Google-Testframework).
-  - Kandidaten mit freien Domains (Stand 1. Dezember 2026): **Osmi** (osmi.app, osmi.dev frei; von Osmia, Mauerbiene), **Bibr** (bibr.app frei; Biber, „editiert“ seine Landschaft).
-  - Regel für neue Kandidaten: höchstens 5 Buchstaben.
-  - Befehl: Name ohne Kurzform. `si` ist tabu (PowerShell-Alias für `Set-Item`), `su` ebenso.
+- [x] **Name:** Strax (entschieden 3. Dezember 2026; vorher Arbeitstitel „Suni“).
 - [x] Lizenz: MIT
-- [x] Hosting: GitHub (Umzug später möglich)
+- [x] Hosting: GitHub
 - [x] Design: Themes, Icons und Logo entstehen mit Claude Design
 - [x] **Design-Dokument:** `docs/DESIGN.md` (3. Dezember 2026). Gewählt ist Entwurf D „Fokus + Menüband“: ruhige Optik, Menüband statt Menüleiste, Tabs oben, links oder rechts, keine Dateiliste neben den Tabs.
 - [x] **Dateibaum:** eigene Spalte, standardmäßig geschlossen und umschaltbar (entschieden 3. Dezember 2026).
 - [x] **Menüband-Kandidaten:** freigegeben sind Zeilen und Kommentare, Text-Werkzeuge und Umwandeln, In Dateien suchen, Makros; Zeilenumbruch und abschaltbare Zeilennummern entfallen (entschieden 3. Dezember 2026, Liste in `docs/DESIGN.md`).
-- [x] **Browser-Ersatz:** kein Nicht-Ziel mehr (entschieden 5. Dezember 2026). Ein Texteditor wird so wenig zum Browser wie zu CAD oder Videoschnitt; der Punkt war überflüssig.
 - [x] **Terminal:** kein Nicht-Ziel mehr (entschieden 5. Dezember 2026). Eine Terminalsicht folgt als nächster Schritt: Für Entwickler ist sie sinnvoll, und sie darf keine Startzeit kosten.
 - [x] **Titelleiste:** eigene Kopfzeile mit Menüband-Reitern als Titelleiste, unter macOS mit der Ampel des Systems (entschieden 4. Dezember 2026; mit M10 zunächst native, Grenzen in `docs/DESIGN.md`, „Eigene Titelleiste“).
 - [x] **Lizenzrahmen der Abhängigkeiten:** Strax vollständig MIT, Abhängigkeiten nur freizügig, kein Copyleft, bei Wahlmöglichkeit MIT, geprüft per `cargo-deny` (Details unter „Lizenzen der Abhängigkeiten“). Streng „jede Abhängigkeit nur MIT“ ist mit iced nicht machbar (winit: Apache-2.0, tiny-skia: BSD-3-Clause).
