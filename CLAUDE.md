@@ -33,6 +33,8 @@ Wenn eine Aufgabe nur durch Verletzen eines Nicht-Ziels lösbar scheint: nicht u
 | 100-MB-Datei bis erste Ansicht | < 1 s |
 | Programmgröße (ohne Extensions) | < 20 MB |
 
+Programmgröße: Das Ziel bleibt < 20 MB. Wegen der WebAssembly-Laufzeit für die Grammatiken hat Tim zuerst etwa 23 MB hingenommen und die Grenze am 5. Dezember 2026 auf 30 MB angehoben; darüber scheitert der CI-Job „Binary size“ (30 000 000 Bytes).
+
 Zahlen werden gemessen, nicht geschätzt. Behauptungen über Performance immer mit Messwert und Messmethode.
 
 ## Architektur-Regeln
