@@ -12,6 +12,8 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      # The contact relay has a workflow of its own.
+      - "!site/contact-relay/**"
       - "assets/logo/**"
       - "assets/icon/**"
       - "docs/images/**"
@@ -20,6 +22,8 @@ on:
   pull_request:
     paths:
       - "site/**"
+      # The contact relay has a workflow of its own.
+      - "!site/contact-relay/**"
       - "assets/logo/**"
       - "assets/icon/**"
       - "docs/images/**"
