@@ -5,7 +5,7 @@
 #
 #   BINARY  the release build of the program (strax.exe)
 #   ARCH    x86_64 or aarch64
-#   COMMON  folder with grammars/ and THIRD-PARTY-LICENSES.html (the
+#   COMMON  folder with grammars/, extensions/ and THIRD-PARTY-LICENSES.html (the
 #           "prepare" job of .github/workflows/release.yml)
 #   OUT     folder the packages are written to
 #
@@ -13,11 +13,12 @@
 # from the environment. Runs in Git Bash from the repository root, with
 # 7-Zip and the WiX Toolset 5 (`wix` with WixToolset.UI.wixext) on the PATH.
 #
-# Both packages hold the same folder; the program finds its grammars beside
-# itself (crates/strax-app/src/paths.rs):
+# Both packages hold the same folder; the program finds its grammars and
+# extensions beside itself (crates/strax-app/src/paths.rs):
 #
 #   strax.exe
 #   grammars\
+#   extensions\
 #   LICENSE.txt
 #   THIRD-PARTY-LICENSES.html
 
@@ -45,6 +46,7 @@ root="$work/$name"
 mkdir -p "$root"
 cp "$binary" "$root/$BIN.exe"
 cp -R "$common/grammars" "$root/grammars"
+cp -R "$common/extensions" "$root/extensions"
 cp LICENSE "$root/LICENSE.txt"
 cp "$common/THIRD-PARTY-LICENSES.html" "$root/"
 (cd "$work" && 7z a -tzip -mx=9 -bd "$name.zip" "$name" > /dev/null)

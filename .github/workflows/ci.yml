@@ -74,6 +74,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - name: Install clang and wasm-ld (Linux)
         if: runner.os == 'Linux'
@@ -93,6 +95,8 @@ jobs:
         run: cargo build --release
       - name: Build the grammars
         run: cargo xtask build-grammars
+      - name: Build the extensions
+        run: cargo xtask build-extensions
       - name: Syntax tests on the built grammars
         env:
           STRAX_GRAMMARS: ${{ github.workspace }}/target/grammars

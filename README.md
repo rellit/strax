@@ -149,13 +149,18 @@ clang with the WebAssembly target and wasm-ld:
   `llvm` and `lld` on your `PATH`
 - Windows: `winget install Kitware.CMake LLVM.LLVM`
 
+For the hex view you need Rust's WebAssembly target:
+`rustup target add wasm32-unknown-unknown`.
+
 ```sh
 cargo build --release
 cargo xtask build-grammars
+cargo xtask build-extensions
 ```
 
 The program is `target/release/strax` (`strax.exe` on Windows). It finds the
-grammars in `target/grammars`; without them it works, just without colours.
+grammars in `target/grammars` and the extensions in `target/extensions`;
+without them it works, just without colours and without the hex view.
 CI runs exactly these commands on Windows, macOS and Linux.
 
 Run it with a file, two files to compare, or nothing:

@@ -5,8 +5,8 @@
 
     Version     product version, numbers only (0.2.0 for 0.2.0-rc.1)
     Bin         program name from crates/strax-app/Cargo.toml
-    StageDir    folder with the program, grammars\, LICENSE.txt and
-                THIRD-PARTY-LICENSES.html
+    StageDir    folder with the program, grammars\, extensions\,
+                LICENSE.txt and THIRD-PARTY-LICENSES.html
     IconFile    assets\icon\strax.ico
     LicenseRtf  LICENSE as RTF, for the licence page
 
@@ -67,6 +67,9 @@
         </Component>
         <Directory Id="Grammars" Name="grammars">
           <Files Include="$(var.StageDir)\grammars\**" />
+        </Directory>
+        <Directory Id="Extensions" Name="extensions">
+          <Files Include="$(var.StageDir)\extensions\**" />
         </Directory>
 
         <Component Id="OpenWith">

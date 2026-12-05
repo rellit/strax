@@ -5,7 +5,7 @@
 # usage: packaging/macos/package.sh BINARY_X86_64 BINARY_AARCH64 COMMON OUT
 #
 #   BINARY_*  the release builds for both architectures
-#   COMMON    folder with grammars/ and THIRD-PARTY-LICENSES.html (the
+#   COMMON    folder with grammars/, extensions/ and THIRD-PARTY-LICENSES.html (the
 #             "prepare" job of .github/workflows/release.yml)
 #   OUT       folder the disk image is written to
 #
@@ -15,13 +15,14 @@
 # that Developer ID, and with APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD
 # also notarized; otherwise it gets an ad hoc signature.
 #
-# The bundle; the program finds its grammars in ../Resources/grammars
-# (crates/strax-app/src/paths.rs):
+# The bundle; the program finds its grammars and extensions in
+# ../Resources (crates/strax-app/src/paths.rs):
 #
 #   Strax.app/Contents/Info.plist
 #   Strax.app/Contents/MacOS/strax
 #   Strax.app/Contents/Resources/strax.icns
 #   Strax.app/Contents/Resources/grammars/
+#   Strax.app/Contents/Resources/extensions/
 #   Strax.app/Contents/Resources/LICENSE, THIRD-PARTY-LICENSES.html
 
 set -euo pipefail
@@ -46,8 +47,10 @@ sed -e "s/@BIN@/$BIN/g" -e "s/@VERSION@/$VERSION/g" -e "s/@BUNDLE_VERSION@/${VER
     "$here/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 cp "assets/icon/$BIN.icns" "$app/Contents/Resources/"
-cp -R "$common/grammars" "$app/Contents/Resources/grammars"
-find "$app/Contents/Resources/grammars" -type f -exec chmod 644 {} +
+for resource in grammars extensions; do
+    cp -R "$common/$resource" "$app/Contents/Resources/$resource"
+    find "$app/Contents/Resources/$resource" -type f -exec chmod 644 {} +
+done
 cp LICENSE "$common/THIRD-PARTY-LICENSES.html" "$app/Contents/Resources/"
 
 if [ -n "$identity" ]; then

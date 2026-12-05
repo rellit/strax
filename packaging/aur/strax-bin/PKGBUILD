@@ -42,7 +42,7 @@ sha256sums_aarch64=('SKIP')
 
 package() {
   cd "$_name-$pkgver-linux-$CARCH"
-  # bin/strax finds its grammars in ../share/strax/grammars.
+  # bin/strax finds its grammars and extensions in ../share/strax.
   install -Dm755 "bin/$_name" "$pkgdir/usr/bin/$_name"
   cp -r share "$pkgdir/usr/"
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE THIRD-PARTY-LICENSES.html
