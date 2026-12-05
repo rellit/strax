@@ -26,4 +26,5 @@ pub mod row_window;
 pub mod settings_file;
 pub mod syntax_thread;
 pub mod tabs;
+pub mod terminal;
 pub mod update;

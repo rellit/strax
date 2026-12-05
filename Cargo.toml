@@ -68,6 +68,8 @@ rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal", 
 iced = { version = "0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "x11", "wayland", "advanced", "canvas"] }
 log = "0.4.22"
 libc = "0.2.191"
+# The terminal's emulator (src/terminal.rs in strax-app); see docs/DEPENDENCIES.md.
+vt100 = { version = "0.18.1", default-features = false, features = ["std"] }
 # macOS only: files from the Finder arrive as an Apple Event
 # (crates/strax-app/src/open_documents.rs). The versions rfd pulls in anyway.
 objc2 = "0.6.5"
@@ -83,8 +85,10 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication"] }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
     "Win32_System_ProcessStatus",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",

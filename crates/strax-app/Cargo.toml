@@ -22,6 +22,7 @@ etcetera.workspace = true
 notify.workspace = true
 rfd.workspace = true
 sha2.workspace = true
+vt100.workspace = true
 
 # Process start time and memory for --bench-startup (src/measure.rs).
 [target.'cfg(unix)'.dependencies]
