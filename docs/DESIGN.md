@@ -26,7 +26,7 @@ Begründung in Tims Worten: A ist optisch am schönsten, das Menü aus B wird ge
 3. **Hell und Dunkel sind gleichwertig.** Jede Farbe gibt es in beiden Themes, plus „hoher Kontrast“. Kein Theme ist eine Ableitung zweiter Klasse.
 4. **Auffindbar statt auswendig.** Jede Funktion ist über das Menüband erreichbar und zeigt dort ihr Tastenkürzel. Wer die Kürzel kennt, kann das Menüband einklappen.
 5. **Kein Pixel kostet Startzeit.** Icons sind Vektorpfade im Programm, keine Bilddateien. Nur der sichtbare Menüband-Reiter wird beim Start gelayoutet.
-6. **Nie IDE-Optik.** Keine Aktivitätsleiste, keine Panel-Docks, kein Terminal-Bereich, keine Seitenleiste mit Werkzeugfenstern. Die Prüffrage aus `CLAUDE.md` gilt für jede Fläche.
+6. **Nie IDE-Optik.** Keine Aktivitätsleiste, keine Panel-Docks, keine Seitenleiste mit Werkzeugfenstern. Die Prüffrage aus `CLAUDE.md` gilt für jede Fläche.
 
 ## Fensteraufbau
 

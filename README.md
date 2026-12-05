@@ -122,7 +122,7 @@ These are firm, and they keep Strax fast:
 - an AI editor: no agents, no chat, no AI completion;
 - a host for language servers (LSP);
 - a platform with an extension marketplace;
-- a terminal or browser replacement.
+- a browser replacement.
 
 Every change is checked against one question: does it make start-up slower
 or the interface busier? If it does, it does not belong in the core.
