@@ -1,5 +1,6 @@
 //! Reading the imports of a WebAssembly module, to check a built grammar
-//! asks only for what tree-sitter's Wasm runtime provides.
+//! asks only for what tree-sitter's Wasm runtime provides, and a built
+//! extension only for what Strax gives extensions.
 
 /// Imports tree-sitter's runtime provides to a grammar: the dynamic-linking
 /// values and builtins of `ts_wasm_store__provide_builtin_import`
@@ -49,8 +50,8 @@ pub const ALLOWED_IMPORTS: &[&str] = &[
 const MAGIC: &[u8] = b"\0asm\x01\0\0\0";
 const IMPORT_SECTION: u8 = 2;
 
-/// The names of all imports of the module `bytes`.
-pub fn import_names(bytes: &[u8]) -> Result<Vec<String>, String> {
+/// The imports of the module `bytes`: module and name of each.
+pub fn imports(bytes: &[u8]) -> Result<Vec<(String, String)>, String> {
     let mut reader = Reader {
         bytes,
         at: MAGIC.len(),
@@ -65,8 +66,8 @@ pub fn import_names(bytes: &[u8]) -> Result<Vec<String>, String> {
         let end = reader.at + size;
         if id == IMPORT_SECTION {
             for _ in 0..reader.leb()? {
-                reader.name()?;
-                names.push(reader.name()?);
+                let module = reader.name()?;
+                names.push((module, reader.name()?));
                 reader.import_description()?;
             }
         }
@@ -154,13 +155,16 @@ mod tests {
         module.push(section.len() as u8);
         module.extend_from_slice(&section);
         assert_eq!(
-            import_names(&module),
-            Ok(vec!["malloc".to_string(), "memory".to_string()])
+            imports(&module),
+            Ok(vec![
+                ("env".to_string(), "malloc".to_string()),
+                ("env".to_string(), "memory".to_string())
+            ])
         );
     }
 
     #[test]
     fn a_file_that_is_not_webassembly_is_rejected() {
-        assert!(import_names(b"MZ not wasm").is_err());
+        assert!(imports(b"MZ not wasm").is_err());
     }
 }

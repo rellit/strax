@@ -24,7 +24,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use crate::wasm::{ALLOWED_IMPORTS, import_names};
+use crate::wasm::{ALLOWED_IMPORTS, imports};
 use crate::workspace_root;
 
 /// A query file inside a grammar crate.
@@ -590,10 +590,10 @@ fn compile(
 /// provide: the grammar would compile but never load.
 fn check_imports(module: &Path) -> Result<(), String> {
     let bytes = fs::read(module).map_err(|error| io(module, &error))?;
-    let names =
-        import_names(&bytes).map_err(|message| format!("{}: {message}", module.display()))?;
-    let unknown: Vec<String> = names
+    let imports = imports(&bytes).map_err(|message| format!("{}: {message}", module.display()))?;
+    let unknown: Vec<String> = imports
         .into_iter()
+        .map(|(_, name)| name)
         .filter(|name| !ALLOWED_IMPORTS.contains(&name.as_str()))
         .collect();
     if unknown.is_empty() {

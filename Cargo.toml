@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/strax-core", "crates/strax-app", "crates/strax-testdata", "xtask"]
+members = [
+    "crates/strax-core",
+    "crates/strax-app",
+    "crates/strax-testdata",
+    "extensions/hex",
+    "xtask",
+]
 
 # The binary name lives in crates/strax-app/Cargo.toml ([[bin]] name), because
 # Cargo does not allow [[bin]] in a virtual workspace manifest. Everything else
@@ -110,6 +116,12 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
+
+# Extensions (`cargo xtask build-extensions`): the release settings, small
+# rather than fast, since a view formats only a screen at a time.
+[profile.wasm-extension]
+inherits = "release"
+opt-level = "s"
 
 [profile.release]
 # Trimmed for start-up time and binary size; effect documented in docs/DEPENDENCIES.md.

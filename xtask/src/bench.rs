@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::{testdata_dir, workspace_root};
+use crate::{target_dir, testdata_dir, workspace_root};
 
 /// The file measured unless `--file` says otherwise (docs/spike/GOAL-SPIKE.md: the 100 KB file).
 const DEFAULT_FILE: &str = "utf8-100k.txt";
@@ -323,13 +323,6 @@ pub fn binary_path() -> Result<PathBuf, String> {
     Ok(target_dir()
         .join("release")
         .join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
-}
-
-/// Where cargo builds: `CARGO_TARGET_DIR`, else `target/` in the workspace.
-fn target_dir() -> PathBuf {
-    std::env::var_os("CARGO_TARGET_DIR")
-        .filter(|folder| !folder.is_empty())
-        .map_or_else(|| workspace_root().join("target"), PathBuf::from)
 }
 
 /// Runs `command` through the shell. The binary and the measured file are

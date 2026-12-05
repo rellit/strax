@@ -25,6 +25,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all -- --check
@@ -33,6 +34,16 @@ jobs:
       - name: Test
         # Every test binary runs, so one run shows all failures of a system.
         run: cargo test --all --no-fail-fast
+      - name: Extensions
+        # Built as Strax ships them, then run by the extension host
+        # (GOAL.md, M18).
+        env:
+          STRAX_EXTENSIONS: ${{ github.workspace }}/target/extensions
+        shell: bash
+        run: |
+          cargo clippy -p strax-extension-hex --target wasm32-unknown-unknown -- -D warnings
+          cargo xtask build-extensions
+          cargo test -p strax-core --test built_extensions -- --ignored
       - name: Core has no GUI dependencies
         run: cargo xtask check-core-deps
       - name: Release build
