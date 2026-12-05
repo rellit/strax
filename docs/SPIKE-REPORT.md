@@ -36,7 +36,7 @@ Alle Messungen wiederholt `sh docs/spike/bench-linux.sh`.
 | Tastendruck bis Zeichen sichtbar | < 8 ms (GPU), < 16 ms (Software) | – | nicht gemessen; gemessen ist nur die CPU-Arbeit des Widgets beim Scrollen (41,2 µs je Zeile, p95 46,2 µs) | `scroll` |
 | RAM, eine Datei offen | < 60 MB | Software 24,1 (ASCII) bzw. 109,4 (viele Schriftsysteme); GPU 82,1 bzw. 167,2 | Software erreicht, solange keine Ersatzschriften nötig sind; GPU verfehlt | `software-log-100k`, `software`, `gpu-log-100k`, `gpu` |
 | 100-MB-Datei bis erste Ansicht | < 1 s | Software 278,4 (p95 291,4), GPU 277,2 (p95 299,0) | erreicht | `software-log-100mb`, `gpu-log-100mb` |
-| Programmgröße | < 20 MB | Linux x86_64: 10 582 264 Bytes | erreicht (Linux); Windows und macOS nicht gemessen | Kopf jeder Ergebnisdatei |
+| Programmgröße | < 30 MB | Linux x86_64: 10 582 264 Bytes | erreicht (Linux); Windows und macOS nicht gemessen | Kopf jeder Ergebnisdatei |
 
 RAM ist der Wert direkt nach dem ersten Frame, nicht nach längerem Leerlauf.
 

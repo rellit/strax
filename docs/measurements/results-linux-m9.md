@@ -52,7 +52,7 @@ Ziel „Datei öffnen bei laufender Instanz < 50 ms“: erreicht (Median 18,1 ms
 
 ## Programmgröße
 
-13 410 776 → 14 295 336 Bytes (+884 560, +6,6 %), Linux x86_64, Release. Davon notify 288 856 und rfd 126 696 Bytes (Einzelheiten in `docs/DEPENDENCIES.md`). Ziel „Programmgröße < 20 MB“: erreicht.
+13 410 776 → 14 295 336 Bytes (+884 560, +6,6 %), Linux x86_64, Release. Davon notify 288 856 und rfd 126 696 Bytes (Einzelheiten in `docs/DEPENDENCIES.md`). Ziel „Programmgröße < 30 MB“: erreicht.
 
 ## Was nur Tim prüfen kann
 

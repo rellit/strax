@@ -1,12 +1,12 @@
 # Bericht: Version 0.1 (Phase 1)
 
-Stand: 4. Dezember 2026. Ziel aus `GOAL.md`: **Das Konzept für Version 0.1 ist testbar umgesetzt.** Dieser Bericht sagt je Meilenstein, was gebaut ist, womit jedes Kriterium geprüft ist (Test, Messung) und was offen bleibt. Am Ende steht, was nur Tim prüfen kann, als konkrete Schritte.
+Stand: 4. Dezember 2026; Ziel für die Programmgröße am 5. Dezember 2026 auf < 30 MB angehoben. Ziel aus `GOAL.md`: **Das Konzept für Version 0.1 ist testbar umgesetzt.** Dieser Bericht sagt je Meilenstein, was gebaut ist, womit jedes Kriterium geprüft ist (Test, Messung) und was offen bleibt. Am Ende steht, was nur Tim prüfen kann, als konkrete Schritte.
 
 ## Kurzfassung
 
 - **Alle 15 Meilensteine sind umgesetzt.** `cargo test --all`: 775 Tests grün, 16 ignoriert (Messungen und die Prüfung der gebauten Grammatiken, beide laufen in der CI eigens). `cargo clippy --all-targets -- -D warnings` und `cargo fmt --all -- --check` sauber.
-- **Leistungsziele unter Linux** (Xvfb, Software-Renderer, `docs/measurements/results-linux-v01.md`): Kaltstart 39,5 ms, mit 50 Tabs 41,2 ms, Datei an laufende Instanz 16,0 ms, Tastendruck bis Bild 6,5 ms, 100-MB-Datei 223 ms, Leerlauf mit einer Rust-Datei 37,4 MiB: **erreicht.**
-- **Verfehlt:** Programmgröße 22 658 512 Bytes statt unter 20 MB (WebAssembly-Laufzeit für die Grammatiken; Tim hat etwa 23 MB hingenommen, die CI hält 23 000 000 Bytes als Grenze). Leerlauf-Speicher bei einem Text mit vielen Schriftsystemen 111 MiB RSS, davon 78 MiB gelesene Systemschriften im Dateicache; eigener Speicher 13 MiB.
+- **Leistungsziele unter Linux** (Xvfb, Software-Renderer, `docs/measurements/results-linux-v01.md`): Kaltstart 39,5 ms, mit 50 Tabs 41,2 ms, Datei an laufende Instanz 16,0 ms, Tastendruck bis Bild 6,5 ms, 100-MB-Datei 223 ms, Leerlauf mit einer Rust-Datei 37,4 MiB, Programmgröße 22 658 512 Bytes: **erreicht.**
+- **Verfehlt:** Leerlauf-Speicher bei einem Text mit vielen Schriftsystemen 111 MiB RSS, davon 78 MiB gelesene Systemschriften im Dateicache; eigener Speicher 13 MiB.
 - **Nicht geprüft:** Windows und macOS wurden nie gebaut. Es gibt noch kein GitHub-Repository (Tim: „später“), die Workflows in `.github/workflows/` sind vorbereitet, aber nie gelaufen. Ebenso offen: echte GPU seit M1, VM, Remote Desktop, Gefühl und Optik.
 - **Kein Nicht-Ziel verletzt.** Keine Aufgabe ließ sich nur über eine IDE-, KI-, LSP- oder Marktplatz-Funktion lösen.
 
@@ -23,7 +23,7 @@ Messung, Methode und Rohdaten: `docs/measurements/results-linux-v01.md`. Rechner
 | Tippen an 10 000 Cursorn | < 16 ms | 12,5–13,0 ms (M11) | – | erreicht |
 | RAM im Leerlauf, eine Datei offen | < 60 MB | 37,4 MiB (Rust), 25,8 MiB (ASCII), 111,3 MiB (viele Schriftsysteme) | 164,9 MiB | teilweise, siehe oben |
 | 100-MB-Datei bis erste Ansicht | < 1 s | 223 ms (kalt 249) | 231 ms | erreicht |
-| Programmgröße | < 20 MB | 22 658 512 Bytes | | verfehlt, hingenommen bis 23 MB |
+| Programmgröße | < 30 MB | 22 658 512 Bytes | | erreicht |
 | Vergleich zweier 10-MB-Dateien | < 1 s | 68 ms bis zum Bild mit allen Unterschieden (M13) | – | erreicht |
 
 ## Meilensteine
@@ -92,7 +92,7 @@ Umgesetzt mit Grammatiken als WebAssembly-Ordnern, zur Laufzeit geladen und ohne
 | 20 Sprachen, Erkennung über Endung, Name, Shebang, manuell wählbar | Test | `src/syntax/tests.rs`, `src/language.rs`, `tests/built_grammars.rs` (CI mit gebauten Grammatiken) |
 | Inkrementell im Hintergrund, nur sichtbarer Ausschnitt, Größengrenze 1 MiB | Test und Messung | `crates/strax-app/tests/syntax_thread.rs` (5), `results-linux-syntax.md` |
 | Kontext für Tipp-Regeln | Test | siehe M4 |
-| Programmgröße < 20 MB, Parse-Zeit 100 KB | Messung | 100 KB 13–104 ms je Sprache; Größe **verfehlt** (siehe oben) |
+| Programmgröße < 30 MB, Parse-Zeit 100 KB | Messung | 100 KB 13–104 ms je Sprache; Größe erreicht (siehe oben) |
 
 ### M8 – Vergleich (Kern)
 

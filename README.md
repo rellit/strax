@@ -57,15 +57,15 @@ of 3 × 200, memory of 3 runs; raw data and method in the linked files.
 | Keystroke at 10 000 cursors (build of milestone M11) | < 16 ms | **12.5–13.0 ms** | [frame times](docs/measurements/results-linux-m11.md) |
 | Memory when idle, a 100 KB Rust file open | < 60 MB | **37.4 MiB** | [memory](docs/measurements/results-linux-v01.md#arbeitsspeicher-im-leerlauf) |
 | 100 MB log until the first view (10 runs) | < 1 s | **223 ms** | [100 MB](docs/measurements/results-linux-software-log-100mb-v01.md) |
-| Program size, Linux x86_64 | < 20 MB | **22.7 MB** (missed) | [overview](docs/measurements/results-linux-v01.md) |
+| Program size, Linux x86_64 | < 30 MB | **22.7 MB** | [overview](docs/measurements/results-linux-v01.md) |
 
 "Cold" means the program, the file, the fonts and the system libraries were
 dropped from the page cache before each start. A text in many scripts
 needs 111 MiB when idle, almost all of it system font files that the font
 fallback reads through the page cache; its own memory stays at 13 MiB. The
 keystroke time runs from applying the key until the frame is presented,
-not counting the system's input and display delays. The program size misses its
-goal because of the WebAssembly runtime that loads the grammars; see
+not counting the system's input and display delays. About 8 MB of the program
+size is the WebAssembly runtime that loads the grammars; see
 [`docs/measurements/results-linux-syntax.md`](docs/measurements/results-linux-syntax.md).
 Measurements on Windows and macOS, on a real screen and with a real GPU are
 still to come. The overview with every number and its method is

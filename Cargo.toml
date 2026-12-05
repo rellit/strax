@@ -160,6 +160,11 @@ wasmtime-internal-jit-icache-coherence.opt-level = "s"
 wasmtime-internal-unwinder.opt-level = "s"
 wasmtime-internal-winch.opt-level = "s"
 winch-codegen.opt-level = "s"
+# Off the start and typing paths, so optimised for size as well: regex-syntax
+# only parses patterns (search, .gitignore, grammar queries), notify only
+# passes on file events. Measured in docs/DEPENDENCIES.md.
+notify.opt-level = "s"
+regex-syntax.opt-level = "s"
 
 [profile.dev.package."*"]
 # Dependencies optimised even in debug builds, so the editor stays usable while developing.

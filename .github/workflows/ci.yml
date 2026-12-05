@@ -54,9 +54,9 @@ jobs:
           f=target/release/strax; [ -f "$f.exe" ] && f="$f.exe"
           size=$(wc -c < "$f")
           echo "Release binary: $size bytes" | tee -a "$GITHUB_STEP_SUMMARY"
-          # Goal < 20 MB; with the WebAssembly runtime for the grammars Tim
-          # accepted about 23 MB (GOAL.md, M7). Fail before it creeps past.
-          limit=$((23 * 1000 * 1000))
+          # Goal < 30 MB (CLAUDE.md, "Leistungsziele"); Tim raised it from
+          # 20 MB on 5 December 2026. Fail before it creeps past.
+          limit=$((30 * 1000 * 1000))
           if [ "$size" -gt "$limit" ]; then
             echo "::error::Release binary is $size bytes, above $limit"
             exit 1

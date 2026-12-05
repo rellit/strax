@@ -35,7 +35,7 @@ Das Kernversprechen ist messbar: Doppelklick auf eine Datei, und nach unter 150 
 | Arbeitsspeicher im Leerlauf | unter 60 MB | eine Datei offen |
 | Datei mit 100 MB öffnen | unter 1 s bis zur ersten Ansicht | Log-Datei |
 | Datei mit 1 GB | öffnet, scrollt flüssig, wird stufenweise geladen | Log-Datei |
-| Programmgröße | unter 20 MB | Installer ohne Extensions |
+| Programmgröße | unter 30 MB | Installer ohne Extensions |
 
 ### Sind die Ziele auf Windows und Linux erreichbar?
 

@@ -48,7 +48,7 @@ Nur beim Bauen: cc (übersetzt den C-Teil von tree-sitter), serde_json, itoa und
 
 Grammatik-Ordner zusammen (22 Grammatiken aus 20 Crates: tree-sitter-md liefert Block und Inline, tree-sitter-typescript TypeScript und TSX): 36 411 860 Bytes, davon 36 330 166 Bytes WebAssembly; als tar mit xz -9 1 625 072 Bytes.
 
-**Größe insgesamt:** Syntax kostet +7 841 096 Bytes Programmgröße statt +37 684 408 Bytes mit gelinkten Grammatiken (Beispiele `syntax_size` und `syntax_size_baseline`, Linux x86_64). Mit Winch (siehe oben) kommen 507 392 Bytes dazu. Das Programm läge mit Syntax bei rund 21,9 MB (heute 13 552 016 Bytes); das Ziel „< 20 MB“ bleibt um rund 1,9 MB überschritten, Tim hat mit der Wahl von WebAssembly etwa 23 MB hingenommen. Ein kleiner Teil von wasmtime landet auch ohne Aufruf von `Syntax` im Programm (Teile der wasmtime-Laufzeit, die LTO nicht entfernt; Ursache nicht untersucht): +139 928 Bytes (13 412 088 → 13 552 016).
+**Größe insgesamt:** Syntax kostet +7 841 096 Bytes Programmgröße statt +37 684 408 Bytes mit gelinkten Grammatiken (Beispiele `syntax_size` und `syntax_size_baseline`, Linux x86_64). Mit Winch (siehe oben) kommen 507 392 Bytes dazu. Das Programm läge mit Syntax bei rund 21,9 MB (heute 13 552 016 Bytes), unter dem Ziel „< 30 MB“; das bis 5. Dezember 2026 geltende Ziel „< 20 MB“ verfehlte es um rund 1,9 MB. Ein kleiner Teil von wasmtime landet auch ohne Aufruf von `Syntax` im Programm (Teile der wasmtime-Laufzeit, die LTO nicht entfernt; Ursache nicht untersucht): +139 928 Bytes (13 412 088 → 13 552 016).
 
 **Auf Größe optimiert:** wasmtime, Cranelift und die Crates, die nur sie brauchen (cranelift-\*, gimli, object, pulley-interpreter, regalloc2, wasm-encoder, wasmparser, wasmprinter, wasmtime-\*), übersetzt das Release-Profil mit `opt-level = "s"` statt 3 (Liste im Workspace-`Cargo.toml`). Gemessen am 3. Dezember 2026 auf demselben Stand, je Variante eigener Build:
 
@@ -190,6 +190,16 @@ Gemessen am 3. Dezember 2026 unter Linux (x86_64) mit dem Platzhalter-Fenster au
 | getrimmt (wie oben) | 9 793 896 (−54 %) |
 
 Die Wirkung auf die Startzeit misst Z6 mit dem echten Editor.
+
+**regex-syntax und notify auf Größe optimiert (5. Dezember 2026):** Mit der Update-Prüfung (Commits 09c4c44 bis 9d40a2b) wuchs das Programm in der CI unter Linux um 99 680 Bytes auf 23 044 952 Bytes und damit über die damalige Grenze von 23 MB, die der CI-Job „Binary size“ prüfte (seit dem 5. Dezember 2026 30 MB). Seitdem übersetzt das Release-Profil auch regex-syntax und notify mit `opt-level = "s"` (wie wasmtime, siehe „Auf Größe optimiert“ unter strax-core). Beide liegen weder auf dem Weg zum ersten Bild noch beim Tippen: regex-syntax liest nur Muster (Suche, `.gitignore`, Abfragen der Grammatiken), das eigentliche Suchen machen regex-automata und aho-corasick, die bei `opt-level = 3` bleiben; notify reicht nur Dateiänderungen weiter, auf die Strax ohnehin 150 ms Ruhe wartet. Gemessen unter Linux x86_64, Rust 1.100.1, Release, je Variante eigener Build aus demselben Arbeitsordner (Stand 1895236 plus diese Änderung):
+
+| | vorher | regex-syntax und notify mit `"s"` |
+| --- | ---: | ---: |
+| `strax` (Bytes) | 23 028 256 | 22 864 864 (−163 392) |
+| Start bis editierbar, warm, 100 KB, Software auf Xvfb, Median aus 3 × 20 Läufen abwechselnd (ms) | 25,6 / 24,6 / 25,4 | 25,9 / 25,5 / 25,1 |
+| Muster übersetzen (`RegexBuilder::build`), Text / `\b(fn\|let\|const)\s+(\w+)\s*=` / Unicode-Klassen, bester Median aus 3 × 201 Läufen (µs) | 87 / 279 / 796 | 89 / 287 / 818 |
+
+Die Startzeit (`cargo xtask bench-startup --renderer software --runs 20 --no-build --binary …`) unterscheidet sich nur im Rauschen; ein Suchmuster übersetzt 2–3 % langsamer, um höchstens 22 µs. Das Muster-Übersetzen ist mit einem eigenen Testprogramm gemessen (regex 1.13.2 mit denselben Features und demselben Release-Profil, regex-syntax mit `opt-level = 3` bzw. `"s"`). Die CI baute dasselbe Programm bisher 16 696 Bytes größer als dieser Arbeitsordner, dort sind also rund 22,88 MB zu erwarten. Nicht eigens gemessen: die Verarbeitung von Dateiereignissen in notify.
 
 ## Debug- und Test-Profil
 

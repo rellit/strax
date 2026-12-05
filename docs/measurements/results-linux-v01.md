@@ -26,7 +26,7 @@ Median, in Klammern p95, Zeiten in Millisekunden. Läufe: 20, beim 100-MB-Log 10
 | Tastendruck an 10 000 Cursorn | < 16 ms (Software) | 12,5–13,0 (p95 ≤ 15,8) | – | erreicht | [`results-linux-m11.md`](results-linux-m11.md) |
 | RAM im Leerlauf, eine Datei offen (MiB) | < 60 MB | Rust 100 KB **37,4**, ASCII-Log 25,8; Text mit vielen Schriften 111,3 | Rust 164,9, viele Schriften 235,4 | Software erreicht außer bei Text mit vielen Schriften; GPU verfehlt | [unten](#arbeitsspeicher-im-leerlauf) |
 | 100-MB-Datei bis erste Ansicht | < 1 s | warm **223,0** (224,1), kalt 248,9 (251,6) | warm 231,0 (267,6) | erreicht | [Software warm](results-linux-software-log-100mb-v01.md), [kalt](results-linux-software-log-100mb-v01-kalt.md), [GPU](results-linux-gpu-log-100mb-v01.md) |
-| Programmgröße | < 20 MB | 22 658 512 Bytes | (dasselbe Programm) | **verfehlt**, innerhalb der von Tim hingenommenen 23 MB | [`results-linux-syntax.md`](results-linux-syntax.md) |
+| Programmgröße | < 30 MB | 22 658 512 Bytes | (dasselbe Programm) | erreicht (Ziel bis 5. Dezember 2026: < 20 MB) | [`results-linux-syntax.md`](results-linux-syntax.md) |
 
 Nicht neu gemessen, weil sich der Code seither nicht geändert hat: der Start eines Vergleichs (`strax --diff`, [`results-linux-m13.md`](results-linux-m13.md): Unterschiede 0 bzw. 23,5 ms nach dem ersten Bild) und die Zeitmessungen im Kern (Vergleich, Zeichensätze, Suche, Syntax).
 
