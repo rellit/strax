@@ -31,8 +31,10 @@ use self::unix as pty;
 #[cfg(windows)]
 use self::windows as pty;
 
-/// Rows above the screen that the mouse wheel brings back.
-pub const SCROLLBACK_ROWS: usize = 10_000;
+/// Rows above the screen that the mouse wheel brings back. A cell takes
+/// 32 bytes in vt100, so a terminal 120 columns wide keeps at most about
+/// 8 MB of output; VS Code keeps 1 000 rows.
+pub const SCROLLBACK_ROWS: usize = 2_000;
 
 /// Output is read in pieces of this size; one piece is parsed under the
 /// screen lock, so a frame waits at most for one.
