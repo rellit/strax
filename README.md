@@ -121,8 +121,7 @@ These are firm, and they keep Strax fast:
 - an IDE: no debugger, no build systems, no project configuration;
 - an AI editor: no agents, no chat, no AI completion;
 - a host for language servers (LSP);
-- a platform with an extension marketplace;
-- a browser replacement.
+- a platform with an extension marketplace.
 
 Every change is checked against one question: does it make start-up slower
 or the interface busier? If it does, it does not belong in the core.

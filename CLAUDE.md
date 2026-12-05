@@ -18,7 +18,6 @@ Strax wird nie:
 - ein KI-Editor: keine Agenten, kein Chat, keine KI-Vervollständigung
 - ein Sprachserver-Host (LSP)
 - eine Plattform mit Extension-Marktplatz
-- ein Browser-Ersatz
 
 Prüffrage für jede Änderung: Macht sie den Start langsamer oder die Oberfläche voller? Wenn ja, gehört sie nicht in den Kern.
 Wenn eine Aufgabe nur durch Verletzen eines Nicht-Ziels lösbar scheint: nicht umsetzen, sondern im Bericht dokumentieren.

@@ -8,7 +8,7 @@ Ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aussieht und 
 
 **Strax ist:** ein Werkzeug zum schnellen Ansehen und Bearbeiten einzelner Dateien und kleiner Ordner; schlicht und ruhig in der Optik, bedient über ein Menüband (Design: `docs/DESIGN.md`); erweiterbar durch wenige, eng begrenzte Extensions (Hex, Git, SSH).
 
-**Strax wird nie:** IDE, KI-Editor, LSP-Host, Plattform mit Marktplatz, Browser-Ersatz.
+**Strax wird nie:** IDE, KI-Editor, LSP-Host, Plattform mit Marktplatz.
 
 ## Leistungsziele
 
@@ -127,7 +127,8 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 - Menüband-Kandidaten (3. Dezember 2026): alle freigegeben (Zeilen, Kommentare, Text-Werkzeuge, Umwandeln, In Dateien suchen, Makros)
 - Zeilenumbruch und abschaltbare Zeilennummern (3. Dezember 2026): nicht freigegeben, entfallen
 - Schrift (3. Dezember 2026): JetBrains Mono (OFL-1.1) wird mitgeliefert; vor dem ersten Bild werden keine Systemschriften durchsucht (Patch an iced_graphics), Begründung in `docs/SPIKE-REPORT.md`
-- Terminal (5. Dezember 2026): kein Nicht-Ziel mehr. Eine Terminalsicht folgt als nächster Schritt; sie ist für Entwickler sinnvoll und darf keine Startzeit kosten. Ein Browser-Ersatz bleibt ausgeschlossen
+- Browser-Ersatz (5. Dezember 2026): kein Nicht-Ziel mehr; ein Texteditor wird so wenig zum Browser wie zu CAD oder Videoschnitt, der Punkt war überflüssig
+- Terminal (5. Dezember 2026): kein Nicht-Ziel mehr. Eine Terminalsicht folgt als nächster Schritt; sie ist für Entwickler sinnvoll und darf keine Startzeit kosten
 - Titelleiste (4. Dezember 2026): eigene; die Kopfzeile mit den Menüband-Reitern ist die Titelleiste, unter macOS mit der Ampel des Systems. Grenzen in `docs/DESIGN.md`, „Eigene Titelleiste“
 
 ## Offen

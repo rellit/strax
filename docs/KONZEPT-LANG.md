@@ -20,7 +20,6 @@ Strax ist ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aus
 - ein KI-Editor: keine Agenten, kein Chat, keine Code-Vervollständigung per KI
 - ein Sprachserver-Host (LSP) im Kern
 - eine Plattform mit Marktplatz, über die sich Strax in etwas anderes verwandeln lässt
-- ein Webbrowser-Ersatz
 
 Jede neue Funktion muss eine Frage bestehen: Macht sie den Start langsamer oder die Oberfläche voller? Wenn ja, gehört sie nicht in den Kern.
 
@@ -689,7 +688,8 @@ Kriterien für die erste Fassung:
 - [x] **Design-Dokument:** `docs/DESIGN.md` (3. Dezember 2026). Gewählt ist Entwurf D „Fokus + Menüband“: ruhige Optik, Menüband statt Menüleiste, Tabs oben, links oder rechts, keine Dateiliste neben den Tabs.
 - [x] **Dateibaum:** eigene Spalte, standardmäßig geschlossen und umschaltbar (entschieden 3. Dezember 2026).
 - [x] **Menüband-Kandidaten:** freigegeben sind Zeilen und Kommentare, Text-Werkzeuge und Umwandeln, In Dateien suchen, Makros; Zeilenumbruch und abschaltbare Zeilennummern entfallen (entschieden 3. Dezember 2026, Liste in `docs/DESIGN.md`).
-- [x] **Terminal:** kein Nicht-Ziel mehr (entschieden 5. Dezember 2026). Eine Terminalsicht folgt als nächster Schritt: Für Entwickler ist sie sinnvoll, und sie darf keine Startzeit kosten. Ein Webbrowser-Ersatz bleibt ausgeschlossen.
+- [x] **Browser-Ersatz:** kein Nicht-Ziel mehr (entschieden 5. Dezember 2026). Ein Texteditor wird so wenig zum Browser wie zu CAD oder Videoschnitt; der Punkt war überflüssig.
+- [x] **Terminal:** kein Nicht-Ziel mehr (entschieden 5. Dezember 2026). Eine Terminalsicht folgt als nächster Schritt: Für Entwickler ist sie sinnvoll, und sie darf keine Startzeit kosten.
 - [x] **Titelleiste:** eigene Kopfzeile mit Menüband-Reitern als Titelleiste, unter macOS mit der Ampel des Systems (entschieden 4. Dezember 2026; mit M10 zunächst native, Grenzen in `docs/DESIGN.md`, „Eigene Titelleiste“).
 - [x] **Lizenzrahmen der Abhängigkeiten:** Strax vollständig MIT, Abhängigkeiten nur freizügig, kein Copyleft, bei Wahlmöglichkeit MIT, geprüft per `cargo-deny` (Details unter „Lizenzen der Abhängigkeiten“). Streng „jede Abhängigkeit nur MIT“ ist mit iced nicht machbar (winit: Apache-2.0, tiny-skia: BSD-3-Clause).
 - [ ] **Schrift:** eine Schrift mitliefern (fast immer OFL-1.1) oder nur Systemschriften nutzen. Hängt auch an der Messung, wie teuer die Schriftsuche über das System vor dem ersten Bild ist.

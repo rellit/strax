@@ -10,8 +10,8 @@ comments, commit messages and these root files are in English.
 ## Check against the non-goals first
 
 Strax will never be an IDE (debugger, build systems, project configuration),
-an AI editor, a language-server host, a platform with an extension
-marketplace, or a browser replacement. For every proposal ask:
+an AI editor, a language-server host or a platform with an extension
+marketplace. For every proposal ask:
 **does it make start-up slower or the interface busier?** If yes, it does not
 belong in the core.
 
