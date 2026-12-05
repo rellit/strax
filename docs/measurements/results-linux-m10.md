@@ -95,7 +95,7 @@ Der verworfene erste Durchgang lief noch mit dem Stand vor cbb3a57. Dort fand co
 
 ## Programmgröße
 
-14 332 488 → 14 674 152 Bytes (+341 664, +2,4 %), Linux x86_64, Release, Commit cbb3a57 gegen 3517ff7. Davon sind 81 136 Bytes iced's `canvas` mit lyon für die Icons (Vergleichsbau ohne `canvas` aus demselben Stand 403b539: 14 590 408 gegen 14 671 544 Bytes). Ziel „Programmgröße < 20 MB“: erreicht.
+14 332 488 → 14 674 152 Bytes (+341 664, +2,4 %), Linux x86_64, Release, Commit cbb3a57 gegen 3517ff7. Davon sind 81 136 Bytes iced's `canvas` mit lyon für die Icons (Vergleichsbau ohne `canvas` aus demselben Stand 403b539: 14 590 408 gegen 14 671 544 Bytes). Ziel „Programmgröße < 30 MB“: erreicht.
 
 ## Nach dem Zusammenführen mit M11
 
@@ -129,7 +129,7 @@ Kaltstart-Näherung (Seitencache vor jedem Lauf geleert), Median / p95 in ms, je
 - **Wo die Zeit liegt:** Wie oben sind die Varianten bis „erster Frame mit Text gezeichnet“ fast gleich (14,8–15,1 ms warm). Die Mehrkosten der Oberfläche entstehen danach, zwischen Zeichnen und Präsentieren.
 - Ziel „Kaltstart bis editierbar < 150 ms“: erreicht, 48,9 ms im p95.
 
-Programmgröße: 21 593 072 Bytes (main, 19a16db) → 21 925 424 Bytes (zusammengeführt, 7781c54), +332 352 Bytes (+1,5 %) für M10/M12. Das Programm liegt damit über dem Ziel „< 20 MB“; das kommt von der Syntax (siehe `GOAL.md`, M7), nicht von der Oberfläche.
+Programmgröße: 21 593 072 Bytes (main, 19a16db) → 21 925 424 Bytes (zusammengeführt, 7781c54), +332 352 Bytes (+1,5 %) für M10/M12. Das Programm liegt damit unter dem Ziel „< 30 MB“. Über dem bis 5. Dezember 2026 geltenden Ziel „< 20 MB“ lag es wegen der Syntax (siehe `GOAL.md`, M7), nicht wegen der Oberfläche.
 
 ## Was nur Tim prüfen kann
 

@@ -31,9 +31,9 @@ Wenn eine Aufgabe nur durch Verletzen eines Nicht-Ziels lösbar scheint: nicht u
 | Tastendruck bis Zeichen sichtbar | < 8 ms (GPU), < 16 ms (Software) |
 | RAM im Leerlauf, eine Datei offen | < 60 MB |
 | 100-MB-Datei bis erste Ansicht | < 1 s |
-| Programmgröße (ohne Extensions) | < 20 MB |
+| Programmgröße (ohne Extensions) | < 30 MB |
 
-Programmgröße: Das Ziel bleibt < 20 MB. Wegen der WebAssembly-Laufzeit für die Grammatiken hat Tim zuerst etwa 23 MB hingenommen und die Grenze am 5. Dezember 2026 auf 30 MB angehoben; darüber scheitert der CI-Job „Binary size“ (30 000 000 Bytes).
+Programmgröße: Bis zum 5. Dezember 2026 lag das Ziel bei < 20 MB; mit der WebAssembly-Laufzeit für die Grammatiken wurde es verfehlt, Tim hatte etwa 23 MB hingenommen. Seitdem gilt < 30 MB (Tim: auf allen aktuellen Plattformen angemessen). Der CI-Job „Binary size“ scheitert über 30 000 000 Bytes.
 
 Zahlen werden gemessen, nicht geschätzt. Behauptungen über Performance immer mit Messwert und Messmethode.
 

@@ -61,4 +61,4 @@ Der Abstand zwischen erstem Bild und Unterschieden wird etwas größer, weil der
 
 ## Programmgröße
 
-22 178 288 Bytes. Der letzte gemessene Stand von main vor M13 (7781c54, M10 und M12 zusammengeführt, `results-linux-software-m10-merge-ribbon.md`) hatte 21 925 424 Bytes; die Vergleichsansicht kostet also rund 0,25 MB. Das Ziel „unter 20 MB“ war schon vor M13 verfehlt (seit der WebAssembly-Laufzeit für die Grammatiken, M11).
+22 178 288 Bytes. Der letzte gemessene Stand von main vor M13 (7781c54, M10 und M12 zusammengeführt, `results-linux-software-m10-merge-ribbon.md`) hatte 21 925 424 Bytes; die Vergleichsansicht kostet also rund 0,25 MB. Das Ziel „unter 30 MB“ ist erreicht; das bis 5. Dezember 2026 geltende Ziel „unter 20 MB“ war schon vor M13 verfehlt (seit der WebAssembly-Laufzeit für die Grammatiken, M11).

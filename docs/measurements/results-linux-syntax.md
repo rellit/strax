@@ -108,7 +108,7 @@ Bei 1 MiB bleibt der Baum für die meisten Sprachen unter 50 MB und das erste Pa
 | `syntax_size` (alle 20 Grammatiken) | 38 032 376 | 2 306 460 |
 | **Differenz: tree-sitter + Grammatiken + Abfragen** | **37 684 216** | 2 159 624 |
 
-Das Programm ist heute 11 701 752 Bytes groß (`results-linux-auto.md`). Mit allen Grammatiken wären es rund **49,4 MB**: Das Ziel „Programmgröße < 20 MB“ ist **deutlich überschritten**. Die Parse-Tabellen der Grammatiken sind fast vollständig konstante Daten (`.rodata`); Optimierung auf Größe (`-Os`) würde daran nichts ändern. Komprimiert (xz) sind es nur 2,2 MB, für den Download also unkritisch, für die Programmgröße auf der Platte nicht.
+Das Programm ist heute 11 701 752 Bytes groß (`results-linux-auto.md`). Mit allen Grammatiken wären es rund **49,4 MB**: Das Ziel „Programmgröße < 30 MB“ ist **deutlich überschritten**. Die Parse-Tabellen der Grammatiken sind fast vollständig konstante Daten (`.rodata`); Optimierung auf Größe (`-Os`) würde daran nichts ändern. Komprimiert (xz) sind es nur 2,2 MB, für den Download also unkritisch, für die Programmgröße auf der Platte nicht.
 
 Aufteilung (Text + Daten der statischen Bibliotheken, nur die tatsächlich gelinkten Teile):
 
@@ -147,7 +147,7 @@ Allein SQL und C# machen 20,6 MB aus, zusammen mit C++, TypeScript/TSX, Ruby und
 - **optional:** Shell (+1,3 MB → ≈ 19,4 MB); TypeScript nur über die TSX-Grammatik (+1,4 MB statt 2,9 MB, TSX parst gewöhnliches TypeScript bis auf Typ-Assertions der Form `<T>x` und generische Pfeilfunktionen `<T>(x) => …`). Beides zusammen läge mit ≈ 20,8 MB knapp über dem Ziel.
 - **weglassen oder getrennt laden:** SQL, C#, C++, Ruby, PHP. Diese Dateien würden ohne Hervorhebung geöffnet (Kommentar-Kürzel und Kontext wie heute aus `Language`).
 
-Alternative, die Tim entscheiden muss: die großen Grammatiken als getrennt ausgelieferte Bibliothek, die erst beim ersten Öffnen einer solchen Datei geladen wird (dynamisches Laden, braucht `unsafe` und eine zusätzliche Datei neben dem Programm). Die Programmgröße bliebe unter 20 MB, die Funktion vollständig; Kosten sind Komplexität beim Ausliefern und eine weitere Abhängigkeit (z. B. libloading, ISC).
+Alternative, die Tim entscheiden muss: die großen Grammatiken als getrennt ausgelieferte Bibliothek, die erst beim ersten Öffnen einer solchen Datei geladen wird (dynamisches Laden, braucht `unsafe` und eine zusätzliche Datei neben dem Programm). Die Programmgröße bliebe unter dem Ziel, die Funktion vollständig; Kosten sind Komplexität beim Ausliefern und eine weitere Abhängigkeit (z. B. libloading, ISC).
 
 Nebenbei: SQL und C# brauchen auch beim Übersetzen am längsten (`parser.c` hat 47 MB bzw. 38 MB, C++ 17 MB); jede weggelassene Grammatik verkürzt auch die CI.
 
@@ -196,7 +196,7 @@ tar -C target -cf - grammars | xz -9 | wc -c
 | **Differenz: Syntax** | **37 684 408** | **11 104 704** | **7 841 096** | 2 156 812 | 2 165 904 |
 | `strax` (Oberfläche ruft `Syntax` noch nicht auf) | 13 412 088 | 13 570 000 | 13 552 016 | 4 012 572 | 4 059 676 |
 
-- Syntax kostet jetzt **7,8 MB** statt 37,7 MB, fast alles wasmtime mit Cranelift. Mit Syntax läge das Programm bei rund **21,4 MB**: Das Ziel „< 20 MB“ bleibt um 1,4 MB überschritten; Tim hat mit der Wahl von WebAssembly etwa 23 MB hingenommen.
+- Syntax kostet jetzt **7,8 MB** statt 37,7 MB, fast alles wasmtime mit Cranelift. Mit Syntax läge das Programm bei rund **21,4 MB** und damit unter dem Ziel „< 30 MB“ (das bis 5. Dezember 2026 geltende Ziel „< 20 MB“ verfehlte es um 1,4 MB).
 - **`opt-level = "s"`** für wasmtime, Cranelift und die Crates, die nur sie brauchen (Liste im Workspace-`Cargo.toml`), spart 3 263 608 Bytes (−29 %). Preis: Grammatiken übersetzen 18–25 % langsamer (Tabelle unten), das erste Öffnen einer Datei dauert 8–17 % länger, Parsen höchstens rund 8 % (siehe „100 KB“). Die erste Fassung dieses Abschnitts hatte das mit 18 Crates und eigenem Build-Ordner versucht und 3 271 456 Bytes Ersparnis gemessen.
 - Auch ohne Aufruf von `Syntax` wächst das Programm um 139 928 Bytes (`syntax_size_baseline` um 133 032 Bytes): Teile der wasmtime-Laufzeit bleiben trotz LTO gelinkt (ihre Quellpfade stehen in der Binary ohne Syntax). Ursache nicht untersucht.
 - Komprimiert kostet die Syntax mit WebAssembly so viel wie gelinkt (2,17 MB gegen 2,16 MB): Maschinencode komprimiert schlechter als Parse-Tabellen.

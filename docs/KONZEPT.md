@@ -20,7 +20,7 @@ Ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aussieht und 
 | RAM im Leerlauf | < 60 MB | eine Datei offen |
 | 100-MB-Datei öffnen | < 1 s bis erste Ansicht | Logdatei |
 | 1-GB-Datei | öffnet, scrollt flüssig, stufenweises Laden | Logdatei |
-| Programmgröße | < 20 MB | ohne Extensions |
+| Programmgröße | < 30 MB | ohne Extensions |
 
 **Windows:** erreichbar, wenn das erste Bild nicht auf langsame Grafik-Initialisierung wartet. In einem iced-Issue kostete allein die Vulkan-Instanz unter Windows rund 500–600 ms. Deshalb unter Windows nur DirectX 12. Defender/SmartScreen bremsen unsignierte Programme beim ersten Start; vor 1.0 Code-Signierung klären.
 
