@@ -32,6 +32,18 @@ Ein zweiter Lauf ergab 6,979 ms fürs Übersetzen und 0,176 ms für den ersten B
 
 Ein Bildschirm kostet gleich viel, ob er am Anfang oder am Ende der 100-MB-Datei liegt: Die Extension liest über `strax.read` nur die Bytes der verlangten Zeilen.
 
+## In der Oberfläche
+
+Release-Programm (`cargo build --release -p strax-app`, 23 221 888 Bytes) auf Xvfb mit dem Software-Renderer, gestartet mit `--verbose` und der 100-MB-Datei, eigene leere Konfigurations- und Datenordner. Die Extensions findet das Programm in `target/extensions`. Ansicht › Anzeigen › Hex per Mausklick; die Zeit schreibt der Extension-Thread ins Protokoll („hex view opened: … in … ms“). Sie reicht von der Anfrage bis zur geöffneten Ansicht: Extensions suchen, Laufzeit anlegen, Modul übersetzen, Datei öffnen, Zeilen zählen.
+
+| Start | erstes Öffnen | zweites Öffnen (Hex aus und wieder an) |
+| --- | ---: | ---: |
+| 1 | 8,6 ms | 0,1 ms |
+| 2 | 7,6 ms | – |
+| 3 | 8,5 ms | – |
+
+Ab dem zweiten Öffnen ist das Modul übersetzt. Die Oberfläche wartet in keinem Fall: Bis die Antwort da ist, zeigt der Kopf „Opening …“.
+
 ## Rechenbudget
 
 Eine Endlosschleife (`(loop $forever (br $forever))`) läuft 238,6 ms, bis das Budget eines Aufrufs (100 000 000 Einheiten) sie stoppt. So lange wartet höchstens die nächste Anfrage an den Extension-Thread; die Oberfläche wartet nie.
