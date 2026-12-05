@@ -132,6 +132,8 @@ pub struct Settings {
     pub single_instance: bool,
     /// Look for a new release once a day, after the first frame.
     pub check_for_updates: bool,
+    /// The program the terminal starts; `None` for the system's shell.
+    pub terminal_shell: Option<String>,
     pub languages: HashMap<Language, LanguageSettings>,
 }
 
@@ -158,6 +160,7 @@ impl Default for Settings {
             restore_session: true,
             single_instance: true,
             check_for_updates: true,
+            terminal_shell: None,
             languages: HashMap::new(),
         }
     }
@@ -184,6 +187,7 @@ const KEYS: &[&str] = &[
     "restore_session",
     "single_instance",
     "check_for_updates",
+    "terminal_shell",
     "language",
 ];
 
@@ -249,6 +253,10 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 # Look for a new release of Strax once a day (on GitHub, after the window
 # is shown) and offer it in the header. Nothing is sent but the request.
 # check_for_updates = true
+
+# The program the terminal (Ctrl+J) starts, as a path or a name on the PATH.
+# Empty: $SHELL on Linux and macOS, Windows PowerShell on Windows.
+# terminal_shell = ""
 
 # Per-language overrides, by language id (rust, python, markdown, ...):
 # [language.markdown]
@@ -358,6 +366,9 @@ impl Settings {
         read_bool(table, "restore_session", &mut self.restore_session);
         read_bool(table, "single_instance", &mut self.single_instance);
         read_bool(table, "check_for_updates", &mut self.check_for_updates);
+        self.terminal_shell = table
+            .string("terminal_shell")
+            .filter(|shell| !shell.trim().is_empty());
         if let Some(mut languages) = table.table("language") {
             self.read_languages(&mut languages);
         }
@@ -513,6 +524,16 @@ mod tests {
         let (settings, problems) = Settings::parse("check_for_updates = false\n");
         assert!(problems.is_empty(), "{problems:?}");
         assert!(!settings.check_for_updates);
+    }
+
+    #[test]
+    fn the_terminal_shell_is_the_systems_unless_named() {
+        assert_eq!(Settings::default().terminal_shell, None);
+        let (settings, problems) = Settings::parse("terminal_shell = \"fish\"\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(settings.terminal_shell.as_deref(), Some("fish"));
+        let (settings, _) = Settings::parse("terminal_shell = \" \"\n");
+        assert_eq!(settings.terminal_shell, None);
     }
 
     #[test]
