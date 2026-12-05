@@ -1,0 +1,79 @@
+---
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
+import "../styles/global.css";
+import interLatinUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
+import markUrl from "~repository/assets/logo/strax-mark.svg?url";
+import appIconUrl from "~repository/assets/icon/hicolor/256x256/apps/strax.png?url";
+import { latestReleasePage } from "../data/release";
+import { folderUrl, repositoryUrl } from "../data/repository";
+
+/**
+ * A page of the site: the desk with the menu bar on top and the task bar
+ * at the bottom, which links the contact form and the legal pages.
+ */
+interface Props {
+  /** Title in the browser tab. */
+  title: string;
+  /** Description for search engines. */
+  description: string;
+  /** Language of the page; menu bar and task bar stay English. */
+  lang?: string;
+  /** Where the Download entry of the menu bar leads. */
+  downloadUrl?: string;
+}
+
+const { title, description, lang = "en", downloadUrl = latestReleasePage } = Astro.props;
+
+// "/" on its own domain, "/strax/" as a project page on github.io.
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const chromeLang = lang === "en" ? undefined : "en";
+const hasNote = Astro.slots.has("note");
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href={markUrl} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={appIconUrl} />
+    <link rel="preload" href={interLatinUrl} as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#F2F3F7" />
+    <slot name="head" />
+  </head>
+  <body>
+    <div class="desk">
+      <nav class="menubar" aria-label="Main" lang={chromeLang}>
+        <a href={base} class="home"><img src={markUrl} alt="" />Strax</a>
+        <a href={downloadUrl}>Download</a>
+        <a href={`${base}#measured`}>Measured</a>
+        <a href={`${base}#never`}>Never</a>
+        <a href={folderUrl("docs")}>Docs</a>
+        <a href={repositoryUrl}>GitHub</a>
+        <span class="menubar-status"><slot name="status" /></span>
+      </nav>
+
+      <main class="desk-main">
+        <slot />
+      </main>
+
+      <footer class="taskbar" lang={chromeLang}>
+        <nav class="tabs" aria-label="Windows on this page">
+          <slot name="tabs" />
+        </nav>
+        <span class="taskbar-note">
+          <slot name="note" />{hasNote && " · "}
+          <a href={`${base}contact/`}>Contact</a>{" · "}
+          <a href={`${base}impressum/`} hreflang="de">Impressum</a>{" · "}
+          <a href={`${base}datenschutz/`} hreflang="de">Privacy</a>{" · "}
+          <a href={`${base}licenses.txt`}>Licenses</a>
+        </span>
+      </footer>
+    </div>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 # Website
 
-Die Website ist eine einzelne Seite, gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages: zuerst unter `rellit.github.io/strax`, sobald die Domain eingerichtet ist unter `strax-edit.dev`. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework, nur ein Skript von wenigen Zeilen; die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
+Die Website ist eine Startseite mit drei Nebenseiten (Kontakt, Impressum, Datenschutz), gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages: zuerst unter `rellit.github.io/strax`, sobald die Domain eingerichtet ist unter `strax-edit.dev`. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework. Die Startseite hat nur ein Skript von wenigen Zeilen; das ALTCHA-Widget für den Spamschutz lädt nur die Kontaktseite. Die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
 
 ## Gestaltung
 
@@ -12,7 +12,8 @@ Abweichungen vom Entwurf:
 - Inter und JetBrains Mono kommen von der Seite selbst, nicht von Google Fonts: keine Anfrage an Dritte.
 - Die Download-Zeilen laden das Paket direkt (MSI, Disk-Image, AppImage für x86_64). Markiert ist die Zeile für das System des Besuchers, nicht fest Linux; ohne JavaScript ist keine markiert. Darunter verweist eine Zeile auf alle Dateien des Release (aarch64, portable Archive, Prüfsummen).
 - Neu ist das Fenster `name.md` unter den Messwerten: Strax kommt von „schnurstracks“ (ohne Umwege, sofort), und das ist die Philosophie des Editors. Derselbe Text steht im README unter „The name“.
-- Die Tabs der Taskleiste springen zu ihren Fenstern. Rechts steht zusätzlich „Licenses“ mit den Lizenztexten der Schriften (`/licenses.txt`).
+- Die Tabs der Taskleiste springen zu ihren Fenstern. Rechts stehen auf jeder Seite „Contact“, „Impressum“, „Privacy“ (die Datenschutzerklärung) und „Licenses“ mit den Lizenztexten der Schriften und Skripte (`/licenses.txt`).
+- Kontakt, Impressum und Datenschutz sind je ein einzelnes Fenster in der Mitte des Schreibtischs, ohne Datei-Symbole. Impressum und Datenschutz sind deutsch (`lang="de"`), Menü- und Taskleiste bleiben englisch.
 - Version, Datum und Download-Adressen stehen nicht im Text, sie kommen beim Bauen von GitHub (siehe unten).
 - Unter 1140 px Breite stehen Willkommensfenster und Bildschirmfoto untereinander statt überlappend, unter 960 px fehlen die Datei-Symbole (wie im Entwurf), unter 600 px werden die Abstände kleiner.
 
@@ -20,13 +21,19 @@ Abweichungen vom Entwurf:
 
 | Datei | Inhalt |
 | --- | --- |
-| `site/src/pages/index.astro` | die Seite |
-| `site/src/pages/licenses.txt.ts` | Lizenztexte der beiden Schriften, beim Bauen aus den npm-Paketen gelesen |
+| `site/src/pages/index.astro` | die Startseite |
+| `site/src/pages/contact.astro`, `site/src/scripts/contact-form.ts` | das Kontaktformular und sein Skript (`docs/KONTAKT.md`) |
+| `site/src/pages/impressum.astro`, `datenschutz.astro` | Impressum und Datenschutzerklärung |
+| `site/src/pages/licenses.txt.ts` | Lizenztexte der Schriften und von ALTCHA, beim Bauen aus den npm-Paketen gelesen; der Text von Svelte, das in ALTCHA steckt, liegt in `site/src/data/licenses/svelte.txt` |
+| `site/src/layouts/Desk.astro` | Rahmen jeder Seite: Kopf, Menüleiste, Taskleiste mit den Links zu Kontakt und Rechtstexten |
 | `site/src/components/Window.astro`, `DesktopIcon.astro` | Fenster mit Titelleiste, Symbol auf dem Schreibtisch |
 | `site/src/styles/global.css` | alle Stile; landen eingebettet im HTML |
 | `site/src/data/release.ts` | neuestes veröffentlichtes Release über die GitHub-API: Version, Datum, Release-Seite, Download-Adressen |
 | `site/src/data/repository.ts` | Adresse des Repositorys aus `Cargo.toml` (`[workspace.package] repository`) |
 | `site/src/data/measurements.ts` | die Messwerte der Tabelle |
+| `site/src/data/maintainer.ts` | Name, Anschrift und E-Mail für Impressum, Datenschutz und Kontakt, übernommen aus dem Impressum von timhaller.de |
+| `site/src/data/contact.ts` | Adresse des Kontakt-Relays, Vorgabe `https://timhaller.de/api/contact`, beim Bauen änderbar mit `PUBLIC_CONTACT_ENDPOINT` |
+| `site/contact-relay/` | der Dienst hinter dem Formular, ein eigenes Rust-Projekt (`docs/KONTAKT.md`) |
 | `site/astro.config.mjs` | Adresse der Seite für lokale Builds, Bilder unverändert ausliefern, Zugriff auf Dateien außerhalb von `site/` |
 
 Logo, App-Symbol und Bildschirmfoto liest die Seite aus `assets/` und `docs/images/`; es gibt keine Kopien unter `site/`.
@@ -49,7 +56,7 @@ Beim Bauen fragt die Seite GitHub nach dem neuesten Release, ohne Anmeldung (60 
 
 `.github/workflows/pages.yml` baut und veröffentlicht die Seite:
 
-- bei jedem Push auf `main`, der `site/`, Logo, Symbole, Bildschirmfotos, `Cargo.toml` oder den Workflow ändert;
+- bei jedem Push auf `main`, der `site/` (außer `site/contact-relay/`), Logo, Symbole, Bildschirmfotos, `Cargo.toml` oder den Workflow ändert;
 - nachdem `publish.yml` für ein veröffentlichtes Release gelaufen ist, damit Version und Downloads stimmen. Ausgelöst über `workflow_run`, nicht über das Release selbst: Ein Release-Ereignis läuft auf dem Tag, und die Umgebung `github-pages` lässt nur `main` veröffentlichen;
 - von Hand unter *Actions › Website › Run workflow*.
 
@@ -89,9 +96,11 @@ Läuft der Workflow auf `main`, bevor Pages eingeschaltet ist, scheitert er im S
 - **Messwerte:** `site/src/data/measurements.ts` von Hand, zusammen mit einem neuen Bericht wie `docs/V01-REPORT.md`. Die Fußnote verweist auf `docs/measurements/results-linux-v01.md`.
 - **Version und Downloads:** nichts zu tun. Die Seite nimmt die Dateien nach den Namen aus `docs/RELEASE.md` (`strax-<v>-windows-x86_64.msi`, `-macos-universal.dmg`, `-linux-x86_64.AppImage`). Wer die Namen ändert, ändert auch `site/src/data/release.ts`; fehlt eine Datei, führt ihre Zeile zur Release-Seite.
 - **Bildschirmfoto:** `docs/images/strax-light.png`, dasselbe wie im README.
-- **Abhängigkeiten:** Versionen fest in `site/package.json`. Nach einer Aktualisierung die Lizenzen erneut prüfen (`docs/DEPENDENCIES.md`, Abschnitt „Website“).
+- **Abhängigkeiten:** Versionen fest in `site/package.json`. Nach einer Aktualisierung die Lizenzen erneut prüfen (`docs/DEPENDENCIES.md`, Abschnitt „Website“). Bei einer neuen ALTCHA-Version auch die Svelte-Version prüfen, die darin steckt, und `site/src/data/licenses/svelte.txt` angleichen.
+- **Rechtstexte:** Name und Anschrift nur in `site/src/data/maintainer.ts`. Ändert sich etwas an Hosting, Formular oder Server, die Datenschutzerklärung anpassen und ihr Datum („Stand“) neu setzen.
 
 ## Was nur Tim prüfen kann
 
 - Optik im echten Browser auf Windows, macOS und einem Telefon, besonders das überlappende Bildschirmfoto bei 1140 bis 1440 px Breite und die Markierung der Download-Zeile auf jedem System.
 - Ob die Seite unter `rellit.github.io/strax` vollständig erscheint und später mit gültigem Zertifikat unter `strax-edit.dev` und `www.strax-edit.dev`.
+- Ob Impressum und Datenschutzerklärung inhaltlich stimmen; sie sind nach bestem Wissen geschrieben, aber keine Rechtsberatung. Das Kontaktformular funktioniert erst, wenn das Relay auf timhaller.de läuft (`docs/KONTAKT.md`).
