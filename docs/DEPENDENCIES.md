@@ -151,7 +151,7 @@ Die Website `strax-edit.dev` (`docs/WEBSITE.md`) ist eine eigene npm-Anwendung. 
 
 | Paket | Lizenz | Zweck | Größe |
 | --- | --- | --- | --- |
-| astro 7.4.14 | MIT | erzeugt die statische Seite: eine Vorlage, Daten zur Build-Zeit (neuestes Release über die GitHub-API, Repository aus `Cargo.toml`), kein JavaScript-Framework im Browser | nur beim Bauen. Die Seite selbst: `index.html` 21 423 Bytes (5 448 mit gzip -9) |
+| astro 7.4.14 | MIT | erzeugt die statische Seite: eine Vorlage, Daten zur Build-Zeit (neuestes Release über die GitHub-API, Repository aus `Cargo.toml`), kein JavaScript-Framework im Browser | nur beim Bauen. Die Seite selbst: `index.html` 22 194 Bytes (5 766 mit gzip -9) |
 | @fontsource-variable/inter 5.3.0 | OFL-1.1 | Inter als variable Schrift für die Oberfläche der Seite, selbst ausgeliefert statt von Google Fonts (keine Anfrage an Dritte) | geladen wird nur der Teil für lateinische Schrift: 48 256 Bytes |
 | @fontsource-variable/jetbrains-mono 5.3.0 | OFL-1.1 | JetBrains Mono für Zahlen und Messwerte, dieselbe Schrift wie im Programm | lateinisch 40 404 Bytes |
 

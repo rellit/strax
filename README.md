@@ -31,6 +31,15 @@ comparison of two files. It is written in Rust with
 [iced](https://github.com/iced-rs/iced) and draws either on the GPU or, where
 that is slow to start or not available, in software.
 
+## The name
+
+Strax comes from the German *schnurstracks*: straight away, without
+detours, at once. That is the whole philosophy of the editor. A
+double-click on a file leads straight to its text, ready for typing, with
+nothing in between: no splash screen, no project to load, no plugins
+starting up first. Every change is weighed against that path, and whatever
+would make it slower or the window busier stays out of Strax.
+
 ## Measured, not estimated
 
 Measured on Linux (AMD Ryzen 7 5800X, Arch Linux, release build of commit

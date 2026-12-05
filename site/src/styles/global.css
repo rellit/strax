@@ -355,8 +355,12 @@ a:hover {
   gap: 24px;
 }
 
-.measured {
+.main-column {
   flex: 2 1 460px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
 }
 
 .measured .window-body {
@@ -418,6 +422,14 @@ td:last-child {
 
 .value.missed {
   color: var(--missed);
+}
+
+.prose {
+  margin: 0;
+  max-width: 40em;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text-body);
 }
 
 .footnote {

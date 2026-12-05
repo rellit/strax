@@ -11,6 +11,7 @@ Abweichungen vom Entwurf:
 - Statt des Platzhalters zeigt das zweite Fenster das Bildschirmfoto aus dem README (`docs/images/strax-light.png`). Es bekommt keine eigene Titelleiste, weil es selbst ein Strax-Fenster ist; sein Tab in der Taskleiste heißt deshalb `brackets.rs` statt `main.rs`. Ein Klick öffnet das Bild in voller Größe.
 - Inter und JetBrains Mono kommen von der Seite selbst, nicht von Google Fonts: keine Anfrage an Dritte.
 - Die Download-Zeilen laden das Paket direkt (MSI, Disk-Image, AppImage für x86_64). Markiert ist die Zeile für das System des Besuchers, nicht fest Linux; ohne JavaScript ist keine markiert. Darunter verweist eine Zeile auf alle Dateien des Release (aarch64, portable Archive, Prüfsummen).
+- Neu ist das Fenster `name.md` unter den Messwerten: Strax kommt von „schnurstracks“ (ohne Umwege, sofort), und das ist die Philosophie des Editors. Derselbe Text steht im README unter „The name“.
 - Die Tabs der Taskleiste springen zu ihren Fenstern. Rechts steht zusätzlich „Licenses“ mit den Lizenztexten der Schriften (`/licenses.txt`).
 - Version, Datum und Download-Adressen stehen nicht im Text, sie kommen beim Bauen von GitHub (siehe unten).
 - Unter 1140 px Breite stehen Willkommensfenster und Bildschirmfoto untereinander statt überlappend, unter 960 px fehlen die Datei-Symbole (wie im Entwurf), unter 600 px werden die Abstände kleiner.

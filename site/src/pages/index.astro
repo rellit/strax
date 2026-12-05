@@ -176,37 +176,52 @@ const previewImage = new URL(screenshot.src, Astro.site);
           </div>
 
           <div class="info-row">
-            <Window title="measured.csv" id="measured" class="measured">
-              <div class="window-body">
-                <h2>Measured, not estimated</h2>
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">What</th>
-                      <th scope="col">Goal</th>
-                      <th scope="col">Measured</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {
-                      measurements.map((measurement) => (
-                        <tr>
-                          <td>{measurement.what}</td>
-                          <td class="goal">{measurement.goal}</td>
-                          <td class:list={["value", { missed: !measurement.reached }]}>
-                            {measurement.measured}
-                            {!measurement.reached && <span class="value-note"> · missed</span>}
-                          </td>
-                        </tr>
-                      ))
-                    }
-                  </tbody>
-                </table>
-                <p class="footnote">
-                  {measuredOn}; <a href={rawDataUrl}>raw data on GitHub</a>.
-                </p>
-              </div>
-            </Window>
+            <div class="main-column">
+              <Window title="measured.csv" id="measured" class="measured">
+                <div class="window-body">
+                  <h2>Measured, not estimated</h2>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">What</th>
+                        <th scope="col">Goal</th>
+                        <th scope="col">Measured</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {
+                        measurements.map((measurement) => (
+                          <tr>
+                            <td>{measurement.what}</td>
+                            <td class="goal">{measurement.goal}</td>
+                            <td class:list={["value", { missed: !measurement.reached }]}>
+                              {measurement.measured}
+                              {!measurement.reached && <span class="value-note"> · missed</span>}
+                            </td>
+                          </tr>
+                        ))
+                      }
+                    </tbody>
+                  </table>
+                  <p class="footnote">
+                    {measuredOn}; <a href={rawDataUrl}>raw data on GitHub</a>.
+                  </p>
+                </div>
+              </Window>
+
+              <Window title="name.md" id="name">
+                <div class="window-body">
+                  <h2>Strax, from <i lang="de">schnurstracks</i></h2>
+                  <p class="prose">
+                    German for straight away, without detours, at once. That is the whole philosophy
+                    of the editor: a double-click leads straight to the text, ready for typing, with
+                    nothing in between. No splash screen, no project to load, no plugins starting up
+                    first. Every change is weighed against that path, and whatever would make it
+                    slower or the window busier stays out.
+                  </p>
+                </div>
+              </Window>
+            </div>
 
             <div class="side">
               <Window title="never.txt" id="never">
@@ -252,6 +267,7 @@ const previewImage = new URL(screenshot.src, Astro.site);
           <a href="#welcome" class="tab tab-active">welcome.md</a>
           <a href="#screenshot" class="tab">brackets.rs</a>
           <a href="#measured" class="tab">measured.csv</a>
+          <a href="#name" class="tab">name.md</a>
           <a href="#never" class="tab">never.txt</a>
         </nav>
         <span class="taskbar-note">
