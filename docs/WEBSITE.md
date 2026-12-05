@@ -1,0 +1,86 @@
+# Website
+
+`strax-edit.dev` ist eine einzelne Seite, gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework, nur ein Skript von wenigen Zeilen; die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
+
+## Gestaltung
+
+Vorlage ist Richtung A „Desktop (hell)“ aus dem Design-Artefakt „strax-edit.dev – Landingpage“ (Claude, 5. Dezember 2026): ein heller Schreibtisch mit Strax-Fenstern, Datei-Symbolen am linken Rand und einer Taskleiste mit Tabs. Die Farben stehen als Variablen am Anfang von `site/src/styles/global.css`.
+
+Abweichungen vom Entwurf:
+
+- Statt des Platzhalters zeigt das zweite Fenster das Bildschirmfoto aus dem README (`docs/images/strax-light.png`). Es bekommt keine eigene Titelleiste, weil es selbst ein Strax-Fenster ist; sein Tab in der Taskleiste heißt deshalb `brackets.rs` statt `main.rs`. Ein Klick öffnet das Bild in voller Größe.
+- Inter und JetBrains Mono kommen von der Seite selbst, nicht von Google Fonts: keine Anfrage an Dritte.
+- Die Download-Zeilen laden das Paket direkt (MSI, Disk-Image, AppImage für x86_64). Markiert ist die Zeile für das System des Besuchers, nicht fest Linux; ohne JavaScript ist keine markiert. Darunter verweist eine Zeile auf alle Dateien des Release (aarch64, portable Archive, Prüfsummen).
+- Die Tabs der Taskleiste springen zu ihren Fenstern. Rechts steht zusätzlich „Licenses“ mit den Lizenztexten der Schriften (`/licenses.txt`).
+- Version, Datum und Download-Adressen stehen nicht im Text, sie kommen beim Bauen von GitHub (siehe unten).
+- Unter 1140 px Breite stehen Willkommensfenster und Bildschirmfoto untereinander statt überlappend, unter 960 px fehlen die Datei-Symbole (wie im Entwurf), unter 600 px werden die Abstände kleiner.
+
+## Aufbau
+
+| Datei | Inhalt |
+| --- | --- |
+| `site/src/pages/index.astro` | die Seite |
+| `site/src/pages/licenses.txt.ts` | Lizenztexte der beiden Schriften, beim Bauen aus den npm-Paketen gelesen |
+| `site/src/components/Window.astro`, `DesktopIcon.astro` | Fenster mit Titelleiste, Symbol auf dem Schreibtisch |
+| `site/src/styles/global.css` | alle Stile; landen eingebettet im HTML |
+| `site/src/data/release.ts` | neuestes veröffentlichtes Release über die GitHub-API: Version, Datum, Release-Seite, Download-Adressen |
+| `site/src/data/repository.ts` | Adresse des Repositorys aus `Cargo.toml` (`[workspace.package] repository`) |
+| `site/src/data/measurements.ts` | die Messwerte der Tabelle |
+| `site/astro.config.mjs` | Adresse der Seite, Bilder unverändert ausliefern, Zugriff auf Dateien außerhalb von `site/` |
+
+Logo, App-Symbol und Bildschirmfoto liest die Seite aus `assets/` und `docs/images/`; es gibt keine Kopien unter `site/`.
+
+## Lokal bauen
+
+Node.js ab 22.23.4.
+
+```sh
+cd site
+npm ci
+npm run dev      # http://localhost:4321, lädt bei Änderungen neu
+npm run build    # schreibt site/dist
+npm run preview  # zeigt site/dist
+```
+
+Beim Bauen fragt die Seite GitHub nach dem neuesten Release, ohne Anmeldung (60 Anfragen je Stunde). Ohne Antwort baut sie trotzdem, meldet eine Warnung und verlinkt statt der Pakete die Release-Seite. In der CI (`CI` gesetzt) bricht der Build dann ab, damit keine Seite ohne Downloads online geht.
+
+## Veröffentlichen
+
+`.github/workflows/pages.yml` baut und veröffentlicht die Seite:
+
+- bei jedem Push auf `main`, der `site/`, Logo, Symbole, Bildschirmfotos, `Cargo.toml` oder den Workflow ändert;
+- nachdem `publish.yml` für ein veröffentlichtes Release gelaufen ist, damit Version und Downloads stimmen. Ausgelöst über `workflow_run`, nicht über das Release selbst: Ein Release-Ereignis läuft auf dem Tag, und die Umgebung `github-pages` lässt nur `main` veröffentlichen;
+- von Hand unter *Actions › Website › Run workflow*.
+
+Pull Requests mit Änderungen an der Seite bauen sie nur, ohne zu veröffentlichen.
+
+## Einmalig einrichten
+
+Die Schritte kann nur Tim erledigen; sie brauchen die Rechte am Repository und am Domain-Anbieter.
+
+1. **Quelle:** im Repository unter *Settings › Pages › Build and deployment › Source* „GitHub Actions“ wählen.
+2. **Domain bestätigen** (empfohlen, verhindert, dass ein fremdes Repository die Domain übernimmt): in den eigenen Kontoeinstellungen unter *Settings › Pages* die Domain `strax-edit.dev` hinzufügen. GitHub nennt einen TXT-Eintrag; ihn beim Domain-Anbieter anlegen, *Verify* drücken und den Eintrag stehen lassen.
+3. **DNS** beim Domain-Anbieter für `strax-edit.dev`:
+
+   | Name | Typ | Wert |
+   | --- | --- | --- |
+   | `@` | A | `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` (vier Einträge) |
+   | `@` | AAAA | `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153` (vier Einträge) |
+   | `www` | CNAME | `rellit.github.io` |
+
+   Andere A-, AAAA- oder ALIAS-Einträge für `@` entfernen, sonst bekommt die Seite kein Zertifikat. Mit `www` leitet GitHub `www.strax-edit.dev` auf `strax-edit.dev` um. Adressen Stand 5. Dezember 2026, vor dem Eintragen mit der GitHub-Hilfe „Managing a custom domain for your GitHub Pages site“ vergleichen.
+4. **Domain eintragen:** im Repository unter *Settings › Pages › Custom domain* `strax-edit.dev` eintragen und speichern. Eine Datei `CNAME` braucht es nicht; beim Veröffentlichen über einen Workflow ignoriert GitHub sie.
+5. **HTTPS:** sobald GitHub das Zertifikat ausgestellt hat (bis zu einem Tag nach dem DNS-Eintrag), *Enforce HTTPS* einschalten. `.dev` steht auf der HSTS-Preload-Liste der Browser: Bis das Zertifikat da ist, öffnet kein Browser die Seite, auch nicht über HTTP.
+6. **Erster Lauf:** *Actions › Website › Run workflow* auf `main`.
+
+## Pflegen
+
+- **Messwerte:** `site/src/data/measurements.ts` von Hand, zusammen mit einem neuen Bericht wie `docs/V01-REPORT.md`. Die Fußnote verweist auf `docs/measurements/results-linux-v01.md`.
+- **Version und Downloads:** nichts zu tun. Die Seite nimmt die Dateien nach den Namen aus `docs/RELEASE.md` (`strax-<v>-windows-x86_64.msi`, `-macos-universal.dmg`, `-linux-x86_64.AppImage`). Wer die Namen ändert, ändert auch `site/src/data/release.ts`; fehlt eine Datei, führt ihre Zeile zur Release-Seite.
+- **Bildschirmfoto:** `docs/images/strax-light.png`, dasselbe wie im README.
+- **Abhängigkeiten:** Versionen fest in `site/package.json`. Nach einer Aktualisierung die Lizenzen erneut prüfen (`docs/DEPENDENCIES.md`, Abschnitt „Website“).
+
+## Was nur Tim prüfen kann
+
+- Optik im echten Browser auf Windows, macOS und einem Telefon, besonders das überlappende Bildschirmfoto bei 1140 bis 1440 px Breite und die Markierung der Download-Zeile auf jedem System.
+- Ob die Domain nach den Schritten oben mit gültigem Zertifikat unter `strax-edit.dev` und `www.strax-edit.dev` erscheint.

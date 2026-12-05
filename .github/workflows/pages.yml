@@ -1,0 +1,81 @@
+name: Website
+
+# Builds the website in site/ (Astro) and publishes it on GitHub Pages
+# under strax-edit.dev. The page reads the newest release from GitHub
+# while it is built, so it is built again once the Publish workflow has run
+# for a published release. Pull requests only build it. Setup:
+# docs/WEBSITE.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "assets/logo/**"
+      - "assets/icon/**"
+      - "docs/images/**"
+      - "Cargo.toml"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - "assets/logo/**"
+      - "assets/icon/**"
+      - "docs/images/**"
+      - "Cargo.toml"
+      - ".github/workflows/pages.yml"
+  # Not `release: published`: that runs on the tag, and the github-pages
+  # environment only lets main deploy. A workflow_run runs on main.
+  workflow_run:
+    workflows: [Publish]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per branch at a time; a running deployment is finished, not
+# cancelled.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASTRO_TELEMETRY_DISABLED: 1
+        run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site/dist
+
+  deploy:
+    name: Deploy
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -46,7 +46,7 @@ Die Skripte unter `packaging/` bauen je System aus fertigem Programm, Grammatike
 
    Der Workflow bricht ab, wenn Tag und Version nicht übereinstimmen. Eine Version mit Bindestrich (`0.2.0-rc.1`) wird ein Pre-Release.
 4. Den Entwurf unter *Releases* prüfen: Pakete herunterladen und auf Windows und macOS starten.
-5. *Publish release*. Das startet `.github/workflows/publish.yml`: AUR und winget, soweit eingerichtet. Pre-Releases gehen nicht ins AUR und nicht zu winget.
+5. *Publish release*. Das startet `.github/workflows/publish.yml`: AUR und winget, soweit eingerichtet. Pre-Releases gehen nicht ins AUR und nicht zu winget. Danach baut `.github/workflows/pages.yml` die Website neu, die Version und Downloads vom neuesten Release nimmt (`docs/WEBSITE.md`).
 
 Läuft der Workflow für einen Tag erneut, ersetzt er die Dateien des Entwurfs; ein veröffentlichtes Release fasst er nicht an.
 
