@@ -147,15 +147,16 @@ Die 14 mitgelieferten Themes (docs/DESIGN.md, „Mitgelieferte Themes“) übern
 
 ## Website (`site/`, nicht im Programm)
 
-Die Website (`docs/WEBSITE.md`) ist eine eigene npm-Anwendung. Nichts davon kommt ins Programm; ausgeliefert wird nur, was `npm run build` nach `site/dist` schreibt: HTML, eingebettetes CSS, ein Skript von wenigen Zeilen, die zwei Schriften, Logo und Bildschirmfoto. Versionen stehen fest in `site/package.json` und `site/package-lock.json`. Node.js mindestens 22.23.4 (Vorgabe von Astro).
+Die Website (`docs/WEBSITE.md`) ist eine eigene npm-Anwendung. Nichts davon kommt ins Programm; ausgeliefert wird nur, was `npm run build` nach `site/dist` schreibt: HTML, eingebettetes CSS, ein Skript von wenigen Zeilen auf der Startseite, das Skript des Kontaktformulars samt ALTCHA, die zwei Schriften, Logo und Bildschirmfoto. Versionen stehen fest in `site/package.json` und `site/package-lock.json`. Node.js mindestens 22.23.4 (Vorgabe von Astro).
 
 | Paket | Lizenz | Zweck | Größe |
 | --- | --- | --- | --- |
-| astro 7.4.14 | MIT | erzeugt die statische Seite: eine Vorlage, Daten zur Build-Zeit (neuestes Release über die GitHub-API, Repository aus `Cargo.toml`), kein JavaScript-Framework im Browser | nur beim Bauen. Die Seite selbst: `index.html` 22 194 Bytes (5 766 mit gzip -9) |
+| astro 7.4.14 | MIT | erzeugt die statische Seite: eine Vorlage, Daten zur Build-Zeit (neuestes Release über die GitHub-API, Repository aus `Cargo.toml`), kein JavaScript-Framework im Browser | nur beim Bauen. Die Startseite selbst: `index.html` 23 503 Bytes (6 118 mit gzip -9), gemessen am 5. Dezember 2026 |
 | @fontsource-variable/inter 5.3.0 | OFL-1.1 | Inter als variable Schrift für die Oberfläche der Seite, selbst ausgeliefert statt von Google Fonts (keine Anfrage an Dritte) | geladen wird nur der Teil für lateinische Schrift: 48 256 Bytes |
 | @fontsource-variable/jetbrains-mono 5.3.0 | OFL-1.1 | JetBrains Mono für Zahlen und Messwerte, dieselbe Schrift wie im Programm | lateinisch 40 404 Bytes |
+| altcha 3.8.0 | MIT | Spamschutz des Kontaktformulars (`docs/KONTAKT.md`): löst im Browser die Rechenaufgabe des Relays, ohne Dienst eines Dritten, ohne Cookies und ohne Bilderrätsel. Enthält die Laufzeit von Svelte 5.57 (MIT). Die Alternative wäre ein eigener Löser von etwa hundert Zeilen; das Widget bringt dafür Worker, Abbruch und Fehlerbehandlung fertig mit | nur auf `/contact/`: 121 572 Bytes (37 600 mit gzip -9) in einem Skript. Die Startseite lädt es nicht |
 
-Die Lizenztexte beider Schriften liefert die Seite unter `/licenses.txt` mit (`site/src/pages/licenses.txt.ts`); die Schriftdateien selbst tragen nur Copyright und Verweis auf die Lizenz.
+Die Lizenztexte beider Schriften, von ALTCHA und von Svelte liefert die Seite unter `/licenses.txt` mit (`site/src/pages/licenses.txt.ts`); die Schriftdateien selbst tragen nur Copyright und Verweis auf die Lizenz. ALTCHA bringt hash-wasm 4.13.0 (MIT) als Abhängigkeit mit; es dient nur den Verfahren Argon2 und scrypt, die das Relay nicht nutzt, und landet nicht in der Seite.
 
 **Transitive Pakete, nur beim Bauen** (266 im Lockfile, geprüft am 5. Dezember 2026 über die `license`-Felder): fast alle MIT, ISC, Apache-2.0, BSD-2/3-Clause, 0BSD oder CC0-1.0. Abweichend:
 

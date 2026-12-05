@@ -1,0 +1,56 @@
+---
+import Window from "../components/Window.astro";
+import { maintainer } from "../data/maintainer";
+import Desk from "../layouts/Desk.astro";
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+---
+
+<Desk
+  title="Impressum – Strax"
+  description="Impressum von strax-edit.dev, der Projektseite des Texteditors Strax."
+  lang="de"
+>
+  <div class="windows single">
+    <Window title="impressum.md" main id="impressum">
+      <div class="window-body legal">
+        <p class="legal-note" lang="en">Legal notice under German law.</p>
+        <h1>Impressum</h1>
+
+        <h2>Angaben gemäß §&nbsp;5 DDG</h2>
+        <p>
+          {maintainer.name}<br />
+          {maintainer.street}<br />
+          {maintainer.postcode} {maintainer.city}<br />
+          {maintainer.country}
+        </p>
+
+        <h2>Kontakt</h2>
+        <p>
+          E-Mail: <a href={`mailto:${maintainer.email}`}>{maintainer.email}</a><br />
+          Kontaktformular: <a href={`${base}contact/`} hreflang="en">strax-edit.dev/contact</a>
+        </p>
+
+        <h2>Verantwortlich für den Inhalt nach §&nbsp;18 Abs. 2 MStV</h2>
+        <p>{maintainer.name}, Anschrift wie oben</p>
+
+        <h2>Über dieses Angebot</h2>
+        <p>
+          strax-edit.dev ist die Projektseite des freien Texteditors Strax, der unter der
+          MIT-Lizenz steht. Strax wird von {maintainer.name} entwickelt und betreut; mehr über
+          mich auf <a href={maintainer.website}>{maintainer.websiteLabel}</a>. Auf dieser Seite
+          wird nichts verkauft, und es werden keine Verträge geschlossen.
+        </p>
+
+        <h2>Datenschutz</h2>
+        <p>
+          Welche Daten beim Besuch dieser Seite und beim Kontaktformular anfallen, steht in der <a
+            href={`${base}datenschutz/`}>Datenschutzerklärung</a
+          >.
+        </p>
+      </div>
+    </Window>
+  </div>
+
+  <a slot="tabs" href="#impressum" class="tab tab-active">impressum.md</a>
+</Desk>
