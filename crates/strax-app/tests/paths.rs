@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use strax_app::paths::{grammar_roots, identity, label};
+use strax_app::paths::{extension_roots, grammar_roots, identity, label};
 
 #[test]
 fn the_same_file_written_differently_has_one_identity() {
@@ -81,6 +81,31 @@ fn grammars_come_from_the_user_first_then_next_to_the_program() {
             bin.join("..").join("share").join("strax").join("grammars"),
             bin.join("..").join("Resources").join("grammars"),
             bin.join("..").join("grammars"),
+        ]
+    );
+}
+
+#[test]
+fn extensions_are_found_where_the_grammars_are() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    let program = folder.path().join("bin").join("strax");
+    fs::create_dir(program.parent().expect("bin")).expect("bin");
+    fs::write(&program, "").expect("program");
+    let bin = identity(&folder.path().join("bin"));
+
+    let roots = extension_roots(Some(Path::new("/home/u/.config/strax")), Some(&program));
+
+    assert_eq!(
+        roots,
+        [
+            PathBuf::from("/home/u/.config/strax/extensions"),
+            bin.join("extensions"),
+            bin.join("..")
+                .join("share")
+                .join("strax")
+                .join("extensions"),
+            bin.join("..").join("Resources").join("extensions"),
+            bin.join("..").join("extensions"),
         ]
     );
 }
