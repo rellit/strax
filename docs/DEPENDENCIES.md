@@ -169,6 +169,24 @@ Die Lizenztexte beider Schriften liefert die Seite unter `/licenses.txt` mit (`s
 
 `cargo-deny` sieht die npm-Pakete nicht; eine eigene Prüfung in der CI gibt es dafür nicht. Wer `site/package-lock.json` aktualisiert, prüft die Lizenzen erneut.
 
+## Kontakt-Relay (`site/contact-relay`, nicht im Programm)
+
+Der Dienst hinter dem Kontaktformular (`docs/KONTAKT.md`) läuft auf timhaller.de, nicht beim Nutzer, und ist ein eigenes Cargo-Projekt außerhalb des Workspace. Versionen am 5. Dezember 2026 mit `cargo search` geprüft, alle aktuell. Programm: 4 252 000 Bytes (glibc) bzw. 4 346 904 Bytes (statisch mit musl), beide mit `strip`; im Leerlauf nach einigen Anfragen 5,5 MB Arbeitsspeicher (RSS laut `ps`).
+
+| Crate | Lizenz | Zweck |
+| --- | --- | --- |
+| axum 0.8 (nur `http1`, `json`, `tokio`) | MIT | HTTP-Server mit Routen, JSON und Größenbegrenzung der Anfragen |
+| tokio 1.54 | MIT | asynchrone Laufzeit für Server, SMTP und Signale |
+| lettre 0.11 (rustls mit ring, Zertifikate des Systems) | MIT | baut die Mail und schickt sie über SMTP mit TLS, über `sendmail` oder in Dateien. Mit den Zertifikaten des Systems statt `webpki-roots`, dessen Daten unter CDLA-Permissive-2.0 stehen |
+| hmac 0.13, sha2 0.11, pbkdf2 0.13 | MIT OR Apache-2.0 | ALTCHA: Schlüssel ableiten, Aufgaben signieren; Pseudonyme der Absender |
+| getrandom 0.4 | MIT OR Apache-2.0 | Zufall für Nonce, Salz, Zähler und Schlüssel, direkt vom Betriebssystem |
+| base64 0.23, serde 1, serde_json 1, toml 1.2 | MIT OR Apache-2.0 | Lösung des Widgets lesen, JSON, Konfigurationsdatei |
+| http-body-util 0.1, tower 0.5 (nur für Tests) | MIT | Anfragen in den HTTP-Tests ohne Netzwerk |
+
+**Insgesamt** 116 Crates samt Test- und Build-Abhängigkeiten, laut `cargo deny list` (cargo-deny 0.22.3) unter MIT, Apache-2.0, ISC, BSD-3-Clause, Unicode-3.0 und Unlicense, dazu eine Ausnahme: quoted_printable 0.5 (über lettre, für Mail-Texte) steht nur unter 0BSD. 0BSD ist freizügiger als MIT, es verlangt nicht einmal einen Lizenzhinweis, steht aber nicht in der Liste aus `CLAUDE.md`. Das Relay hat deshalb eine eigene Richtlinie `site/contact-relay/deny.toml`, die 0BSD zusätzlich erlaubt; für den Editor bleibt die Liste unverändert. ring steht unter Apache-2.0 und ISC.
+
+Die CI (`.github/workflows/contact-relay.yml`) prüft Lizenzen, Quellen und, anders als beim Editor, auch Sicherheitsmeldungen, weil der Dienst Anfragen aus dem Internet beantwortet.
+
 ## Release-Profil
 
 Einstellungen im Workspace-`Cargo.toml`: `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
