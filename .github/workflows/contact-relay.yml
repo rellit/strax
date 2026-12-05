@@ -1,0 +1,69 @@
+name: Contact relay
+
+# Checks the service behind the contact form of the website
+# (site/contact-relay). It runs on timhaller.de, not in the editor, and is
+# its own Cargo project. The job also builds the static Linux binary for
+# the server. Setup: docs/KONTAKT.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/contact-relay/**"
+      - ".github/workflows/contact-relay.yml"
+  pull_request:
+    paths:
+      - "site/contact-relay/**"
+      - ".github/workflows/contact-relay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Build and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site/contact-relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: site/contact-relay
+      - name: Format
+        run: cargo fmt -- --check
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --locked
+      - name: Install musl tools
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Static binary for the server
+        run: cargo build --locked --release --target x86_64-unknown-linux-musl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: contact-relay-x86_64-linux
+          path: site/contact-relay/target/x86_64-unknown-linux-musl/release/contact-relay
+          if-no-files-found: error
+
+  licenses:
+    # The policy is site/contact-relay/deny.toml, next to the manifest.
+    # Unlike the editor, the relay is also checked for security advisories:
+    # it answers requests from the internet.
+    name: Licenses, sources and advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: site/contact-relay/Cargo.toml
+          command: check licenses bans sources advisories
