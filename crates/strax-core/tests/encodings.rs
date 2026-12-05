@@ -195,3 +195,38 @@ fn guessing_the_encoding_of_a_large_legacy_file_is_fast() {
         );
     }
 }
+
+#[test]
+fn a_save_snapshot_gives_the_bytes_saving_would_write() {
+    let mut document =
+        Document::from_bytes_with_encoding(b"caf\xe9\r\n", TextEncoding::Legacy(WINDOWS_1252));
+    document.apply(Command::InsertText("Le ".into()));
+    let snapshot = document.save_snapshot();
+    assert_eq!(snapshot.to_bytes().expect("bytes"), b"Le caf\xe9\r\n");
+    assert_eq!(
+        snapshot.to_bytes().expect("bytes"),
+        document.to_bytes().expect("bytes")
+    );
+}
+
+#[test]
+fn a_save_snapshot_keeps_the_text_of_its_moment() {
+    let mut document = Document::from_bytes_with_encoding(b"one", TextEncoding::Utf8);
+    let snapshot = document.save_snapshot();
+    document.apply(Command::InsertText("zero ".into()));
+    assert_eq!(snapshot.to_bytes().expect("bytes"), b"one");
+}
+
+#[test]
+fn a_save_snapshot_names_a_character_its_encoding_cannot_hold() {
+    let mut document =
+        Document::from_bytes_with_encoding(b"ab\ncd", TextEncoding::Legacy(WINDOWS_1252));
+    document.set_selections(vec![strax_core::Selection::cursor(4)]);
+    document.apply(Command::InsertText("\u{2713}".into()));
+    match document.save_snapshot().to_bytes() {
+        Err(SaveError::Unmappable(unmappable)) => {
+            assert_eq!((unmappable.line, unmappable.column), (2, 2));
+        }
+        other => panic!("expected an unmappable character, got {other:?}"),
+    }
+}

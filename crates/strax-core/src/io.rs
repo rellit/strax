@@ -203,32 +203,60 @@ impl Document {
 
     /// The bytes `save` would write.
     pub fn to_bytes(&self) -> Result<Vec<u8>, SaveError> {
-        let mut bytes = Vec::with_capacity(self.text.len_bytes());
-        encoding::write_encoded(&mut bytes, self.text.chunks(), self.encoding)
-            .map_err(|error| self.save_error(error))?;
-        Ok(bytes)
+        self.save_snapshot().to_bytes()
+    }
+
+    /// What saving would write, taken now and encoded later, on any
+    /// thread (see [`SaveSnapshot`]).
+    pub fn save_snapshot(&self) -> SaveSnapshot {
+        SaveSnapshot {
+            text: self.text.clone(),
+            encoding: self.encoding,
+        }
     }
 
     fn write_file(&self, path: &Path) -> Result<(), SaveError> {
         let target = resolve_symlink(path);
         write_atomically(&target, |out| {
             encoding::write_encoded(out, self.text.chunks(), self.encoding)
-                .map_err(|error| self.save_error(error))
+                .map_err(|error| save_error(error, &self.text, self.encoding))
         })
     }
+}
 
-    fn save_error(&self, error: EncodeError) -> SaveError {
-        match error {
-            EncodeError::Io(error) => SaveError::Io(error),
-            EncodeError::Unmappable { char_index, ch } => {
-                let (line, column) = self.char_to_line_col(char_index);
-                SaveError::Unmappable(UnmappableChar {
-                    line: line + 1,
-                    column: column + 1,
-                    ch,
-                    encoding: self.encoding.encoding.name(),
-                })
-            }
+/// The text of a document and its encoding at one moment: what saving
+/// would have written then. Taking it copies nothing (it shares the
+/// document's text blocks), so a large text can be encoded on another
+/// thread while the document is edited on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveSnapshot {
+    text: Rope,
+    encoding: EncodingInfo,
+}
+
+impl SaveSnapshot {
+    /// The bytes [`Document::save`] would have written when the snapshot
+    /// was taken.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, SaveError> {
+        let mut bytes = Vec::with_capacity(self.text.len_bytes());
+        encoding::write_encoded(&mut bytes, self.text.chunks(), self.encoding)
+            .map_err(|error| save_error(error, &self.text, self.encoding))?;
+        Ok(bytes)
+    }
+}
+
+fn save_error(error: EncodeError, text: &Rope, info: EncodingInfo) -> SaveError {
+    match error {
+        EncodeError::Io(error) => SaveError::Io(error),
+        EncodeError::Unmappable { char_index, ch } => {
+            let line = text.char_to_line(char_index);
+            let column = char_index - text.line_to_char(line);
+            SaveError::Unmappable(UnmappableChar {
+                line: line + 1,
+                column: column + 1,
+                ch,
+                encoding: info.encoding.name(),
+            })
         }
     }
 }
