@@ -110,6 +110,12 @@ Available in 0.1:
   access, sends nothing but the request and can be switched off
   (`check_for_updates = false`).
 
+Since 0.1, for the next release:
+
+- A terminal for each tab (Ctrl+J), below the text, starting in the folder
+  of the tab's file. It runs your shell in a pseudo console and starts
+  only when you open it, so start-up stays as fast.
+
 Planned (see the roadmap below): extensions in WebAssembly, Git, a hex view,
 files on SSH servers, files above 1 GB, input methods, screen readers and
 installers.
@@ -164,6 +170,7 @@ Ctrl stands for Cmd on macOS.
 | Ctrl+W, Ctrl+Shift+T | close tab, reopen the closed tab |
 | Ctrl+Tab, Ctrl+PageDown / PageUp | last used tab, next / previous tab |
 | Ctrl+Shift+O, Ctrl+B, Ctrl+P | open folder, file tree, quick open |
+| Ctrl+J (also Ctrl+` outside macOS) | terminal of the tab: show, focus, hide |
 | Ctrl+F, Ctrl+H, Ctrl+G, F3 | find, replace, go to line, next match |
 | Ctrl+Shift+F | find in files |
 | Ctrl+D, Ctrl+Shift+L, Alt+click | next occurrence, all occurrences, add cursor |

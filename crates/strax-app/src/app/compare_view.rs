@@ -103,7 +103,7 @@ impl App {
         .remote(self.remote())
         .shadow(look.popup_shadow())
         .highlights(tab.and_then(|tab| tab.syntax.highlights.as_ref()))
-        .focused(focused);
+        .focused(focused && window.folder_view.focus != super::folder_view::Focus::Terminal);
         if focused {
             editor = editor.find(search.and_then(SearchBar::find_marks));
         }

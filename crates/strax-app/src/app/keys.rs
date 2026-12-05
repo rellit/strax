@@ -225,6 +225,10 @@ impl App {
         if !asking && self.close_settings_dialog(id) {
             return Task::none();
         }
+        // Escape is the shell's while the terminal has the keyboard.
+        if !asking && self.terminal_has_focus(id) {
+            return Task::none();
+        }
         if !asking && self.folder_escape(id) {
             return Task::none();
         }

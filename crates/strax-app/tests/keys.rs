@@ -3,7 +3,7 @@
 
 use strax_app::keymap::{
     Action, FieldKey, KeyPress, NamedKey, action, chord_action, chord_prefix, compare_action,
-    field_key,
+    field_key, terminal_action,
 };
 use strax_core::{Command, Document, Loaded};
 
@@ -562,4 +562,80 @@ fn altgr_characters_stay_in_a_text_field() {
     press.modifiers.control = true;
     press.modifiers.alt = true;
     assert_eq!(field_key(&press), FieldKey::Field);
+}
+
+#[test]
+fn ctrl_j_and_ctrl_backquote_toggle_the_terminal() {
+    assert_eq!(action(&shortcut('j'), PAGE), Some(Action::ToggleTerminal));
+    if !cfg!(target_os = "macos") {
+        assert_eq!(action(&shortcut('`'), PAGE), Some(Action::ToggleTerminal));
+    }
+}
+
+/// Ctrl+<key> with Ctrl on every system, as the terminal sees it.
+fn ctrl_key(latin: char) -> KeyPress<'static> {
+    control(KeyPress {
+        latin: Some(latin),
+        text: Some("\u{13}"),
+        ..KeyPress::default()
+    })
+}
+
+#[test]
+fn the_terminal_leaves_ctrl_letters_to_the_shell() {
+    for letter in [
+        'c', 'd', 'w', 'p', 'b', 'f', 'r', 'l', 'z', 's', 'v', 'k', 'n',
+    ] {
+        assert_eq!(terminal_action(&ctrl_key(letter)), None, "Ctrl+{letter}");
+    }
+    assert_eq!(terminal_action(&text("a")), None);
+    assert_eq!(terminal_action(&named(NamedKey::Escape)), None);
+}
+
+#[test]
+fn ctrl_tab_and_ctrl_page_keys_switch_tabs_from_the_terminal() {
+    assert_eq!(
+        terminal_action(&control(named(NamedKey::Tab))),
+        Some(Action::SwitchTabRecent { backward: false })
+    );
+    assert_eq!(
+        terminal_action(&control(named(NamedKey::PageUp))),
+        Some(Action::SwitchTabInBar { backward: true })
+    );
+}
+
+#[test]
+fn the_terminal_gives_its_own_shortcuts_to_the_application() {
+    if cfg!(target_os = "macos") {
+        // Cmd keys never reach the shell there; Ctrl+letter all do.
+        assert_eq!(terminal_action(&ctrl_key('j')), None);
+        return;
+    }
+    let cases = [
+        (ctrl_key('j'), Action::ToggleTerminal),
+        (ctrl_key('`'), Action::ToggleTerminal),
+        (ctrl_key(','), Action::OpenSettings),
+        (ctrl_key('+'), Action::ZoomIn),
+        (ctrl_key('-'), Action::ZoomOut),
+        (ctrl_key('0'), Action::ZoomReset),
+        (shift(ctrl_key('c')), Action::Copy),
+        (shift(ctrl_key('v')), Action::Paste),
+        (shift(ctrl_key('t')), Action::ReopenClosedTab),
+        (shift(ctrl_key('n')), Action::NewWindow),
+    ];
+    for (press, expected) in cases {
+        assert_eq!(
+            terminal_action(&press),
+            Some(expected.clone()),
+            "{expected:?}"
+        );
+    }
+}
+
+#[test]
+fn ctrl_shift_editing_keys_in_the_terminal_go_to_the_shell() {
+    // Redo and delete lines in the text; the shell gets Ctrl+Z and Ctrl+K.
+    assert_eq!(terminal_action(&shift(ctrl_key('z'))), None);
+    assert_eq!(terminal_action(&shift(ctrl_key('k'))), None);
+    assert_eq!(terminal_action(&alt(ctrl_key('j'))), None);
 }

@@ -77,6 +77,7 @@ impl App {
                 | UiAction::OpenFolder
                 | UiAction::QuickOpen
                 | UiAction::FileTree
+                | UiAction::Terminal
                 | UiAction::FindInFiles
                 | UiAction::NewWindow
                 | UiAction::Settings
@@ -99,6 +100,10 @@ impl App {
             }
             UiAction::LineEndingMarks => state.on = settings.show_line_endings,
             UiAction::FileTree => state.on = window.folder.is_some() && window.file_tree_open,
+            UiAction::Terminal => {
+                state.enabled = window.active().is_some();
+                state.on = window.active().is_some_and(Tab::terminal_open);
+            }
             UiAction::EncodingMenu => {
                 state.label = document.map(|document| document.encoding().encoding.name().into());
             }
@@ -550,6 +555,7 @@ fn is_toggle(action: UiAction) -> bool {
     matches!(
         action,
         UiAction::FileTree
+            | UiAction::Terminal
             | UiAction::Whitespace
             | UiAction::LineEndingMarks
             | UiAction::RecordMacro

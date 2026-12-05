@@ -9,6 +9,7 @@ use strax_app::loader::LoadResult;
 use strax_app::paths;
 use strax_app::restore::{WindowPlan, worth_keeping};
 use strax_app::tabs::{TabId, TabList};
+use strax_app::terminal::Terminal;
 use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 
 use super::chrome::Chrome;
@@ -55,6 +56,17 @@ pub struct Tab {
     pub notice: Option<String>,
     /// Syntax colours and the tab's document on the syntax thread.
     pub syntax: TabSyntax,
+    /// The tab's terminal, from its first use until its shell ends;
+    /// dropping it ends the shell.
+    pub terminal: Option<TabTerminal>,
+}
+
+/// The terminal of a tab (GOAL.md, M17).
+#[derive(Debug)]
+pub struct TabTerminal {
+    pub terminal: Terminal,
+    /// Shown below the text; a hidden terminal keeps running.
+    pub open: bool,
 }
 
 impl Tab {
@@ -69,6 +81,7 @@ impl Tab {
             changed_since: None,
             notice: None,
             syntax: TabSyntax::default(),
+            terminal: None,
             restored: state,
         }
     }
@@ -132,13 +145,20 @@ impl Tab {
         }
     }
 
-    /// A new, empty, unchanged tab, which a file opened next replaces.
+    /// A new, empty, unchanged tab, which a file opened next replaces;
+    /// not if a terminal runs in it.
     pub fn is_pristine(&self) -> bool {
         self.path.is_none()
             && self.backup.is_none()
+            && self.terminal.is_none()
             && self
                 .document()
                 .is_some_and(|document| !document.is_dirty() && document.len_chars() == 0)
+    }
+
+    /// Whether the tab's terminal is shown below its text.
+    pub fn terminal_open(&self) -> bool {
+        self.terminal.as_ref().is_some_and(|panel| panel.open)
     }
 
     /// The name on the tab and in the window title.

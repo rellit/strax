@@ -187,6 +187,7 @@ impl App {
             UiAction::OpenFolder => self.folder_dialog(id),
             UiAction::QuickOpen => self.open_quick_open(id),
             UiAction::FileTree => self.toggle_tree(id),
+            UiAction::Terminal => self.toggle_terminal(id),
             UiAction::FindInFiles => self.open_find_in_files(id),
             UiAction::Save => focused.map_or_else(Task::none, |(window, tab)| {
                 self.save(window, tab, None, false)
@@ -331,6 +332,9 @@ impl App {
         let Some(text) = text.filter(|text| !text.is_empty()) else {
             return Task::none();
         };
+        if self.paste_into_terminal(id, &text) {
+            return Task::none();
+        }
         let (parts, whole_lines) = match &self.last_copy {
             Some(ClipboardText {
                 text: copied,

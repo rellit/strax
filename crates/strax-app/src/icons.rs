@@ -62,6 +62,8 @@ pub enum Icon {
     NewFile,
     Open,
     Folder,
+    /// A prompt in a window: the terminal of a tab.
+    Terminal,
     Window,
     Settings,
     /// A new release: an arrow down into a tray.
@@ -74,7 +76,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 57] = [
+    pub const ALL: [Icon; 58] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -125,6 +127,7 @@ impl Icon {
         Icon::NewFile,
         Icon::Open,
         Icon::Folder,
+        Icon::Terminal,
         Icon::Window,
         Icon::Settings,
         Icon::Update,
@@ -226,6 +229,9 @@ impl Icon {
             Icon::Open => "M3 18V6a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v2 M3 18l3-7h15l-3 7z",
             Icon::Folder => {
                 "M4 5h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
+            }
+            Icon::Terminal => {
+                "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M7 9l3 3-3 3 M12 15h5"
             }
             Icon::Window => {
                 "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 8h18"

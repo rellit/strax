@@ -48,8 +48,10 @@ impl App {
             && window.settings.is_none()
             && !window.update_dialog
             && !window.chrome.takes_keys();
+        let terminal_focused = window.folder_view.focus == Focus::Terminal;
         let editor = Editor::new(active.and_then(Tab::document), view, notice, &self.theme)
             .interactive(interactive)
+            .focused(!terminal_focused)
             .probe(&window.probe)
             .invisibles(self.invisibles())
             .line_endings(self.settings.show_line_endings)
@@ -151,9 +153,13 @@ impl App {
             .width(Length::Fill)
             .height(1)
             .style(move |_| look.fill(look.border));
-        let text_column = column![tab_bar, line, editor]
+        let mut text_column = column![tab_bar, line, editor]
             .width(Length::Fill)
             .height(Length::Fill);
+        // Below the text, so the editor keeps its place in the tree.
+        if let Some(panel) = self.terminal_panel(window, look, interactive) {
+            text_column = text_column.push(panel);
+        }
         let tab_column = |side: TabPosition| -> Element<'_, WindowEvent> {
             if position == side && shaped {
                 self.tab_column(window, look)

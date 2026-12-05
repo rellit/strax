@@ -30,6 +30,7 @@ mod settings_dialog;
 mod status_bar;
 mod syntax;
 mod tab_bar;
+mod terminal;
 mod theme_editor;
 mod themes;
 mod update_dialog;
@@ -75,6 +76,7 @@ use self::look::Look;
 use self::persistence::Persistence;
 use self::settings_dialog::SettingsEvent;
 use self::syntax::SyntaxState;
+use self::terminal::{PanelEvent, Terminals};
 use self::themes::Themes;
 use self::updates::{UpdateEvent, UpdateMessage, Updates};
 use self::window_frame::FrameEvent;
@@ -182,6 +184,8 @@ pub enum Message {
     Syntax(strax_app::syntax_thread::Report),
     /// A check for a new release or its download.
     Update(UpdateMessage),
+    /// A terminal has output to show or its shell ended.
+    Terminal(u64, strax_app::terminal::Event),
 }
 
 impl Message {
@@ -211,6 +215,7 @@ impl Message {
                 | Self::ReloadTheme
                 | Self::Shift(_)
                 | Self::Syntax(_)
+                | Self::Terminal(_, strax_app::terminal::Event::Output)
                 | Self::Window(
                     _,
                     WindowEvent::Editor(EditorEvent::VisibleLines(_))
@@ -245,6 +250,8 @@ pub enum WindowEvent {
     Frame(FrameEvent),
     /// The update dialog and the header button.
     Update(UpdateEvent),
+    /// The terminal below the text.
+    Terminal(PanelEvent),
 }
 
 /// The application state.
@@ -305,6 +312,8 @@ pub struct App {
     folder_bench: Option<FolderBench>,
     /// The syntax thread, once started, and the documents open there.
     syntax: SyntaxState,
+    /// The terminals' events and the height of their panel.
+    terminals: Terminals,
     /// New releases: the daily check and the installation.
     updates: Updates,
 }
@@ -357,6 +366,7 @@ impl App {
             frame_bench: FrameBench::from_env(),
             folder_bench: FolderBench::from_env(),
             syntax: SyntaxState::default(),
+            terminals: Terminals::default(),
             updates: Updates::default(),
         };
         let mut tasks = vec![
@@ -478,8 +488,10 @@ impl App {
                 Task::none()
             }
             Message::Update(message) => self.on_update_message(message),
+            Message::Terminal(terminal, event) => self.on_terminal_event(terminal, event),
         };
         self.sync_syntax();
+        self.settle_terminal_focus();
         let task = Task::batch([task, self.refresh_searches(), self.sync_comparisons()]);
         if persist {
             Task::batch([task, self.schedule_persist()])
@@ -597,6 +609,7 @@ impl App {
             WindowEvent::Settings(event) => self.on_settings_event(id, event),
             WindowEvent::Frame(event) => self.on_frame_event(id, event),
             WindowEvent::Update(event) => self.on_update_event(id, event),
+            WindowEvent::Terminal(event) => self.on_panel_event(id, event),
         }
     }
 
@@ -667,6 +680,7 @@ impl App {
             Action::QuickOpen => self.open_quick_open(id),
             Action::ToggleFileTree => self.toggle_tree(id),
             Action::FindInFiles => self.open_find_in_files(id),
+            Action::ToggleTerminal => self.toggle_terminal(id),
             Action::NextDifference { backward } => self.jump_to_difference(id, backward),
             Action::TakeBlock { to_right } => self.take_block_at_cursor(id, to_right),
         }

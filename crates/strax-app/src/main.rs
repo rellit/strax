@@ -11,6 +11,7 @@
 
 mod app;
 mod console;
+mod divider;
 mod editor;
 mod focus_area;
 mod fonts;
@@ -23,6 +24,7 @@ mod open_documents;
 mod popover;
 mod search_bar;
 mod startup;
+mod terminal_view;
 mod theme;
 
 use std::cell::Cell;

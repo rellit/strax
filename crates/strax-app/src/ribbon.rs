@@ -114,6 +114,7 @@ pub enum UiAction {
     SortLines,
     ChangeCase,
     FileTree,
+    Terminal,
     Whitespace,
     LineEndingMarks,
     ZoomIn,
@@ -448,6 +449,14 @@ const VIEW: &[Group] = &[
                 "B",
                 Some(Shortcut::command("B")),
                 "Shows the opened folder in a column beside the text; without a folder it asks for one.",
+            ),
+            small(
+                UiAction::Terminal,
+                "Terminal",
+                Icon::Terminal,
+                "J",
+                Some(Shortcut::command("J")),
+                "Shows a terminal below the text of this tab, in the folder of its file.",
             ),
             small(
                 UiAction::Whitespace,
