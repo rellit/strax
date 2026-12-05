@@ -29,3 +29,4 @@ pub mod syntax_thread;
 pub mod tabs;
 pub mod terminal;
 pub mod update;
+pub mod view_lines;
