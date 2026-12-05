@@ -14,6 +14,7 @@ mod cell;
 mod console;
 mod divider;
 mod editor;
+mod extension_view;
 mod focus_area;
 mod fonts;
 mod icon;

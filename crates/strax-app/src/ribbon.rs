@@ -115,6 +115,7 @@ pub enum UiAction {
     ChangeCase,
     FileTree,
     Terminal,
+    Hex,
     Whitespace,
     LineEndingMarks,
     ZoomIn,
@@ -457,6 +458,14 @@ const VIEW: &[Group] = &[
                 "J",
                 Some(Shortcut::command("J")),
                 "Shows a terminal below the text of this tab, in the folder of its file.",
+            ),
+            small(
+                UiAction::Hex,
+                "Hex",
+                Icon::Hex,
+                "H",
+                None,
+                "Shows the bytes of this tab in hexadecimal instead of its text: the file on disk, or what saving would write.",
             ),
             small(
                 UiAction::Whitespace,

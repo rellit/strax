@@ -52,20 +52,22 @@ Das Modul ist ein Kern-WebAssembly-Modul (kein Component Model) für `wasm32`. E
 | `strax_view_lines(view: i32, size: i64) -> i64` | Zahl der Zeilen der Ansicht `view` (Stelle im Manifest, ab 0) für eine Datei von `size` Bytes; nicht negativ |
 | `strax_view_render(view: i32, size: i64, first: i64, count: i32) -> i64` | die Zeilen ab `first`, höchstens `count` (Strax fragt höchstens 1 024 auf einmal); am Ende der Ansicht weniger. Rückgabe: Adresse der Antwort im Speicher in den oberen 32 Bit, ihre Länge in Bytes in den unteren |
 
-Strax fragt nur die Zeilen ab, die zu sehen sind, und etwas Rand darüber und darunter. Eine Ansicht soll deshalb nur die Bytes lesen, die sie für diese Zeilen braucht.
+Strax fragt nur die Zeilen ab, die zu sehen sind, und bis zu einen Bildschirm Rand darüber und darunter, höchstens 1 024 Zeilen; beim schnellen Scrollen gilt nur die jeweils neueste Anfrage. Eine Ansicht soll deshalb nur die Bytes lesen, die sie für diese Zeilen braucht.
 
 **Antwort:** je Zeile, Little-Endian: die Länge des Textes in Bytes als `u32`, der Text in UTF-8, dann ein Rollen-Byte je Zeichen. Eine Zeile hat höchstens 4 096 Zeichen und keine Steuerzeichen (auch kein Tabulator); mehr Zeilen als verlangt sind ein Fehler. Die Antwort muss bis zum nächsten Aufruf im Speicher stehen bleiben.
 
 **Rollen:** Eine Extension sagt, was ein Zeichen ist, nicht welche Farbe es hat. Die Farben wählt Strax aus dem Theme.
 
-| Byte | Rolle | Gedacht für |
-| --- | --- | --- |
-| 0 | Text | gewöhnlichen Text |
-| 1 | gedämpft | Adressen, Füllung, Nullen |
-| 2 | Zahl | Zahlen, Bytes ab 0x80 in der Hex-Ansicht |
-| 3 | Zeichenkette | Werte aus Text |
-| 4 | Schlüsselwort | Namen, Überschriften; in der Hex-Ansicht Tab, Zeilenvorschub, Wagenrücklauf |
-| 5 | Sonderzeichen | was auffallen soll: Steuerzeichen, ungewöhnliche Werte |
+| Byte | Rolle | Gedacht für | Farbe in Strax |
+| --- | --- | --- | --- |
+| 0 | Text | gewöhnlichen Text | `editor.foreground` |
+| 1 | gedämpft | Adressen, Füllung, Nullen | `editor.line_number` |
+| 2 | Zahl | Zahlen, Bytes ab 0x80 in der Hex-Ansicht | `syntax.number` |
+| 3 | Zeichenkette | Werte aus Text | `syntax.string` |
+| 4 | Schlüsselwort | Namen, Überschriften; in der Hex-Ansicht Tab, Zeilenvorschub, Wagenrücklauf | `syntax.keyword` |
+| 5 | Sonderzeichen | was auffallen soll: Steuerzeichen, ungewöhnliche Werte | `syntax.tag` |
+
+Die Farbe kann sich mit dem Theme ändern; eine Extension verlässt sich nur auf die Rolle. Warum Sonderzeichen nicht `editor.control_char` nehmen: `docs/DESIGN.md`, „Hex-Ansicht“.
 
 Andere Bytes sind in Version 1 ein Fehler.
 
@@ -78,7 +80,7 @@ Andere Bytes sind in Version 1 ein Fehler.
 | Zeilen je Aufruf | 1 024 | Strax fragt nie mehr |
 | Antwort | höchstens 4 MiB, Format wie oben | Fehler „answered with …“ |
 
-Jeder Fehler, Absturz (Trap, Panic) oder jede kaputte Antwort beendet nur diese Ansicht. Strax zeigt die Meldung im Tab; Editor und Text bleiben unberührt. Alle Aufrufe laufen in einem eigenen Thread, die Oberfläche wartet nie darauf.
+Jeder Fehler, Absturz (Trap, Panic) oder jede kaputte Antwort beendet nur diese Ansicht. Strax zeigt die Meldung im Tab; Editor und Text bleiben unberührt. Alle Aufrufe laufen in einem eigenen Thread (`crates/strax-app/src/extension_thread.rs`), die Oberfläche wartet nie darauf. Dort entstehen auch die Bytes eines Tabs mit ungespeicherten Änderungen: Die Oberfläche gibt nur einen Schnappschuss des Textes weiter (`SaveSnapshot`, ohne Kopie), der Thread kodiert ihn.
 
 Das Modul wird erst übersetzt, wenn jemand die Ansicht zum ersten Mal öffnet (mit Winch, wie die Grammatiken: die Hex-Ansicht in 7 ms); vor dem ersten Bild geschieht nichts. Die Laufzeit der Extensions hat eine eigene wasmtime-Engine mit Fuel; die der Grammatiken zählt keinen.
 

@@ -21,7 +21,7 @@ use strax_app::compare::{
     Alignment, CompareOptions, DiffReport, DiffRequest, DiffWorker, InlineMarks, Side, TextVersion,
     hunk_lines, notice,
 };
-use strax_app::loader::LoadRequest;
+use strax_app::loader::{LoadRequest, LoadResult, NotLoaded};
 use strax_app::paths;
 use strax_app::tabs::TabId;
 use strax_core::{Command, Direction, Document, Loaded, TabState, Whitespace, take_block};
@@ -912,8 +912,8 @@ impl App {
         Task::perform(receiver, move |result| Message::Loaded {
             window: id,
             tab: own_id,
-            result: Box::new(result.unwrap_or_else(|_| strax_app::loader::LoadResult {
-                document: Err("Loading stopped unexpectedly.".into()),
+            result: Box::new(result.unwrap_or_else(|_| LoadResult {
+                document: Err(NotLoaded::failed("Loading stopped unexpectedly.")),
                 notice: None,
                 took: Duration::ZERO,
             })),

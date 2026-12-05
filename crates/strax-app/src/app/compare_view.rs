@@ -87,7 +87,7 @@ impl App {
     ) -> Element<'a, WindowEvent> {
         let tab = self.side_tab(comparison, side);
         let notice = tab.and_then(|tab| match &tab.content {
-            Content::Unavailable(reason) => Some(reason.as_str()),
+            Content::Unavailable(reason) => Some(reason.reason.as_str()),
             _ => tab.notice.as_deref(),
         });
         let focused = comparison.focus == side;

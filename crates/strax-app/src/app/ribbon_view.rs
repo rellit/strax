@@ -19,6 +19,7 @@ use strax_core::{Document, Indentation, LineEnding};
 use super::App;
 use super::WindowEvent;
 use super::chrome::{Origin, Popup, TipLevel, UiEvent};
+use super::hex;
 use super::look::{self, Look};
 use super::menus::ending_name;
 use super::update_dialog::header_tip;
@@ -78,6 +79,7 @@ impl App {
                 | UiAction::QuickOpen
                 | UiAction::FileTree
                 | UiAction::Terminal
+                | UiAction::Hex
                 | UiAction::FindInFiles
                 | UiAction::NewWindow
                 | UiAction::Settings
@@ -91,7 +93,11 @@ impl App {
                 | UiAction::ZoomOut
                 | UiAction::ZoomReset
         );
-        if needs_document && document.is_none() {
+        // The hex view shows the text's bytes; nothing changes the text
+        // while it is shown, only saving it does.
+        let hex = window.active().is_some_and(Tab::hex_shown);
+        let saves = matches!(action, UiAction::Save | UiAction::SaveAs);
+        if needs_document && (document.is_none() || hex && !saves) {
             state.enabled = false;
         }
         match action {
@@ -103,6 +109,10 @@ impl App {
             UiAction::Terminal => {
                 state.enabled = window.active().is_some();
                 state.on = window.active().is_some_and(Tab::terminal_open);
+            }
+            UiAction::Hex => {
+                state.enabled = window.active().is_some_and(hex::hex_offered);
+                state.on = window.active().is_some_and(Tab::hex_shown);
             }
             UiAction::EncodingMenu => {
                 state.label = document.map(|document| document.encoding().encoding.name().into());
@@ -556,6 +566,7 @@ fn is_toggle(action: UiAction) -> bool {
         action,
         UiAction::FileTree
             | UiAction::Terminal
+            | UiAction::Hex
             | UiAction::Whitespace
             | UiAction::LineEndingMarks
             | UiAction::RecordMacro

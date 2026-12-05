@@ -28,7 +28,7 @@ impl App {
         let look = self.look;
         let active = window.active();
         let unavailable = active.and_then(|tab| match &tab.content {
-            Content::Unavailable(reason) => Some(reason.as_str()),
+            Content::Unavailable(reason) => Some(reason.reason.as_str()),
             _ => None,
         });
         let notice = unavailable
@@ -60,8 +60,16 @@ impl App {
             .find(search.and_then(SearchBar::find_marks))
             .highlights(active.and_then(|tab| tab.syntax.highlights.as_ref()))
             .top_inset(inset);
-        let content = match active.map(|tab| &tab.content) {
-            Some(Content::Compare(comparison)) => {
+        let others = active
+            .and_then(|tab| tab.notice.as_deref())
+            .or(self.notice.as_deref())
+            .or(self.settings_notice.as_deref());
+        let content = match active.map(|tab| (&tab.content, &tab.hex)) {
+            Some((_, Some(hex))) => self.hex_view(hex, others, interactive, look),
+            Some((Content::Unavailable(reason), None)) if reason.binary => {
+                self.binary_notice(&reason.reason, others, look)
+            }
+            Some((Content::Compare(comparison), None)) => {
                 self.compare_view(id, window, comparison, interactive, look)
             }
             _ => Element::from(editor).map(WindowEvent::Editor),

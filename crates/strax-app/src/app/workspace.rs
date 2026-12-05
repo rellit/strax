@@ -5,11 +5,13 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use strax_app::loader::LoadResult;
+use strax_app::extension_thread::ViewHandle;
+use strax_app::loader::{LoadResult, NotLoaded};
 use strax_app::paths;
 use strax_app::restore::{WindowPlan, worth_keeping};
 use strax_app::tabs::{TabId, TabList};
 use strax_app::terminal::Terminal;
+use strax_app::view_lines::ViewLines;
 use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 
 use super::chrome::Chrome;
@@ -28,8 +30,9 @@ pub enum Content {
     Waiting,
     Loading,
     Ready(Box<Document>),
-    /// The file cannot be shown; the text says why.
-    Unavailable(String),
+    /// The file cannot be shown as text; the reason says why, and whether
+    /// its bytes can be shown as hex.
+    Unavailable(NotLoaded),
     /// Two documents side by side (see [`Comparison`]); never kept in the
     /// session.
     Compare(Box<Comparison>),
@@ -59,6 +62,9 @@ pub struct Tab {
     /// The tab's terminal, from its first use until its shell ends;
     /// dropping it ends the shell.
     pub terminal: Option<TabTerminal>,
+    /// The hex view shown instead of the text; dropping it closes the view
+    /// on the extension thread.
+    pub hex: Option<TabHex>,
 }
 
 /// The terminal of a tab (GOAL.md, M17).
@@ -67,6 +73,29 @@ pub struct TabTerminal {
     pub terminal: Terminal,
     /// Shown below the text; a hidden terminal keeps running.
     pub open: bool,
+}
+
+/// The hex view of a tab (GOAL.md, M18), shown instead of its text.
+#[derive(Debug)]
+pub struct TabHex {
+    /// The view on the extension thread.
+    pub handle: ViewHandle,
+    /// Where the bytes come from, for the header.
+    pub source: HexSource,
+    /// The view's name and how many bytes it shows, once it is open.
+    pub opened: Option<(String, u64)>,
+    /// The lines on screen and those the extension sent.
+    pub lines: ViewLines,
+}
+
+/// Which bytes a hex view shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HexSource {
+    /// The file as it is on disk: the tab has no unsaved changes, or its
+    /// file is not shown as text.
+    Disk,
+    /// What saving the text would write.
+    Unsaved,
 }
 
 impl Tab {
@@ -82,6 +111,7 @@ impl Tab {
             notice: None,
             syntax: TabSyntax::default(),
             terminal: None,
+            hex: None,
             restored: state,
         }
     }
@@ -159,6 +189,11 @@ impl Tab {
     /// Whether the tab's terminal is shown below its text.
     pub fn terminal_open(&self) -> bool {
         self.terminal.as_ref().is_some_and(|panel| panel.open)
+    }
+
+    /// Whether the hex view is shown instead of the text.
+    pub fn hex_shown(&self) -> bool {
+        self.hex.is_some()
     }
 
     /// The name on the tab and in the window title.
