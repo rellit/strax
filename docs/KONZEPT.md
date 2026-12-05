@@ -1,6 +1,6 @@
 # Strax – Konzept (Kurzfassung)
 
-Stand: 3. Dezember 2026. Ausführliche Fassung: `docs/KONZEPT-LANG.md`.
+Stand: 5. Dezember 2026. Ausführliche Fassung: `docs/KONZEPT-LANG.md`.
 
 ## Vision
 
@@ -29,8 +29,8 @@ Ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aussieht und 
 ## Rendering: CPU oder GPU
 
 - **Software (CPU, tiny-skia):** funktioniert überall, kein Treiber, keine Startverzögerung. Gut für VMs, Remote Desktop, alte Treiber, kurze Blicke in eine Datei.
-- **GPU (wgpu):** Glyphen-Atlas auf der Grafikkarte, Tippen und Scrollen fast kostenlos, auch bei 4K/120 Hz. Kostet beim Start Treiber- und Shader-Initialisierung (Schätzung 30–200 ms, wird im Spike gemessen).
-- **Strategie (falls die Messung es nötig macht):** erstes Bild per CPU, GPU fährt im Hintergrund hoch und übernimmt; Shader-Cache für Folgestarts.
+- **GPU (wgpu):** Glyphen-Atlas auf der Grafikkarte, Tippen und Scrollen fast kostenlos, auch bei 4K/120 Hz. Kostet beim Start Treiber- und Shader-Initialisierung (unter Linux mit Vulkan gemessen: warm rund 45 ms, kalt rund 80 ms mehr als Software).
+- **Ergebnis des Spikes:** keine Übergabe von CPU zu GPU während des Laufs, iced kann das nicht. `auto` startet unter Linux mit Software, unter Windows und macOS mit DirectX 12 bzw. Metal und fällt sonst auf Software zurück. Für Windows und macOS entscheidet die noch ausstehende Messung (`docs/SPIKE-REPORT.md`).
 - **Einstellung:** `renderer = auto | gpu | software`, Standard `auto`.
 
 ## Remote und VMs
@@ -58,7 +58,7 @@ Ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aussieht und 
 | Dateibeobachtung | notify |
 | Git (Extension) | gix |
 | SSH (Extension) | russh |
-| Extensions | WebAssembly (wasmi, ggf. wasmtime) |
+| Extensions | WebAssembly (Laufzeit offen: wasmtime oder wasmi) |
 
 Verworfen: Java/JavaFX (JVM-Start), Electron/Tauri (Browser im Hintergrund), GPUI (kein Software-Fallback). Risiko: iced vor 1.0 → Kern kennt iced nicht.
 
@@ -86,7 +86,7 @@ Vorkehrungen schon im Spike: Auswahlliste statt Einzelcursor, Eingabe als Befehl
 
 ## README
 
-Anforderungen stehen in `docs/KONZEPT-LANG.md`, Abschnitt „README und Auftritt auf GitHub“: englisch, professioneller Auftritt, nur gemessene Zahlen, Nicht-Ziele offen genannt. Die erste Fassung entsteht, sobald es etwas zu zeigen gibt; bis dahin ein Platzhalter.
+Anforderungen stehen in `docs/KONZEPT-LANG.md`, Abschnitt „README und Auftritt auf GitHub“: englisch, professioneller Auftritt, nur gemessene Zahlen, Nicht-Ziele offen genannt.
 
 ## Architektur
 
@@ -131,10 +131,7 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 
 ## Offen
 
-Wird im Spike geklärt:
+- Startzeit und GPU-Start (DirectX 12, Metal) unter Windows und macOS: noch nicht gemessen, Anleitung in `docs/SPIKE-REPORT.md`, „Prüfanleitung für Tim“
+- Wasm-Laufzeit für Extensions (Phase 2): wasmtime ist für die Syntax-Grammatiken schon im Programm, wasmi wäre eine zweite Laufzeit
 
-- Trägt iced die 150 ms auf allen drei Systemen?
-- GPU-Startzeit DX12 / Metal / Vulkan bis zum ersten Bild
-- Ist der CPU-zuerst-Start nötig?
-- Was kostet die Schriftsuche über das System vor dem ersten Bild?
-- wasmi oder wasmtime (Phase 2)
+Beantwortet hat der Spike (`docs/SPIKE-REPORT.md`): iced trägt die 150 ms unter Linux, eine Übergabe von CPU zu GPU entfällt, vor dem ersten Bild wird nur die Editorschrift geladen.

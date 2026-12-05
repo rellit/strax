@@ -2,7 +2,7 @@
 
 *Schnell. Schlank. Nur ein Editor.*
 
-Stand: 3. Dezember 2026 · Tim Haller
+Stand: 5. Dezember 2026 · Tim Haller
 
 ## Vision und Nicht-Ziele
 
@@ -12,20 +12,20 @@ Strax ist ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aus
 
 - ein Werkzeug zum schnellen Ansehen und Bearbeiten einzelner Dateien und kleiner Ordner
 - schlicht, ruhig und zeitgemäß in der Optik, mit wenigen sehr guten Themes und einem Menüband statt klassischer Menüleiste (Design: `docs/DESIGN.md`)
-- erweiterbar durch schlanke, eng begrenzte Extensions (Hex-Ansicht, Git, Dateibaum)
+- erweiterbar durch schlanke, eng begrenzte Extensions (Hex-Ansicht, Git, SSH)
 
 **Strax wird nie:**
 
 - eine IDE: kein Debugger, keine Build-Systeme, keine Projekt-Konfiguration
 - ein KI-Editor: keine Agenten, kein Chat, keine Code-Vervollständigung per KI
-- ein Sprachserver-Host (LSP) im Kern
+- ein Sprachserver-Host (LSP)
 - eine Plattform mit Marktplatz, über die sich Strax in etwas anderes verwandeln lässt
 
 Jede neue Funktion muss eine Frage bestehen: Macht sie den Start langsamer oder die Oberfläche voller? Wenn ja, gehört sie nicht in den Kern.
 
 ## Leistungsziele
 
-Das Kernversprechen ist messbar: Doppelklick auf eine Datei, und nach unter 150 ms kann man tippen. Diese Ziele sind Startwerte und werden mit dem ersten Prototyp gegen echte Messungen geprüft. Sie laufen als Benchmarks in der CI; ein Commit, der sie verschlechtert, fällt durch.
+Das Kernversprechen ist messbar: Doppelklick auf eine Datei, und nach unter 150 ms kann man tippen. Gemessen wird mit dem Workflow `Bench` auf Windows, macOS und Linux, von Hand gestartet (Methode: `docs/spike/MESSMETHODE.md`, Ergebnisse unter `docs/measurements/`). Automatisch prüft die CI nur die Programmgröße; Startzeiten schwanken auf geteilten CI-Rechnern zu stark für eine harte Grenze.
 
 | Messgröße | Ziel | Gemessen auf |
 | --- | --- | --- |
@@ -39,9 +39,9 @@ Das Kernversprechen ist messbar: Doppelklick auf eine Datei, und nach unter 150 
 
 ### Sind die Ziele auf Windows und Linux erreichbar?
 
-**Windows: ja, wenn das erste Bild per Software kommt.** Der Engpass ist nicht Rust, sondern das Hochfahren der Grafikschnittstelle.
+**Windows: erreichbar, wenn die Grafikschnittstelle schnell hochfährt; gemessen ist es noch nicht.** Der Engpass ist nicht Rust, sondern das Hochfahren der Grafikschnittstelle.
 
-- In einem iced-Issue zur Startzeit unter Windows kostete allein das Anlegen der Vulkan-Instanz rund 500 bis 600 ms; mit DirectX 11 ging die Zeit vor allem ins Kompilieren der Shader ([iced #615](https://github.com/iced-rs/iced/issues/615)). Der Bericht ist älter, zeigt aber das Muster. Folge: Unter Windows nie Vulkan, sondern DirectX 12, und das erste Bild zeichnet die CPU.
+- In einem iced-Issue zur Startzeit unter Windows kostete allein das Anlegen der Vulkan-Instanz rund 500 bis 600 ms; mit DirectX 11 ging die Zeit vor allem ins Kompilieren der Shader ([iced #615](https://github.com/iced-rs/iced/issues/615)). Der Bericht ist älter, zeigt aber das Muster. Folge: Unter Windows nie Vulkan, sondern DirectX 12. `auto` versucht dort zuerst DirectX 12 und fällt auf Software zurück; ob die GPU schnell genug startet, zeigt erst die Messung (`docs/SPIKE-REPORT.md`, „Prüfanleitung für Tim“, Abschnitt A).
 - Windows Defender prüft neue, unsignierte Programme beim ersten Start, und SmartScreen zeigt eine Warnung. Abhilfe ist Code-Signierung; für Open-Source-Projekte gibt es kostenlose Angebote, die vor Version 1.0 zu prüfen sind.
 - Der warme Start über die laufende Instanz (unter 50 ms) ist unkritisch, weil nur ein Dateipfad übergeben wird.
 
@@ -56,7 +56,7 @@ Das Kernversprechen ist messbar: Doppelklick auf eine Datei, und nach unter 150 
 
 ## Rendering: CPU oder GPU, und wann wofür
 
-Strax bekommt zwei Wege, Pixel auf den Bildschirm zu bringen, und wählt beim Start automatisch: GPU, wenn eine taugliche Grafikkarte da ist, sonst Software (CPU). Beide Wege zeichnen exakt dasselbe Bild.
+Strax bekommt zwei Wege, Pixel auf den Bildschirm zu bringen, und wählt beim Start automatisch; welcher Weg wo gewählt wird, steht unter „Der versteckte Preis der GPU“. Beide Wege zeichnen exakt dasselbe Bild.
 
 ### Was „Rendering“ hier bedeutet
 
@@ -83,14 +83,9 @@ Jeder Buchstabe wird nur einmal gerendert und in einer Art Stempelkasten auf der
 
 ### Der versteckte Preis der GPU: Startzeit
 
-Bevor die GPU zeichnen kann, muss Strax den Treiber ansprechen und Shader (kleine Grafikprogramme) laden. Das kann je nach System 30 bis 200 ms kosten, also mehr als das gesamte Startziel. Deshalb gilt:
+Bevor die GPU zeichnen kann, muss Strax den Treiber ansprechen und Shader (kleine Grafikprogramme) laden. Geplant war deshalb, das erste Bild per CPU zu zeichnen und die GPU im Hintergrund hochfahren und übernehmen zu lassen.
 
-1. Das erste Bild zeichnet immer die CPU, sofort.
-2. Parallel fährt die GPU im Hintergrund hoch.
-3. Sobald sie bereit ist, übernimmt sie unsichtbar.
-4. Kompilierte Shader werden zwischengespeichert, damit der nächste Start schneller ist.
-
-Die Zahlen zur GPU-Startzeit sind Erfahrungswerte und werden im Prototyp gemessen. Stellt sich heraus, dass die GPU auf allen Zielsystemen schnell genug startet, fällt Schritt 1 weg.
+Der Spike hat das unter Linux gemessen (`docs/SPIKE-REPORT.md`): Vulkan kostet am Start warm rund 45 ms und kalt rund 80 ms mehr als Software, dazu dauerhaft rund 58 MB Speicher. Eine Übergabe von CPU zu GPU während des Laufs kann iced nicht. Deshalb gibt es keine Übergabe: `auto` wählt beim Start einen Renderer, unter Linux Software, unter Windows und macOS zuerst DirectX 12 bzw. Metal mit Software als Rückfall. Für Windows und macOS entscheidet die noch ausstehende Messung.
 
 ### Einstellung für den Nutzer
 
@@ -150,7 +145,7 @@ Strax wird in Rust geschrieben, mit iced als Oberfläche, weil iced beide Render
 | Dateiänderungen beobachten | notify | erkennt, wenn eine offene Datei von außen geändert wird |
 | Git (Extension) | gix | reines Rust, kein externes git nötig |
 | SSH (Extension) | russh | reines Rust, SFTP-Unterstützung |
-| Extensions | WebAssembly (wasmi) | abgeschottet, plattformunabhängig, klein |
+| Extensions | WebAssembly (Laufzeit offen: wasmtime oder wasmi) | abgeschottet, plattformunabhängig |
 
 ### Warum nicht Java, Electron oder Zeds GPUI
 
@@ -262,7 +257,7 @@ WebAssembly (kurz Wasm) ist ein kompaktes Programmformat, ursprünglich für Web
 | wasmi | Interpreter | klein, Extension startet sofort | rechenintensive Aufgaben langsamer |
 | wasmtime | übersetzt in Maschinencode | nahezu native Geschwindigkeit | deutlich größer, erstes Laden dauert länger |
 
-Für Git, Hex und SSH reicht vermutlich wasmi, weil die schwere Arbeit (Dateien lesen, Netzwerk) Strax selbst über die Schnittstelle erledigt. Das prüft der Spike.
+Für Git, Hex und SSH reicht vermutlich wasmi, weil die schwere Arbeit (Dateien lesen, Netzwerk) Strax selbst über die Schnittstelle erledigt. Seit v0.1 ist allerdings wasmtime für die Syntax-Grammatiken ohnehin im Programm; wasmi wäre eine zweite Laufzeit. Entschieden wird mit der Extension-API in Phase 2.
 
 **Verworfene Alternativen:** Native Plugins (DLL, .so) sind schnell, aber ungeschützt und sechsfach zu bauen. Eine Skriptsprache wie Lua ist klein, legt aber alle Extensions auf eine Sprache fest und bietet weniger Abschottung.
 
@@ -623,14 +618,14 @@ Claude Code arbeitet gegen prüfbare Kriterien, nicht gegen Beschreibungen. Jede
 ### Regeln für das Repository
 
 - **CLAUDE.md** im Repo enthält Vision, Nicht-Ziele und Leistungsziele aus diesem Konzept. So kennt jede Session die Grenzen.
-- **Benchmarks in der CI** auf Windows, macOS und Linux. Wird ein Ziel verfehlt, schlägt der Build fehl.
+- **Benchmarks** auf Windows, macOS und Linux über den Workflow `Bench`, von Hand gestartet. Automatisch schlägt der Build nur bei zu großem Programm fehl; Startzeiten schwanken auf geteilten CI-Rechnern zu stark für eine harte Grenze.
 - **Test-Dateien** als feste Sammlung: Encodings, riesige Dateien, lange Zeilen, Emoji, Rechts-nach-links.
 - **Ein Feature pro Session**, mit Spezifikation vorher und Prüfung der Kriterien nachher.
 - **Manuelle Prüfung durch Tim** für Gefühl und Optik auf echten Geräten und in einer VM. Das kann kein Test ersetzen.
 
 ## README und Auftritt auf GitHub
 
-Strax wird auf GitHub veröffentlicht. Die README ist die Eingangstür und soll wie bei einem professionellen Open-Source-Projekt aussehen. Die erste Fassung entsteht, sobald es etwas zu zeigen gibt (echte Messwerte, ein Screenshot), frühestens nach dem Spike. Bis dahin genügt ein Platzhalter mit Name, einem Satz zum Projekt, Status und Lizenz.
+Strax wird auf GitHub veröffentlicht. Die README ist die Eingangstür und soll wie bei einem professionellen Open-Source-Projekt aussehen.
 
 **Anforderungen an die README:**
 
@@ -675,8 +670,8 @@ Kriterien für die erste Fassung:
 - [x] **Terminal:** kein Nicht-Ziel mehr (entschieden 5. Dezember 2026). Eine Terminalsicht folgt als nächster Schritt: Für Entwickler ist sie sinnvoll, und sie darf keine Startzeit kosten.
 - [x] **Titelleiste:** eigene Kopfzeile mit Menüband-Reitern als Titelleiste, unter macOS mit der Ampel des Systems (entschieden 4. Dezember 2026; mit M10 zunächst native, Grenzen in `docs/DESIGN.md`, „Eigene Titelleiste“).
 - [x] **Lizenzrahmen der Abhängigkeiten:** Strax vollständig MIT, Abhängigkeiten nur freizügig, kein Copyleft, bei Wahlmöglichkeit MIT, geprüft per `cargo-deny` (Details unter „Lizenzen der Abhängigkeiten“). Streng „jede Abhängigkeit nur MIT“ ist mit iced nicht machbar (winit: Apache-2.0, tiny-skia: BSD-3-Clause).
-- [ ] **Schrift:** eine Schrift mitliefern (fast immer OFL-1.1) oder nur Systemschriften nutzen. Hängt auch an der Messung, wie teuer die Schriftsuche über das System vor dem ersten Bild ist.
+- [x] **Schrift:** JetBrains Mono (OFL-1.1) wird mitgeliefert; vor dem ersten Bild werden keine Systemschriften durchsucht (entschieden 3. Dezember 2026, Begründung in `docs/SPIKE-REPORT.md`).
 - [x] crates.io: nicht nötig, Strax ist ein Programm, keine Bibliothek
-- [ ] iced bestätigen: Erreicht ein Spike mit iced die 150 ms auf allen drei Systemen?
-- [ ] GPU-Startzeit messen: Wie lange braucht DirectX 12, Metal und Vulkan bis zum ersten Bild?
-- [ ] Extensions: WebAssembly wie beschrieben, Laufzeit wasmi oder wasmtime im Spike entscheiden.
+- [ ] **iced unter Windows und macOS:** Unter Linux trägt iced die 150 ms (Spike; v0.1: 39,5 ms kalt), unter Windows und macOS ist die Startzeit noch nicht gemessen.
+- [ ] **GPU-Startzeit unter DirectX 12 und Metal** messen; Vulkan unter Linux ist gemessen (`docs/SPIKE-REPORT.md`).
+- [ ] **Wasm-Laufzeit für Extensions** mit der Extension-API (Phase 2) entscheiden: wasmtime ist für die Grammatiken schon im Programm, wasmi wäre eine zweite Laufzeit.
