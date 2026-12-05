@@ -13,17 +13,14 @@ mod paint;
 
 use std::cell::Cell as SharedCell;
 
-use iced::advanced::graphics::text::Paragraph;
 use iced::advanced::input_method::{self, InputMethod};
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer;
-use iced::advanced::text::{self, Paragraph as _};
 use iced::advanced::widget::{Tree, Widget, tree};
 use iced::advanced::{Clipboard, Shell};
 use iced::keyboard::key::Named;
 use iced::{
-    Element, Event, Font, Length, Pixels, Point, Rectangle, Size, Theme, alignment, keyboard,
-    mouse, window,
+    Element, Event, Length, Pixels, Point, Rectangle, Size, Theme, keyboard, mouse, window,
 };
 
 use strax_app::keymap::{self, Action};
@@ -31,6 +28,7 @@ use strax_app::terminal::keys::{self, Key, Modes, Press};
 use strax_app::terminal::{self, Terminal};
 
 use self::paint::{Colors, Painter, fill};
+use crate::cell::Metrics;
 use crate::key_event;
 use crate::theme::EditorTheme;
 
@@ -151,53 +149,6 @@ impl State {
                 metrics
             }
         }
-    }
-}
-
-/// The size of a character cell.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Metrics {
-    font: Font,
-    font_size: f32,
-    line_height: f32,
-    char_width: f32,
-}
-
-impl Metrics {
-    /// The cell of the editor font: as wide as its digits, as high as an
-    /// editor line.
-    fn measure(theme: &EditorTheme) -> Self {
-        let sample = "0123456789";
-        let paragraph = Paragraph::with_text(text::Text {
-            content: sample,
-            bounds: Size::INFINITE,
-            size: Pixels(theme.font_size),
-            line_height: text::LineHeight::Absolute(Pixels(theme.line_height)),
-            font: theme.font,
-            align_x: text::Alignment::Left,
-            align_y: alignment::Vertical::Top,
-            shaping: text::Shaping::Basic,
-            wrapping: text::Wrapping::None,
-        });
-        let char_width = paragraph.min_bounds().width / sample.len() as f32;
-        Self {
-            font: theme.font,
-            font_size: theme.font_size,
-            line_height: theme.line_height,
-            // A font without digits measures nothing; half the size is
-            // what monospaced fonts have.
-            char_width: if char_width > 0.0 {
-                char_width
-            } else {
-                theme.font_size / 2.0
-            },
-        }
-    }
-
-    fn fits(&self, theme: &EditorTheme) -> bool {
-        self.font == theme.font
-            && self.font_size == theme.font_size
-            && self.line_height == theme.line_height
     }
 }
 
@@ -702,6 +653,8 @@ impl<'a> From<TerminalView<'a>> for Element<'a, TerminalEvent, Theme, iced::Rend
 
 #[cfg(test)]
 mod tests {
+    use iced::Font;
+
     use super::*;
 
     fn position(row: u16, col: u16) -> Position {

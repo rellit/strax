@@ -10,6 +10,7 @@
 )]
 
 mod app;
+mod cell;
 mod console;
 mod divider;
 mod editor;

@@ -12,7 +12,8 @@ use iced::{Border, Color, Font, Pixels, Rectangle, Size, alignment, font};
 
 use strax_app::terminal::palette;
 
-use super::{Grid, Metrics};
+use super::Grid;
+use crate::cell::Metrics;
 use crate::theme::{EditorTheme, color};
 
 /// Thickness of underlines and of the outline of an unfocused cursor.
