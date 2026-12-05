@@ -17,7 +17,7 @@ Rust: stable, mindestens 1.100 (`rust-version` im Workspace).
 | toml 1.2 (nur `std` und `parse`, ohne serde) | MIT oder Apache-2.0; mit serde_spanned, toml_datetime, toml_parser, winnow (alle MIT oder Apache-2.0) | Einstellungen, Sitzung und Themes lesen, mit Byte-Positionen für Meldungen mit Zeile (`DeTable`). Geschrieben wird die Sitzung von Hand, dafür braucht es kein serde | Parser ohne serde-Ableitungen; eine Einstellungsdatei lesen kostet Mikrosekunden (Messung in M2-Notiz) |
 | unicode-segmentation 1.x | MIT oder Apache-2.0 | Cursor springt über ganze Graphem-Cluster (Emoji, CRLF, kombinierende Zeichen) | steckt über cosmic-text ohnehin im Programm, kostet nichts extra |
 
-Nur für Tests: tempfile (MIT oder Apache-2.0), strax-testdata (eigene Crate).
+Nur für Tests: tempfile (MIT oder Apache-2.0), strax-testdata (eigene Crate), wat 1.264 (Apache-2.0 WITH LLVM-exception oder Apache-2.0 oder MIT; zieht wast, wasm-encoder und wasmparser in neueren Versionen als wasmtime nach, gleiche Lizenzen). wat übersetzt die kleinen Testmodule des Extension-Hosts aus WebAssembly-Text (`tests/extension_host.rs`, M18), damit jeder Test sein Modul lesbar in sich trägt statt als Binärdatei. Nicht im Programm.
 
 ### Syntaxhervorhebung (M7)
 
@@ -64,6 +64,10 @@ Grammatik-Ordner zusammen (22 Grammatiken aus 20 Crates: tree-sitter-md liefert 
 Das spart 3 263 608 Bytes Syntax (−29 %); Grammatiken übersetzen 18–25 % langsamer, das erste Öffnen einer Datei dauert 8–17 % länger. Parsen ist höchstens rund 8 % langsamer (Markdown 91,6 → 99,3 ms für 100 KB; der Maschinencode der Grammatiken ist derselbe, langsamer sind vermutlich die Aufrufe über wasmtimes Laufzeit), ein weiteres Dokument derselben Sprache kostet gleich viel. Methode und alle Werte: `docs/measurements/results-linux-syntax.md`.
 
 **Arbeitsspeicher:** Der Preis für die kleinere Binary. Grammatiken liegen nicht mehr als Konstanten in der Binary, sondern werden übersetzt und ihre Tabellen kopiert: einmalig ≈ 5,7 MB für Engine und Store, dazu je geladener Grammatik 0,7 MB (JSON) bis 47 MB (Shell, C#), etwa Rust 10,5 MB, Markdown 29 MB plus 37 MB für die Inline-Grammatik, SQL 37 MB. Alle Dokumente des Syntax-Threads teilen sich einen Store, ein weiteres Dokument derselben Sprache kostet nur seinen Baum (früher zusätzlich eine Kopie des Grammatik-Speichers je Dokument, SQL 12,8 MB). Eine 100-KB-Datei zum ersten Mal öffnen kostet dadurch z. B. bei HTML 41 statt 6 MB, bei Markdown 88 statt 21 MB. Messwerte und was davon bleibt: `docs/measurements/results-linux-syntax.md`.
+
+### Extensions (M18)
+
+Der Extension-Host (`strax_core::extension`, `docs/EXTENSIONS.md`) braucht keine neue Abhängigkeit. Er nutzt dasselbe wasmtime mit Winch wie die Grammatiken, aber eine eigene Engine: nur sie zählt Fuel (`consume_fuel`), das Rechenbudget je Aufruf; die Grammatiken bezahlen dafür nichts. Die Engine entsteht erst, wenn jemand eine Ansicht öffnet (0,2 ms), das Modul wird dann übersetzt (Hex: 7 ms). Größe: siehe M18 unter „strax-app“.
 
 ## strax-app (Oberfläche)
 

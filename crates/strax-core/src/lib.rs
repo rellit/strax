@@ -15,6 +15,7 @@ mod diff;
 mod document;
 mod encoding;
 mod enter;
+pub mod extension;
 mod folder;
 mod folder_search;
 mod fuzzy;

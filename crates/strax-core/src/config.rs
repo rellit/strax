@@ -305,6 +305,11 @@ impl<'a, 'r> Table<'a, 'r> {
         }
     }
 
+    /// Whether `key` is there, whatever its value.
+    pub fn has(&self, key: &str) -> bool {
+        self.value(key).is_some()
+    }
+
     /// Whether `key` holds a table (`comment = { color = … }`).
     pub fn has_table(&self, key: &str) -> bool {
         self.value(key)
