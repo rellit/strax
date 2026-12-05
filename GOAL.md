@@ -2,7 +2,7 @@
 
 Ziel: **Das Konzept für Version 0.1 ist testbar umgesetzt.** Jede Funktion aus `docs/KONZEPT-LANG.md` (Abschnitte „Must-have-Funktionen für Version 0.1“ und „Phase 1: Version 0.1“) und die Oberfläche aus `docs/DESIGN.md` sind gebaut. Ihre Kriterien sind durch einen Test oder eine Messung geprüft. Was nur Tim beurteilen kann, steht als konkreter Prüfschritt im Bericht.
 
-Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md`). Nicht Teil dieses Ziels: Phase 2 (Extensions, Git, Hex, SSH) und Phase 3 (Dateien über 1 GB, Screenreader, Installer, Updates).
+Vorgänger: der Spike (`docs/spike/GOAL-SPIKE.md`, Bericht `docs/SPIKE-REPORT.md`). Nicht Teil dieses Ziels: Phase 2 (Extensions, Git, Hex, SSH) und Phase 3 (Dateien über 1 GB, Screenreader, Installer, Updates). Ausnahme: Am 5. Dezember 2026 hat Tim das Terminal (M17) sowie Extension-API und Hex-Ansicht (M18) vorgezogen.
 
 ## Entscheidungen von Tim (3. Dezember 2026)
 
@@ -142,6 +142,39 @@ Nach Tims Rückmeldung zur fertigen Oberfläche (4. Dezember 2026): Das Logo ste
 - [x] 14 verbreitete freie Themes, darunter alle vier von Catppuccin; Quellen und Lizenzen dokumentiert.
 - [x] Eigene Titelleiste mit Minimieren, Maximieren und Schließen; Grenzen dokumentiert.
 - [x] Startzeit und Programmgröße gegen den Stand vor M16 gemessen.
+
+### M17 – Terminal je Tab
+
+Auftrag von Tim (5. Dezember 2026): „Baue eine Terminalsicht ein. Die soll es pro Tab geben. Sie startet im Verzeichnis der Datei, bei ungespeicherten im Home. Das Terminal darf nativ hinein, wenn es in die Anforderungen passt, sonst als Wasm.“
+
+Entscheidung: **nativ.** Ein Terminal braucht eine Pseudokonsole (PTY unter Unix, ConPTY unter Windows) und startet Prozesse; beides kann ein Wasm-Modul in der Sandbox nicht, der Host müsste es ohnehin bauen. Die Emulation in Wasm schöbe jedes Ausgabe-Byte über die Sandbox-Grenze, und zeichnen darf eine Extension nicht (`docs/KONZEPT-LANG.md`, „Harte Grenzen für Extensions“). Die Anforderungen hält die native Lösung: Vor dem ersten Bild geschieht nichts, die Pseudokonsole entsteht erst beim Öffnen; die Emulation (vt100, MIT) ist klein, die Pseudokonsole ist eigener Code über `libc` und `windows-sys`, die schon Abhängigkeiten sind.
+
+- [ ] Ansicht › Anzeigen › Terminal und Strg+J (macOS: Cmd+J; zusätzlich Strg+`, wo die Tastatur es hat) öffnen unter dem Text des aktiven Tabs ein Terminal und geben ihm die Tastatur. Ist es offen und hat die Tastatur, schließt dieselbe Taste es; hat der Text die Tastatur, holt sie das Terminal nach vorn.
+- [ ] Jeder Tab hat sein eigenes Terminal. Ein Tab-Wechsel zeigt das Terminal des neuen Tabs (oder keines); das des alten läuft weiter. Schließen des Tabs beendet seine Shell; `exit` in der Shell schließt das Terminal.
+- [ ] Arbeitsverzeichnis: der Ordner der Datei des Tabs; ein Tab ohne Datei (ungespeichert) startet im Home-Verzeichnis. Fehlt der Ordner, gilt ebenfalls Home.
+- [ ] Shell: `terminal_shell` in `settings.toml`, sonst `$SHELL` bzw. `/bin/sh` (macOS als Login-Shell), unter Windows PowerShell, sonst `%COMSPEC%`. `TERM=xterm-256color`.
+- [ ] Startzeit unverändert: Vor dem ersten Bild entsteht keine Pseudokonsole, kein Thread, keine Shell. Gemessen gegen den Stand vor M17.
+- [ ] Die Ausgabe der Shell wird in einem Hintergrund-Thread geparst; Eingaben gehen über einen eigenen Schreib-Thread. Das Tippen im Editor wartet nie auf die Shell.
+- [ ] Darstellung: 16, 256 und Echtfarben (die 16 Grundfarben passend zu hellem oder dunklem Theme), fett, kursiv, unterstrichen, invertiert, breite Zeichen, Cursor, zweiter Bildschirm (less, vim, htop), Rückblick mit dem Mausrad.
+- [ ] Größe: Spalten und Zeilen folgen der Fläche (SIGWINCH bzw. `ResizePseudoConsole`); die Trennlinie zum Text lässt sich ziehen.
+- [ ] Tasten wie xterm (Pfeile auch im Anwendungsmodus, Pos1/Ende, Bild, F1–F12, Strg+Buchstabe, Alt als Escape-Präfix). Kopieren einer Mausauswahl mit Strg+Umschalt+C (macOS Cmd+C), Einfügen mit Strg+Umschalt+V (macOS Cmd+V), als „bracketed paste“, wenn die Shell es verlangt. Antworten auf Statusanfragen (Cursorposition, Geräteattribute).
+- [ ] Tests: Arbeitsverzeichnis je Fall, Shell-Wahl, Tastenkodierung, Antworten auf Statusanfragen, Farbtabelle; Ende-zu-Ende unter Unix eine echte Shell im PTY (`pwd`, Größenänderung mit `stty size`, Ende mit `exit`).
+
+### M18 – Extension-Host und Hex-Ansicht als Wasm-Extension
+
+Ebenfalls Auftrag von Tim (5. Dezember 2026): „Hex-Viewer als Wasm-Plugin ebenfalls entwickeln.“ Das zieht aus Phase 2 die Extension-API und die Hex-Ansicht vor (ohne Hex-Bearbeitung).
+
+Entscheidung Laufzeit: **wasmtime mit Winch**, wie für die Grammatiken. wasmtime ist schon im Programm, wasmi wäre eine zweite Laufzeit (`docs/KONZEPT-LANG.md`, „Offene Entscheidungen“).
+
+- [ ] Extension-API Version 1 im Kern (`strax_core::extension`): ein Ordner je Extension mit `extension.toml` (Kennung, Name, Version, API-Version, angebotene Ansichten) und `extension.wasm`. Gesucht wird wie bei den Grammatiken im Konfigordner und neben dem Programm (`extensions`).
+- [ ] Grenzen technisch erzwungen: Ein Modul bekommt als einzige Funktion `strax.read` (Bytes der einen Datei, für die die Ansicht geöffnet wurde), kein WASI, kein Netz, keine anderen Dateien. Rechenbudget (Fuel) je Aufruf und Speichergrenze; Überschreiten, Trap oder kaputte Antwort beendet nur die Extension und erscheint als Meldung.
+- [ ] Nichts davon vor dem ersten Bild: Ordner werden erst gelesen und Module erst übersetzt, wenn jemand eine Ansicht öffnet. Aufrufe laufen in einem eigenen Thread; die Oberfläche wartet nie.
+- [ ] Eine Ansicht liefert Zeilen mit Rollen je Zeichen (gedämpft, Zahl, Text, Sonderzeichen …), keine Farben und keine Bilder; die Farben wählt Strax aus dem Theme. Die Oberfläche fragt nur die sichtbaren Zeilen ab.
+- [ ] Hex-Extension `extensions/hex` (Rust, `wasm32-unknown-unknown`, MIT): Versatz, 16 Bytes in zwei Gruppen, ASCII-Spalte; Null-Bytes und nicht druckbare Zeichen hervorgehoben. Gebaut von `cargo xtask build-extensions`, ausgeliefert mit den Paketen.
+- [ ] Ansicht › Anzeigen › Hex schaltet den aktiven Tab zwischen Text und Hex. Gezeigt werden die Bytes der Datei auf der Platte; bei ungespeicherten Änderungen oder ohne Datei die Bytes, die Speichern schreiben würde. Eine 100-MB-Datei wird nicht ganz gelesen, nur die sichtbaren Bytes.
+- [ ] Eine Binärdatei öffnet mit Hinweis und Knopf „Show as hex“ statt nur mit einer Fehlermeldung (offenes Kriterium aus `docs/KONZEPT-LANG.md`, „Beispiel: Feature ‚Datei öffnen‘“).
+- [ ] Tests: Manifest lesen und Fehler mit Zeile; Host mit kleinen Testmodulen (Endlosschleife → Fuel, Speicher → Grenze, Trap, kaputte Antwort, Lesen außerhalb der Datei); Hex-Formatierung als Unit-Tests der Extension; Ende-zu-Ende mit der gebauten `extension.wasm` (in der CI).
+- [ ] Gemessen: Programmgröße vorher/nachher, erstes Öffnen der Hex-Ansicht (Übersetzen) und Scrollen in einer 100-MB-Datei.
 
 **Fertig, wenn:** alle Checkboxen abgehakt oder als Blocker dokumentiert sind, `cargo test --all` grün ist und `docs/V01-REPORT.md` vorliegt.
 
