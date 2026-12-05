@@ -1,0 +1,41 @@
+---
+import markUrl from "~repository/assets/logo/strax-mark.svg?url";
+
+/** A window on the desk: a title bar with a file name above its content. */
+interface Props {
+  /** File name in the title bar. */
+  title: string;
+  /** Shows the logo, the program name and the window buttons. */
+  main?: boolean;
+  /** Anchor of the window, for links within the page. */
+  id?: string;
+  /** Extra classes for placing the window. */
+  class?: string;
+}
+
+const { title, main = false, id, class: className } = Astro.props;
+---
+
+<section id={id} class:list={["window", className]}>
+  <div class="window-title">
+    {main && <img src={markUrl} alt="" class="window-icon" />}
+    <span>{title}</span>
+    {main && <span class="window-app">— Strax</span>}
+    {
+      main && (
+        <span class="window-buttons" aria-hidden="true">
+          <svg width="40" height="40" viewBox="0 0 40 40">
+            <path d="M15 20h10" stroke="currentColor" stroke-width="1.6" />
+          </svg>
+          <svg width="40" height="40" viewBox="0 0 40 40">
+            <rect x="15" y="15" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" />
+          </svg>
+          <svg width="40" height="40" viewBox="0 0 40 40">
+            <path d="M15 15l10 10M25 15L15 25" stroke="currentColor" stroke-width="1.6" />
+          </svg>
+        </span>
+      )
+    }
+  </div>
+  <slot />
+</section>

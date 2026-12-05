@@ -1,0 +1,13 @@
+---
+/** A file or folder icon on the desk that links somewhere. The icon is the slot. */
+interface Props {
+  /** Where the icon leads. */
+  href: string;
+  /** File name under the icon. */
+  label: string;
+}
+
+const { href, label } = Astro.props;
+---
+
+<a href={href} class="desktop-icon"><slot />{label}</a>

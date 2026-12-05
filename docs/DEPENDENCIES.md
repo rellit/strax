@@ -145,6 +145,28 @@ Die 14 mitgelieferten Themes (docs/DESIGN.md, „Mitgelieferte Themes“) übern
 | 7-Zip (LGPL-2.1 u. a.), makepkg, updpkgsums und namcap (GPL) | – | packen das portable ZIP für Windows bzw. bauen und prüfen die AUR-Pakete (`packaging/aur/publish.sh`). Nur in der CI |
 | winget-releaser (AGPL-3.0) mit Komac (GPL-3.0) | – | öffnet nach einem Release den Pull Request an winget-pkgs (`.github/workflows/publish.yml`). Nur in der CI, sobald eingerichtet |
 
+## Website (`site/`, nicht im Programm)
+
+Die Website `strax-edit.dev` (`docs/WEBSITE.md`) ist eine eigene npm-Anwendung. Nichts davon kommt ins Programm; ausgeliefert wird nur, was `npm run build` nach `site/dist` schreibt: HTML, eingebettetes CSS, ein Skript von wenigen Zeilen, die zwei Schriften, Logo und Bildschirmfoto. Versionen stehen fest in `site/package.json` und `site/package-lock.json`. Node.js mindestens 22.23.4 (Vorgabe von Astro).
+
+| Paket | Lizenz | Zweck | Größe |
+| --- | --- | --- | --- |
+| astro 7.4.14 | MIT | erzeugt die statische Seite: eine Vorlage, Daten zur Build-Zeit (neuestes Release über die GitHub-API, Repository aus `Cargo.toml`), kein JavaScript-Framework im Browser | nur beim Bauen. Die Seite selbst: `index.html` 21 423 Bytes (5 448 mit gzip -9) |
+| @fontsource-variable/inter 5.3.0 | OFL-1.1 | Inter als variable Schrift für die Oberfläche der Seite, selbst ausgeliefert statt von Google Fonts (keine Anfrage an Dritte) | geladen wird nur der Teil für lateinische Schrift: 48 256 Bytes |
+| @fontsource-variable/jetbrains-mono 5.3.0 | OFL-1.1 | JetBrains Mono für Zahlen und Messwerte, dieselbe Schrift wie im Programm | lateinisch 40 404 Bytes |
+
+Die Lizenztexte beider Schriften liefert die Seite unter `/licenses.txt` mit (`site/src/pages/licenses.txt.ts`); die Schriftdateien selbst tragen nur Copyright und Verweis auf die Lizenz.
+
+**Transitive Pakete, nur beim Bauen** (266 im Lockfile, geprüft am 5. Dezember 2026 über die `license`-Felder): fast alle MIT, ISC, Apache-2.0, BSD-2/3-Clause, 0BSD oder CC0-1.0. Abweichend:
+
+| Paket | Lizenz | Woher | Bewertung |
+| --- | --- | --- | --- |
+| lightningcss (mit plattformeigener Binärdatei) | MPL-2.0 | feste Abhängigkeit von Vite 8, das Astro nutzt | Werkzeug wie potrace oder librsvg oben: läuft beim Bauen, landet nicht in der Seite. Ohne Vite kein Astro |
+| sharp mit `@img/sharp-libvips-*` | Apache-2.0, libvips LGPL-3.0-or-later | optionale Abhängigkeit von Astro, wird mit installiert | ungenutzt: `astro.config.mjs` stellt den Bilddienst auf `passthroughImageService`, Bilder gehen unverändert in die Seite |
+| lru-cache, sax, common-ancestor-path | BlueOak-1.0.0 | über unstorage, svgo, @astrojs/vite-plugin-astro | freizügig (wie MIT mit Patentklausel), steht aber nicht in der Liste aus `CLAUDE.md`. Nur beim Bauen |
+
+`cargo-deny` sieht die npm-Pakete nicht; eine eigene Prüfung in der CI gibt es dafür nicht. Wer `site/package-lock.json` aktualisiert, prüft die Lizenzen erneut.
+
 ## Release-Profil
 
 Einstellungen im Workspace-`Cargo.toml`: `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
