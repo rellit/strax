@@ -1,0 +1,55 @@
+# Configuration of the contact relay on timhaller.de.
+# Installed as /etc/contact-relay/contact-relay.toml; setup: docs/KONTAKT.md.
+
+# Only Apache on the same machine talks to the service.
+listen = "127.0.0.1:8787"
+# Apache adds the client address to X-Forwarded-For; the service uses the
+# last entry, and only for requests from 127.0.0.1.
+trust_forwarded_for = true
+
+[altcha]
+# PBKDF2 iterations per tried counter, and the range the counter is drawn
+# from. The browser needs on average (counter_min + counter_max) / 2 tries.
+cost = 1000
+counter_min = 5000
+counter_max = 10000
+# The form fetches a challenge only when the message is sent, and solves
+# it within seconds.
+expires_after_minutes = 5
+
+[limits]
+# Per sender (IPv4 address or IPv6 /64 network).
+challenges_per_minute = 10
+challenges_per_hour = 60
+messages_per_hour = 3
+messages_per_day = 10
+# All senders together, so that a spam wave cannot flood the mailbox.
+messages_per_day_all_senders = 100
+
+[mail]
+from = "Kontaktformular <kontakt@timhaller.de>"
+
+# The password comes from the environment variable
+# CONTACT_RELAY_SMTP_PASSWORD (see contact-relay.env).
+[mail.smtp]
+host = "smtp.example.org"
+port = 465
+security = "tls"
+user = "kontakt@timhaller.de"
+
+# Alternatives to [mail.smtp], exactly one of the three:
+# [mail.sendmail]
+# command = "/usr/sbin/sendmail"
+#
+# [mail.file]
+# directory = "/var/lib/contact-relay/mails"
+
+[[site]]
+name = "strax-edit.dev"
+origins = [
+    "https://strax-edit.dev",
+    "https://www.strax-edit.dev",
+    "https://rellit.github.io",
+]
+to = "Tim Haller <mail@timhaller.de>"
+subject_prefix = "[Strax]"

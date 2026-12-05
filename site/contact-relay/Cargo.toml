@@ -1,0 +1,33 @@
+[package]
+name = "contact-relay"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+description = "Receives contact form messages, checks ALTCHA and rate limits, and forwards them by mail"
+
+# Not a member of the Strax workspace: this service runs on timhaller.de and
+# has nothing to do with the editor.
+[workspace]
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+base64 = "0.23.1"
+getrandom = "0.4.3"
+hmac = "0.13.0"
+lettre = { version = "0.11.25", default-features = false, features = ["builder", "file-transport", "hostname", "ring", "rustls-native-certs", "sendmail-transport", "smtp-transport", "tokio1", "tokio1-rustls"] }
+pbkdf2 = "0.13.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+tokio = { version = "1.54.1", default-features = false, features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
+toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+
+[profile.release]
+# Smaller binary for the server; backtraces are not needed there.
+strip = true

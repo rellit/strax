@@ -1,0 +1,48 @@
+# systemd unit of the contact relay on timhaller.de.
+# Installed as /etc/systemd/system/contact-relay.service; setup: docs/KONTAKT.md.
+
+[Unit]
+Description=Contact form relay for strax-edit.dev
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/contact-relay /etc/contact-relay/contact-relay.toml
+# Holds CONTACT_RELAY_SMTP_PASSWORD; read by systemd as root, so the file
+# can stay readable for root only.
+EnvironmentFile=/etc/contact-relay/contact-relay.env
+Restart=on-failure
+RestartSec=5
+
+# The service needs nothing but a loopback port, outgoing SMTP and the CA
+# certificates of the system. Everything else is closed.
+DynamicUser=yes
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+MemoryMax=128M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target
