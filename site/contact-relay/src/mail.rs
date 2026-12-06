@@ -44,7 +44,7 @@ fn mail_error(error: impl fmt::Display) -> MailError {
 }
 
 impl Mailer {
-    /// Prepares the transport. SMTP needs `smtp_password`.
+    /// Prepares the transport. An SMTP login needs `smtp_password`.
     pub fn new(transport: &Transport, smtp_password: Option<String>) -> Result<Self, MailError> {
         match transport {
             Transport::Smtp {
@@ -53,26 +53,36 @@ impl Mailer {
                 security,
                 user,
             } => {
-                let password = smtp_password.ok_or_else(|| {
-                    MailError("SMTP needs the password in CONTACT_RELAY_SMTP_PASSWORD".into())
-                })?;
                 let builder = match security {
-                    SmtpSecurity::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(host),
+                    SmtpSecurity::Tls => {
+                        AsyncSmtpTransport::<Tokio1Executor>::relay(host).map_err(mail_error)?
+                    }
                     SmtpSecurity::Starttls => {
                         AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(host)
+                            .map_err(mail_error)?
                     }
-                }
-                .map_err(mail_error)?;
+                    // The configuration allows this only for localhost.
+                    SmtpSecurity::None => {
+                        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)
+                    }
+                };
                 let builder = match port {
                     Some(port) => builder.port(*port),
                     None => builder,
                 };
-                Ok(Self::Smtp(
-                    builder
-                        .credentials(Credentials::new(user.clone(), password))
-                        .timeout(Some(SMTP_TIMEOUT))
-                        .build(),
-                ))
+                let builder = match user {
+                    Some(user) => {
+                        let password = smtp_password.ok_or_else(|| {
+                            MailError(
+                                "an SMTP login needs the password in CONTACT_RELAY_SMTP_PASSWORD"
+                                    .into(),
+                            )
+                        })?;
+                        builder.credentials(Credentials::new(user.clone(), password))
+                    }
+                    None => builder,
+                };
+                Ok(Self::Smtp(builder.timeout(Some(SMTP_TIMEOUT)).build()))
             }
             Transport::Sendmail { command } => Ok(Self::Sendmail(match command {
                 Some(command) => {
@@ -96,13 +106,9 @@ impl Mailer {
     }
 }
 
-/// Builds the mail to the site's recipient. Answering it goes straight to
-/// the sender; the sender's IP address is not part of it.
-pub fn compose(
-    from: &Mailbox,
-    site: &Site,
-    message: &ContactMessage,
-) -> Result<Message, MailError> {
+/// Builds the mail from the site's sender to its recipient. Answering it
+/// goes straight to the visitor; their IP address is not part of it.
+pub fn compose(site: &Site, message: &ContactMessage) -> Result<Message, MailError> {
     let reply_to = Mailbox::new(message.name.clone(), message.email.clone());
     let who = message.name.as_deref().unwrap_or("jemandem ohne Namen");
     let subject = format!("{} Nachricht von {who}", site.subject_prefix)
@@ -121,7 +127,7 @@ pub fn compose(
         text = message.text,
     );
     Message::builder()
-        .from(from.clone())
+        .from(site.from.clone())
         .reply_to(reply_to)
         .to(site.to.clone())
         .subject(subject)
@@ -138,6 +144,7 @@ mod tests {
         Site {
             name: "strax-edit.dev".into(),
             origins: vec!["https://strax-edit.dev".into()],
+            from: "Kontakt <kontakt@example.org>".parse().unwrap(),
             to: "Tim <tim@example.org>".parse().unwrap(),
             subject_prefix: "[Strax]".into(),
         }
@@ -157,8 +164,7 @@ mod tests {
 
     #[test]
     fn an_answer_goes_to_the_sender() {
-        let from = "Kontakt <kontakt@example.org>".parse().unwrap();
-        let mail = formatted(&compose(&from, &site(), &message(Some("Ada"))).unwrap());
+        let mail = formatted(&compose(&site(), &message(Some("Ada"))).unwrap());
         assert!(mail.contains("Reply-To: Ada <ada@example.org>"), "{mail}");
         assert!(
             mail.contains("From: Kontakt <kontakt@example.org>"),
@@ -169,8 +175,7 @@ mod tests {
 
     #[test]
     fn the_subject_names_the_site_and_the_sender() {
-        let from = "kontakt@example.org".parse().unwrap();
-        let mail = formatted(&compose(&from, &site(), &message(Some("Ada"))).unwrap());
+        let mail = formatted(&compose(&site(), &message(Some("Ada"))).unwrap());
         assert!(
             mail.contains("Subject: [Strax] Nachricht von Ada"),
             "{mail}"
@@ -179,8 +184,7 @@ mod tests {
 
     #[test]
     fn a_message_without_name_still_has_a_subject() {
-        let from = "kontakt@example.org".parse().unwrap();
-        let mail = compose(&from, &site(), &message(None)).unwrap();
+        let mail = compose(&site(), &message(None)).unwrap();
         let headers = mail.headers().to_string();
         assert!(
             headers.contains("[Strax] Nachricht von jemandem ohne Namen"),

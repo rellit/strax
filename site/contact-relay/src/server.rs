@@ -1,12 +1,20 @@
 //! The HTTP interface: `GET /challenge`, `POST /message` and `GET /health`.
 //!
-//! Only pages from a configured origin get an answer (CORS). Errors come back
-//! as JSON `{"error": "<code>"}`, which the form turns into a sentence.
+//! Only pages from a configured origin may send messages, and only they get
+//! CORS headers. Challenges are also handed out without an `Origin` header,
+//! because browsers send none when a page fetches one from its own host.
+//! Errors come back as JSON `{"error": "<code>"}`, which the form turns into
+//! a sentence; refusals by a limit also say which limit and for how long.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::altcha::{Altcha, Rejection, UsedChallenges};
+use crate::config::{Settings, Site};
+use crate::mail::{self, Mailer};
+use crate::message::Submission;
+use crate::rate_limit::{Pseudonymizer, RateLimit, Refusal, Sender};
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
@@ -18,13 +26,6 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
-use lettre::message::Mailbox;
-
-use crate::altcha::{Altcha, Rejection, UsedChallenges};
-use crate::config::{Settings, Site};
-use crate::mail::{self, Mailer};
-use crate::message::Submission;
-use crate::rate_limit::{Pseudonymizer, RateLimit, Sender};
 
 /// Largest request body accepted; a full form is far below.
 const BODY_MAX: usize = 32 * 1024;
@@ -36,12 +37,12 @@ pub struct AppState {
     altcha: Altcha,
     used_challenges: Mutex<UsedChallenges>,
     challenge_limit: Mutex<RateLimit>,
+    total_challenge_limit: Mutex<RateLimit>,
     message_limit: Mutex<RateLimit>,
     total_limit: Mutex<RateLimit>,
     pseudonymizer: Pseudonymizer,
     trust_forwarded_for: bool,
     sites: Vec<Site>,
-    from: Mailbox,
     mailer: Mailer,
 }
 
@@ -52,12 +53,14 @@ impl AppState {
             altcha: Altcha::new(settings.difficulty, settings.challenge_lifetime.as_secs())?,
             used_challenges: Mutex::default(),
             challenge_limit: Mutex::new(RateLimit::new(settings.challenge_rules.clone())),
+            total_challenge_limit: Mutex::new(RateLimit::new(
+                settings.total_challenge_rules.clone(),
+            )),
             message_limit: Mutex::new(RateLimit::new(settings.message_rules.clone())),
             total_limit: Mutex::new(RateLimit::new(settings.total_rules.clone())),
             pseudonymizer: Pseudonymizer::new()?,
             trust_forwarded_for: settings.trust_forwarded_for,
             sites: settings.sites.clone(),
-            from: settings.from.clone(),
             mailer,
         })
     }
@@ -100,6 +103,7 @@ pub async fn forget_idle_senders(state: Arc<AppState>) {
         let now = Instant::now();
         for limit in [
             &state.challenge_limit,
+            &state.total_challenge_limit,
             &state.message_limit,
             &state.total_limit,
         ] {
@@ -150,12 +154,18 @@ async fn challenge(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> Response {
-    if state.site_for(&headers).is_none() {
+    // No Origin: a page asking its own host, or no browser at all. Neither
+    // can send a message without a configured Origin.
+    if headers.contains_key(ORIGIN) && state.site_for(&headers).is_none() {
         return error(StatusCode::FORBIDDEN, "unknown_origin");
     }
     let sender = state.sender(peer, &headers);
-    if let Err(wait) = lock(&state.challenge_limit).try_acquire(sender, Instant::now()) {
-        return too_many(StatusCode::TOO_MANY_REQUESTS, "rate_limited", wait);
+    let now = Instant::now();
+    if let Err(refusal) = lock(&state.challenge_limit).try_acquire(sender, now) {
+        return too_many(StatusCode::TOO_MANY_REQUESTS, "rate_limited", refusal);
+    }
+    if let Err(refusal) = lock(&state.total_challenge_limit).try_acquire(Sender::EVERYONE, now) {
+        return too_many(StatusCode::SERVICE_UNAVAILABLE, "busy", refusal);
     }
     match state.altcha.challenge(unix_now()) {
         Ok(challenge) => (
@@ -179,9 +189,11 @@ async fn message(
     let Some(site) = state.site_for(&headers) else {
         return error(StatusCode::FORBIDDEN, "unknown_origin");
     };
+    // Only messages that pass every check count against the sender, so a
+    // typo does not use up one of their messages.
     let sender = state.sender(peer, &headers);
-    if let Err(wait) = lock(&state.message_limit).try_acquire(sender, Instant::now()) {
-        return too_many(StatusCode::TOO_MANY_REQUESTS, "rate_limited", wait);
+    if let Err(refusal) = lock(&state.message_limit).check(sender, Instant::now()) {
+        return too_many(StatusCode::TOO_MANY_REQUESTS, "rate_limited", refusal);
     }
     let Ok(submission) = serde_json::from_slice::<Submission>(&body) else {
         return error(StatusCode::BAD_REQUEST, "invalid_request");
@@ -190,20 +202,26 @@ async fn message(
         Ok(contact) => contact,
         Err(field) => return error(StatusCode::BAD_REQUEST, field.code()),
     };
-    let now = unix_now();
     let accepted = match state.altcha.verify(&submission.altcha) {
         Ok(accepted) => accepted,
         Err(Rejection::Expired) => return error(StatusCode::FORBIDDEN, "altcha_expired"),
         Err(_) => return error(StatusCode::FORBIDDEN, "altcha_invalid"),
     };
-    if !lock(&state.used_challenges).first_use(&accepted, now) {
+    if !lock(&state.used_challenges).first_use(&accepted, unix_now()) {
         return error(StatusCode::FORBIDDEN, "altcha_used");
     }
-    if let Err(wait) = lock(&state.total_limit).try_acquire(Sender::EVERYONE, Instant::now()) {
+    let now = Instant::now();
+    if let Err(refusal) = lock(&state.total_limit).check(Sender::EVERYONE, now) {
         eprintln!("daily limit for all senders reached");
-        return too_many(StatusCode::SERVICE_UNAVAILABLE, "busy", wait);
+        return too_many(StatusCode::SERVICE_UNAVAILABLE, "busy", refusal);
     }
-    let sent = match mail::compose(&state.from, site, &contact) {
+    if let Err(refusal) = lock(&state.message_limit).try_acquire(sender, now) {
+        return too_many(StatusCode::TOO_MANY_REQUESTS, "rate_limited", refusal);
+    }
+    if let Err(refusal) = lock(&state.total_limit).try_acquire(Sender::EVERYONE, now) {
+        return too_many(StatusCode::SERVICE_UNAVAILABLE, "busy", refusal);
+    }
+    let sent = match mail::compose(site, &contact) {
         Ok(mail) => state.mailer.send(mail).await,
         Err(cause) => Err(cause),
     };
@@ -229,16 +247,27 @@ fn error(status: StatusCode, code: &str) -> Response {
     (status, Json(serde_json::json!({ "error": code }))).into_response()
 }
 
-/// A refusal with the wait in `Retry-After` and in the body, because
-/// browsers hide that header from scripts of other origins.
-fn too_many(status: StatusCode, code: &str, wait: Duration) -> Response {
-    let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
-    let body = serde_json::json!({ "error": code, "retry_after": seconds });
+/// A refusal by a limit. The wait goes into `Retry-After` and into the body,
+/// because browsers hide that header from scripts of other origins; the body
+/// also names the limit (`limit` events per `window` seconds), so that the
+/// page can say why.
+fn too_many(status: StatusCode, code: &str, refusal: Refusal) -> Response {
+    let seconds = round_up_seconds(refusal.wait);
+    let body = serde_json::json!({
+        "error": code,
+        "retry_after": seconds,
+        "limit": refusal.rule.limit,
+        "window": round_up_seconds(refusal.rule.window),
+    });
     let mut response = (status, Json(body)).into_response();
     response
         .headers_mut()
         .insert(RETRY_AFTER, HeaderValue::from(seconds));
     response
+}
+
+fn round_up_seconds(duration: Duration) -> u64 {
+    duration.as_secs() + u64::from(duration.subsec_nanos() > 0)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

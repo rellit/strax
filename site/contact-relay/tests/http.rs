@@ -18,6 +18,7 @@ use contact_relay::mail::Mailer;
 use contact_relay::server::{AppState, router};
 
 const ORIGIN: &str = "https://strax-edit.dev";
+const OTHER_ORIGIN: &str = "https://rellit.de";
 
 /// A service whose mails land in a fresh folder, reached from `peer`.
 fn service(name: &str, limits: &str, peer: &str) -> (Router, PathBuf) {
@@ -38,17 +39,22 @@ fn service(name: &str, limits: &str, peer: &str) -> (Router, PathBuf) {
         [limits]
         {limits}
 
-        [mail]
-        from = "Kontaktformular <kontakt@example.org>"
-
         [mail.file]
         directory = "{}"
 
         [[site]]
         name = "strax-edit.dev"
         origins = ["{ORIGIN}"]
+        from = "Kontaktformular <contactform@strax-edit.dev>"
         to = "Tim <tim@example.org>"
         subject_prefix = "[Strax]"
+
+        [[site]]
+        name = "rellit.de"
+        origins = ["{OTHER_ORIGIN}"]
+        from = "Kontaktformular <contactform@rellit.de>"
+        to = "Tim <info@rellit.de>"
+        subject_prefix = "[rellit.de]"
         "#,
         directory.display()
     );
@@ -79,8 +85,12 @@ fn get_challenge() -> Request<Body> {
 }
 
 fn post_message(body: &Value, forwarded_for: Option<&str>) -> Request<Body> {
+    post_message_from(ORIGIN, body, forwarded_for)
+}
+
+fn post_message_from(origin: &str, body: &Value, forwarded_for: Option<&str>) -> Request<Body> {
     let mut request = Request::post("/message")
-        .header("origin", ORIGIN)
+        .header("origin", origin)
         .header("content-type", "application/json");
     if let Some(address) = forwarded_for {
         request = request.header("x-forwarded-for", address);
@@ -164,6 +174,31 @@ async fn a_sender_over_the_limit_has_to_wait() {
 }
 
 #[tokio::test]
+async fn a_refusal_names_the_limit() {
+    let (service, _) = service("which", "messages_per_hour = 1", "198.51.100.7:4000");
+    let form = solved_form(&service, "ada@example.org").await;
+    send(&service, post_message(&form, None)).await;
+    let second = solved_form(&service, "ada@example.org").await;
+    let (_, _, body) = send(&service, post_message(&second, None)).await;
+    assert_eq!(
+        (body["limit"].as_u64(), body["window"].as_u64()),
+        (Some(1), Some(3600))
+    );
+}
+
+#[tokio::test]
+async fn a_refused_form_does_not_use_up_a_message() {
+    let (service, directory) = service("typo", "messages_per_hour = 1", "198.51.100.7:4000");
+    let typo = solved_form(&service, "ada at example.org").await;
+    let (status, _, _) = send(&service, post_message(&typo, None)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let form = solved_form(&service, "ada@example.org").await;
+    let (status, _, _) = send(&service, post_message(&form, None)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(mails(&directory).len(), 1);
+}
+
+#[tokio::test]
 async fn the_page_can_read_how_long_to_wait() {
     // Browsers hide Retry-After from scripts on other origins, so the wait
     // is in the body as well.
@@ -244,6 +279,48 @@ async fn a_form_without_work_is_refused() {
 }
 
 #[tokio::test]
+async fn the_mail_comes_from_the_address_of_the_site() {
+    let (service, directory) = service("from", "", "198.51.100.7:4000");
+    let form = solved_form(&service, "ada@example.org").await;
+    let (status, _, _) = send(&service, post_message_from(OTHER_ORIGIN, &form, None)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let mail = &mails(&directory)[0];
+    assert!(
+        mail.contains("From: Kontaktformular <contactform@rellit.de>"),
+        "{mail}"
+    );
+    assert!(
+        mail.contains("Subject: [rellit.de] Nachricht von Ada"),
+        "{mail}"
+    );
+}
+
+#[tokio::test]
+async fn a_page_on_the_same_host_gets_a_challenge_without_origin() {
+    // Browsers send no Origin header when a page fetches from its own host.
+    let (service, _) = service("same-host", "", "198.51.100.7:4000");
+    let request = Request::get("/challenge").body(Body::empty()).unwrap();
+    let (status, headers, body) = send(&service, request).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body["parameters"]["keyPrefix"].is_string());
+    assert!(headers.get("access-control-allow-origin").is_none());
+}
+
+#[tokio::test]
+async fn a_message_without_origin_is_refused() {
+    let (service, directory) = service("no-origin", "", "198.51.100.7:4000");
+    let form = solved_form(&service, "ada@example.org").await;
+    let request = Request::post("/message")
+        .header("content-type", "application/json")
+        .body(Body::from(form.to_string()))
+        .unwrap();
+    let (status, _, body) = send(&service, request).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "unknown_origin");
+    assert!(mails(&directory).is_empty());
+}
+
+#[tokio::test]
 async fn a_page_from_another_origin_gets_no_challenge() {
     let (service, _) = service("origin", "", "198.51.100.7:4000");
     let request = Request::get("/challenge")
@@ -292,4 +369,28 @@ async fn too_many_challenges_are_refused() {
     let (status, headers, _) = send(&service, get_challenge()).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert!(headers.contains_key("retry-after"));
+}
+
+#[tokio::test]
+async fn a_flood_of_challenges_from_many_senders_is_cut_off() {
+    let (service, _) = service(
+        "flood",
+        "challenges_per_minute_all_senders = 1",
+        "127.0.0.1:4000",
+    );
+    let from = |address: &str| {
+        Request::get("/challenge")
+            .header("origin", ORIGIN)
+            .header("x-forwarded-for", address)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let (status, _, _) = send(&service, from("203.0.113.1")).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, body) = send(&service, from("203.0.113.2")).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        (body["error"].as_str(), body["window"].as_u64()),
+        (Some("busy"), Some(60))
+    );
 }

@@ -28,10 +28,11 @@ pub struct Settings {
     pub challenge_rules: Vec<Rule>,
     /// Limits per sender for sending messages.
     pub message_rules: Vec<Rule>,
+    /// Limit on challenges for all senders together, against floods from
+    /// many addresses.
+    pub total_challenge_rules: Vec<Rule>,
     /// Limit on messages from all senders together.
     pub total_rules: Vec<Rule>,
-    /// Sender of the forwarded mails.
-    pub from: Mailbox,
     /// How mails leave the server.
     pub transport: Transport,
     /// The websites whose forms may post here.
@@ -45,6 +46,8 @@ pub struct Site {
     pub name: String,
     /// Origins (`https://host`) whose pages may use the form.
     pub origins: Vec<String>,
+    /// Sender of the forwarded mails, an address of the site's own domain.
+    pub from: Mailbox,
     /// Who receives the messages.
     pub to: Mailbox,
     /// Put in front of the subject, such as `[Strax]`.
@@ -54,7 +57,7 @@ pub struct Site {
 /// How mails leave the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Transport {
-    /// Through an SMTP server with a login.
+    /// Through an SMTP server.
     Smtp {
         /// Host name of the server.
         host: String,
@@ -62,8 +65,9 @@ pub enum Transport {
         port: Option<u16>,
         /// How the connection is encrypted.
         security: SmtpSecurity,
-        /// Login name; the password comes from `CONTACT_RELAY_SMTP_PASSWORD`.
-        user: String,
+        /// Login name, if the server wants one; the password comes from
+        /// `CONTACT_RELAY_SMTP_PASSWORD`.
+        user: Option<String>,
     },
     /// Through the local mail server's `sendmail` command.
     Sendmail {
@@ -85,6 +89,9 @@ pub enum SmtpSecurity {
     Tls,
     /// Plain connection upgraded with STARTTLS, usually port 587.
     Starttls,
+    /// No encryption, usually port 25. Only for the mail server on the same
+    /// machine, where nothing leaves the loopback interface.
+    None,
 }
 
 /// Why the configuration cannot be used.
@@ -157,17 +164,24 @@ struct LimitSection {
     challenges_per_hour: usize,
     messages_per_hour: usize,
     messages_per_day: usize,
+    challenges_per_minute_all_senders: usize,
     messages_per_day_all_senders: usize,
 }
 
 impl Default for LimitSection {
     fn default() -> Self {
+        // ALTCHA is the spam check; these limits only cap what one network
+        // or a flood from many can do. Per sender they leave room for a few
+        // tries and for several people behind one address (carrier NAT).
         Self {
             challenges_per_minute: 10,
             challenges_per_hour: 60,
-            messages_per_hour: 3,
-            messages_per_day: 10,
-            messages_per_day_all_senders: 100,
+            messages_per_hour: 5,
+            messages_per_day: 20,
+            // A challenge costs one key derivation (cost iterations); this
+            // keeps a flood from many addresses to a fraction of one core.
+            challenges_per_minute_all_senders: 300,
+            messages_per_day_all_senders: 1_000,
         }
     }
 }
@@ -175,7 +189,6 @@ impl Default for LimitSection {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MailSection {
-    from: String,
     smtp: Option<SmtpSection>,
     sendmail: Option<SendmailSection>,
     file: Option<FileSection>,
@@ -187,7 +200,7 @@ struct SmtpSection {
     host: String,
     port: Option<u16>,
     security: SmtpSecurity,
-    user: String,
+    user: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -207,6 +220,7 @@ struct FileSection {
 struct SiteSection {
     name: String,
     origins: Vec<String>,
+    from: String,
     to: String,
     subject_prefix: String,
 }
@@ -259,8 +273,8 @@ impl Settings {
                 rule(limits.messages_per_hour, HOUR),
                 rule(limits.messages_per_day, DAY),
             ],
+            total_challenge_rules: vec![rule(limits.challenges_per_minute_all_senders, MINUTE)],
             total_rules: vec![rule(limits.messages_per_day_all_senders, DAY)],
-            from: mailbox("mail.from", &file.mail.from)?,
             transport: transport(file.mail)?,
             sites: file.sites.into_iter().map(site).collect::<Result<_, _>>()?,
         })
@@ -283,12 +297,19 @@ fn mailbox(key: &str, value: &str) -> Result<Mailbox, ConfigError> {
 
 fn transport(mail: MailSection) -> Result<Transport, ConfigError> {
     match (mail.smtp, mail.sendmail, mail.file) {
-        (Some(smtp), None, None) => Ok(Transport::Smtp {
-            host: smtp.host,
-            port: smtp.port,
-            security: smtp.security,
-            user: smtp.user,
-        }),
+        (Some(smtp), None, None) => {
+            if smtp.security == SmtpSecurity::None && !is_loopback(&smtp.host) {
+                return Err(invalid(
+                    "mail.smtp.security = \"none\" is only allowed for localhost",
+                ));
+            }
+            Ok(Transport::Smtp {
+                host: smtp.host,
+                port: smtp.port,
+                security: smtp.security,
+                user: smtp.user,
+            })
+        }
         (None, Some(sendmail), None) => Ok(Transport::Sendmail {
             command: sendmail.command,
         }),
@@ -299,6 +320,17 @@ fn transport(mail: MailSection) -> Result<Transport, ConfigError> {
             "exactly one of [mail.smtp], [mail.sendmail] and [mail.file] is needed",
         )),
     }
+}
+
+/// Whether `host` names this machine, so that a connection to it never
+/// leaves the loopback interface.
+fn is_loopback(host: &str) -> bool {
+    host == "localhost"
+        || host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
 }
 
 fn site(section: SiteSection) -> Result<Site, ConfigError> {
@@ -322,6 +354,7 @@ fn site(section: SiteSection) -> Result<Site, ConfigError> {
         }
     }
     Ok(Site {
+        from: mailbox(&format!("site {} from", section.name), &section.from)?,
         to: mailbox(&format!("site {} to", section.name), &section.to)?,
         name: section.name,
         origins: section.origins,
@@ -336,15 +369,13 @@ mod tests {
     const MINIMAL: &str = r#"
         listen = "127.0.0.1:8787"
 
-        [mail]
-        from = "Kontaktformular <kontakt@example.org>"
-
         [mail.file]
         directory = "/tmp/mails"
 
         [[site]]
         name = "strax-edit.dev"
         origins = ["https://strax-edit.dev"]
+        from = "Kontaktformular <contactform@example.org>"
         to = "Tim <tim@example.org>"
         subject_prefix = "[Strax]"
     "#;
@@ -354,8 +385,14 @@ mod tests {
         let settings = Settings::parse(MINIMAL).unwrap();
         assert_eq!(settings.difficulty.cost, 1_000);
         assert_eq!(settings.challenge_lifetime, MINUTE * 5);
-        assert_eq!(settings.message_rules[0], rule(3, HOUR));
+        assert_eq!(settings.message_rules, [rule(5, HOUR), rule(20, DAY)]);
+        assert_eq!(settings.total_rules, [rule(1_000, DAY)]);
+        assert_eq!(settings.total_challenge_rules, [rule(300, MINUTE)]);
         assert_eq!(settings.sites[0].to.email.to_string(), "tim@example.org");
+        assert_eq!(
+            settings.sites[0].from.email.to_string(),
+            "contactform@example.org"
+        );
         assert!(!settings.trust_forwarded_for);
     }
 
@@ -392,11 +429,56 @@ mod tests {
         ));
     }
 
+    fn with_smtp(host: &str, security: &str) -> String {
+        MINIMAL.replace(
+            "[mail.file]\n        directory = \"/tmp/mails\"",
+            &format!("[mail.smtp]\n        host = \"{host}\"\n        security = \"{security}\""),
+        )
+    }
+
+    #[test]
+    fn smtp_without_encryption_and_login_works_for_localhost() {
+        let settings = Settings::parse(&with_smtp("localhost", "none")).unwrap();
+        assert_eq!(
+            settings.transport,
+            Transport::Smtp {
+                host: "localhost".into(),
+                port: None,
+                security: SmtpSecurity::None,
+                user: None,
+            }
+        );
+        assert!(Settings::parse(&with_smtp("127.0.0.1", "none")).is_ok());
+        assert!(Settings::parse(&with_smtp("[::1]", "none")).is_ok());
+    }
+
+    #[test]
+    fn smtp_without_encryption_to_another_host_is_refused() {
+        assert!(matches!(
+            Settings::parse(&with_smtp("server1.example.org", "none")),
+            Err(ConfigError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn a_site_without_sender_is_refused() {
+        let text = MINIMAL.replace("from = \"Kontaktformular <contactform@example.org>\"", "");
+        assert!(matches!(Settings::parse(&text), Err(ConfigError::Parse(_))));
+    }
+
     #[test]
     fn the_example_file_is_valid() {
         let text = include_str!("../deploy/contact-relay.toml");
         let settings = Settings::parse(text).unwrap();
         assert!(settings.trust_forwarded_for);
-        assert!(matches!(settings.transport, Transport::Smtp { .. }));
+        assert!(matches!(
+            settings.transport,
+            Transport::Smtp {
+                security: SmtpSecurity::None,
+                user: None,
+                ..
+            }
+        ));
+        assert_eq!(settings.sites.len(), 3);
     }
 }

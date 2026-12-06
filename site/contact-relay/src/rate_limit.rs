@@ -65,6 +65,16 @@ pub struct Rule {
     pub window: Duration,
 }
 
+/// Why an event was refused: the rule that keeps the sender waiting longest,
+/// and how long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refusal {
+    /// The rule that is full.
+    pub rule: Rule,
+    /// Until the rule allows the next event.
+    pub wait: Duration,
+}
+
 /// Several rules that all have to allow an event, each with a sliding window
 /// per sender.
 pub struct RateLimit {
@@ -82,15 +92,35 @@ impl RateLimit {
     }
 
     /// Records an event for `sender` if every rule allows it. Otherwise
-    /// returns how long the sender has to wait.
-    pub fn try_acquire(&mut self, sender: Sender, now: Instant) -> Result<(), Duration> {
+    /// says which rule refuses and how long the sender has to wait.
+    pub fn try_acquire(&mut self, sender: Sender, now: Instant) -> Result<(), Refusal> {
+        self.check(sender, now)?;
         let rules = &self.rules;
         let windows = self
             .events
             .entry(sender)
             .or_insert_with(|| vec![VecDeque::new(); rules.len()]);
-        let mut wait = Duration::ZERO;
-        for (rule, events) in rules.iter().zip(windows.iter_mut()) {
+        for events in windows.iter_mut() {
+            events.push_back(now);
+        }
+        Ok(())
+    }
+
+    /// Like `try_acquire`, but without recording the event: for refusing a
+    /// request early that is counted only once it has passed every other
+    /// check.
+    pub fn check(&mut self, sender: Sender, now: Instant) -> Result<(), Refusal> {
+        let Some(windows) = self.events.get_mut(&sender) else {
+            return match self.rules.iter().find(|rule| rule.limit == 0) {
+                Some(rule) => Err(Refusal {
+                    rule: *rule,
+                    wait: rule.window,
+                }),
+                None => Ok(()),
+            };
+        };
+        let mut refusal: Option<Refusal> = None;
+        for (rule, events) in self.rules.iter().zip(windows.iter_mut()) {
             while events
                 .front()
                 .is_some_and(|event| now.duration_since(*event) >= rule.window)
@@ -99,18 +129,13 @@ impl RateLimit {
             }
             if events.len() >= rule.limit {
                 let oldest = events.front().copied().unwrap_or(now);
-                wait = wait.max(rule.window.saturating_sub(now.duration_since(oldest)));
+                let wait = rule.window.saturating_sub(now.duration_since(oldest));
+                if refusal.is_none_or(|longest| wait > longest.wait) {
+                    refusal = Some(Refusal { rule: *rule, wait });
+                }
             }
         }
-        // A full window always has an event that has not left it yet, so the
-        // wait is above zero exactly when some rule refuses.
-        if !wait.is_zero() {
-            return Err(wait);
-        }
-        for events in windows.iter_mut() {
-            events.push_back(now);
-        }
-        Ok(())
+        refusal.map_or(Ok(()), Err)
     }
 
     /// Forgets senders whose events have all left their windows.
@@ -164,7 +189,9 @@ mod tests {
             .try_acquire(sender(1), start + Duration::from_secs(20))
             .unwrap();
         assert_eq!(
-            limit.try_acquire(sender(1), start + Duration::from_secs(30)),
+            limit
+                .try_acquire(sender(1), start + Duration::from_secs(30))
+                .map_err(|refusal| refusal.wait),
             Err(Duration::from_secs(30))
         );
         assert!(limit.try_acquire(sender(1), start + MINUTE).is_ok());
@@ -195,7 +222,29 @@ mod tests {
         ]);
         let now = Instant::now();
         limit.try_acquire(sender(1), now).unwrap();
-        assert_eq!(limit.try_acquire(sender(1), now), Err(MINUTE * 60));
+        assert_eq!(
+            limit.try_acquire(sender(1), now),
+            Err(Refusal {
+                rule: Rule {
+                    limit: 1,
+                    window: MINUTE * 60
+                },
+                wait: MINUTE * 60
+            })
+        );
+    }
+
+    #[test]
+    fn a_check_does_not_count_the_event() {
+        let mut limit = RateLimit::new(vec![Rule {
+            limit: 1,
+            window: MINUTE,
+        }]);
+        let now = Instant::now();
+        assert!(limit.check(sender(1), now).is_ok());
+        assert!(limit.check(sender(1), now).is_ok());
+        limit.try_acquire(sender(1), now).unwrap();
+        assert!(limit.check(sender(1), now).is_err());
     }
 
     #[test]

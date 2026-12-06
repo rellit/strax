@@ -18,24 +18,31 @@ counter_max = 10000
 expires_after_minutes = 5
 
 [limits]
-# Per sender (IPv4 address or IPv6 /64 network).
+# ALTCHA is the spam check; these limits only cap what one network or a
+# flood from many networks can do. A refused visitor reads on the page which
+# limit it was and when they can send again.
+#
+# Per sender (IPv4 address or IPv6 /64 network). Several people can share
+# one IPv4 address (carrier NAT), so the limits leave room.
 challenges_per_minute = 10
 challenges_per_hour = 60
-messages_per_hour = 3
-messages_per_day = 10
-# All senders together, so that a spam wave cannot flood the mailbox.
-messages_per_day_all_senders = 100
+# Only messages that pass every check count.
+messages_per_hour = 5
+messages_per_day = 20
+# All senders and all sites together. A challenge costs one key derivation;
+# 300 a minute keep a flood to a fraction of one core. The daily limit keeps
+# a spam wave from flooding the mailbox.
+challenges_per_minute_all_senders = 300
+messages_per_day_all_senders = 1000
 
-[mail]
-from = "Kontaktformular <kontakt@timhaller.de>"
-
-# The password comes from the environment variable
-# CONTACT_RELAY_SMTP_PASSWORD (see contact-relay.env).
+# Postfix on the same machine accepts mail from localhost without a login,
+# so no password is stored anywhere and nothing leaves the loopback
+# interface. The mails stay on this server: every recipient below is a
+# mailbox here.
 [mail.smtp]
-host = "smtp.example.org"
-port = 465
-security = "tls"
-user = "kontakt@timhaller.de"
+host = "localhost"
+port = 25
+security = "none"
 
 # Alternatives to [mail.smtp], exactly one of the three:
 # [mail.sendmail]
@@ -43,6 +50,31 @@ user = "kontakt@timhaller.de"
 #
 # [mail.file]
 # directory = "/var/lib/contact-relay/mails"
+#
+# An SMTP server elsewhere, with a login; the password then comes from
+# CONTACT_RELAY_SMTP_PASSWORD (see contact-relay.env.example):
+# [mail.smtp]
+# host = "smtp.example.org"
+# port = 465
+# security = "tls"
+# user = "someone@example.org"
+
+# The form on each site posts to /api/contact/ on its own host (see
+# apache-contact-relay.conf); strax-edit.dev, on GitHub Pages, posts to
+# rellit.de. The sender is an address of the site's own domain.
+[[site]]
+name = "timhaller.de"
+origins = ["https://timhaller.de", "https://www.timhaller.de"]
+from = "Kontaktformular timhaller.de <contactform@timhaller.de>"
+to = "Tim Haller <mail@timhaller.de>"
+subject_prefix = "[timhaller.de]"
+
+[[site]]
+name = "rellit.de"
+origins = ["https://rellit.de", "https://www.rellit.de"]
+from = "Kontaktformular rellit.de <contactform@rellit.de>"
+to = "rellit <info@rellit.de>"
+subject_prefix = "[rellit.de]"
 
 [[site]]
 name = "strax-edit.dev"
@@ -51,5 +83,6 @@ origins = [
     "https://www.strax-edit.dev",
     "https://rellit.github.io",
 ]
-to = "Tim Haller <mail@timhaller.de>"
+from = "Kontaktformular Strax <contactform@strax-edit.dev>"
+to = "rellit <info@rellit.de>"
 subject_prefix = "[Strax]"

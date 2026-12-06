@@ -2,20 +2,24 @@
 # Installed as /etc/systemd/system/contact-relay.service; setup: docs/KONTAKT.md.
 
 [Unit]
-Description=Contact form relay for strax-edit.dev
+Description=Contact form relay for timhaller.de, rellit.de and strax-edit.dev
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 ExecStart=/usr/local/bin/contact-relay /etc/contact-relay/contact-relay.toml
-# Holds CONTACT_RELAY_SMTP_PASSWORD; read by systemd as root, so the file
-# can stay readable for root only.
-EnvironmentFile=/etc/contact-relay/contact-relay.env
+# Only needed for an SMTP login (CONTACT_RELAY_SMTP_PASSWORD); read by
+# systemd as root, so the file can stay readable for root only. With the
+# local mail server there is no such file.
+EnvironmentFile=-/etc/contact-relay/contact-relay.env
 Restart=on-failure
 RestartSec=5
 
-# The service needs nothing but a loopback port, outgoing SMTP and the CA
-# certificates of the system. Everything else is closed.
+# The service needs nothing but a loopback port for Apache and the mail
+# server on localhost. Everything else is closed, the network included.
+# For an SMTP server elsewhere, drop the two IPAddress lines.
+IPAddressDeny=any
+IPAddressAllow=localhost
 DynamicUser=yes
 UMask=0077
 NoNewPrivileges=yes
