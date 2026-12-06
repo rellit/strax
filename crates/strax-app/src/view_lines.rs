@@ -9,7 +9,7 @@
 //! selection or the search do nothing in a view ([`reaches_the_application`]).
 
 use strax_core::Motion;
-use strax_core::extension::{MAX_LINES_PER_CALL, ViewLine};
+use strax_core::extension::{MAX_LINES_PER_CALL, Place, ViewLine};
 
 use crate::keymap::Action;
 
@@ -28,6 +28,9 @@ pub struct ViewLines {
     /// Lines from the extension, from `first` on.
     first: u64,
     lines: Vec<ViewLine>,
+    /// The lines held show the bytes before an edit; they stay on screen
+    /// until the new ones come.
+    stale: bool,
     /// The lines last asked for and not answered yet.
     asked: Option<(u64, u32)>,
 }
@@ -54,6 +57,31 @@ impl ViewLines {
     /// How many rows the area holds, as last set.
     pub fn rows(&self) -> u32 {
         self.rows
+    }
+
+    /// The view has `total` lines now, after an edit; the top stays where
+    /// it is if it can.
+    pub fn set_total(&mut self, total: u64) {
+        self.total = total;
+        self.top = self.top.min(self.last_top());
+    }
+
+    /// The bytes changed: the lines held are asked for again, and shown
+    /// until the new ones come.
+    pub fn invalidate(&mut self) {
+        self.stale = true;
+        self.asked = None;
+    }
+
+    /// Scrolls as little as needed to show line `line`.
+    pub fn scroll_to(&mut self, line: u64) {
+        let rows = u64::from(self.rows.max(1));
+        if line < self.top {
+            self.top = line;
+        } else if line >= self.top + rows {
+            self.top = line + 1 - rows;
+        }
+        self.top = self.top.min(self.last_top());
     }
 
     /// The area holds `rows` rows now; the top moves up if the end of the
@@ -139,7 +167,9 @@ impl ViewLines {
     /// What is returned counts as asked.
     pub fn wanted(&mut self) -> Option<(u64, u32)> {
         let visible = self.visible();
-        if visible.is_empty() || self.covers(self.first, self.lines.len() as u64, &visible) {
+        if visible.is_empty()
+            || (!self.stale && self.covers(self.first, self.lines.len() as u64, &visible))
+        {
             return None;
         }
         if let Some((first, count)) = self.asked
@@ -175,6 +205,29 @@ impl ViewLines {
         }
         self.first = first;
         self.lines = lines;
+        self.stale = false;
+    }
+
+    /// The column of `place` in line `index`, if the line is there and
+    /// shows it.
+    pub fn column_of(&self, index: u64, place: Place) -> Option<usize> {
+        self.line(index)?
+            .places
+            .iter()
+            .position(|found| *found == Some(place))
+    }
+
+    /// The place at `column` of line `index`, or the nearest one on that
+    /// line, the left one when two are as near: a click between two bytes
+    /// still lands on one.
+    pub fn place_near(&self, index: u64, column: usize) -> Option<Place> {
+        let places = &self.line(index)?.places;
+        places
+            .iter()
+            .enumerate()
+            .filter_map(|(at, place)| place.map(|place| (at.abs_diff(column), at, place)))
+            .min_by_key(|(distance, at, _)| (*distance, *at))
+            .map(|(_, _, place)| place)
     }
 }
 
@@ -347,6 +400,74 @@ mod tests {
         assert_eq!(view.moved(Motion::DocumentStart), Some(0));
         assert_eq!(view.moved(Motion::DocumentEnd), Some(960));
         assert_eq!(view.moved(Motion::Left), None);
+    }
+
+    #[test]
+    fn an_edit_asks_for_the_lines_on_screen_again() {
+        let mut view = view(10_000, 40);
+        let (first, count) = view.wanted().expect("lines");
+        view.receive(first, lines(first, u64::from(count)));
+        assert_eq!(view.wanted(), None);
+        view.invalidate();
+        assert_eq!(view.line(3).map(|line| line.text.as_str()), Some("3"));
+        assert_eq!(view.wanted(), Some((0, 80)));
+        view.receive(0, lines(0, 80));
+        assert_eq!(view.wanted(), None);
+    }
+
+    #[test]
+    fn fewer_lines_after_an_edit_move_the_top_up() {
+        let mut view = view(100, 40);
+        view.set_top(60);
+        view.set_total(90);
+        assert_eq!(view.top(), 50);
+    }
+
+    #[test]
+    fn scrolling_to_a_line_moves_as_little_as_needed() {
+        let mut view = view(1_000, 40);
+        view.set_top(100);
+        view.scroll_to(120);
+        assert_eq!(view.top(), 100, "already visible");
+        view.scroll_to(140);
+        assert_eq!(view.top(), 101, "one past the bottom");
+        view.scroll_to(50);
+        assert_eq!(view.top(), 50, "above the top");
+    }
+
+    #[test]
+    fn a_click_finds_the_nearest_place_on_its_line() {
+        use strax_core::extension::Part;
+        let place = |index| {
+            Some(Place {
+                index,
+                part: Part::Character,
+            })
+        };
+        let mut view = view(10, 5);
+        view.receive(
+            0,
+            vec![ViewLine {
+                text: "0  ab".into(),
+                roles: vec![strax_core::extension::Role::Text; 5],
+                places: vec![None, None, None, place(0), place(1)],
+            }],
+        );
+        let at = |column| view.place_near(0, column).map(|place| place.index);
+        assert_eq!(at(4), Some(1));
+        assert_eq!(at(0), Some(0), "the nearest is to the right");
+        assert_eq!(at(9), Some(1), "past the end");
+        assert_eq!(view.place_near(1, 0), None, "no such line");
+        assert_eq!(
+            view.column_of(
+                0,
+                Place {
+                    index: 1,
+                    part: Part::Character
+                }
+            ),
+            Some(4)
+        );
     }
 
     #[test]

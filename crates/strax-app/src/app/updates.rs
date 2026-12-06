@@ -294,7 +294,7 @@ impl App {
             UpdateEvent::Restart => {
                 if let Phase::Replaced(path) = &self.updates.phase {
                     self.updates.after_quit = Some(Command::new(path));
-                    return self.quit();
+                    return self.request_quit();
                 }
                 Task::none()
             }

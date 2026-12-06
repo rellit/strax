@@ -13,12 +13,13 @@ use strax_app::{paths, recovery, settings_file};
 use strax_core::SaveError;
 
 use super::workspace::{Content, Prompt, Question, Tab};
-use super::{App, Message};
+use super::{App, Message, hex};
 
 impl App {
     /// Saves a tab to its file, or to `path` (Save As). Asks for a file
     /// name when it has none and before replacing invalid bytes. With
-    /// `then_close` the tab closes after saving.
+    /// `then_close` the tab closes after saving. Bytes changed in the hex
+    /// editor are saved as they are ([`App::save_hex`]).
     pub(super) fn save(
         &mut self,
         id: window::Id,
@@ -26,6 +27,13 @@ impl App {
         path: Option<PathBuf>,
         then_close: bool,
     ) -> Task<Message> {
+        let save_as = path.is_some();
+        if self
+            .tab_mut(id, tab)
+            .is_some_and(|tab| hex::saves_bytes(tab, save_as))
+        {
+            return self.save_hex(id, tab, path, then_close);
+        }
         self.load_now(id, tab);
         let Some(document) = self.tab_mut(id, tab).and_then(Tab::document_mut) else {
             return Task::none();
@@ -70,15 +78,22 @@ impl App {
     /// The file name may have changed; the file is now a recent one, and
     /// the settings apply at once when it was settings.toml.
     fn after_save(&mut self, id: window::Id, tab: TabId) {
+        let path = self
+            .tab_mut(id, tab)
+            .and_then(|tab| tab.document())
+            .and_then(|document| document.path())
+            .map(paths::identity);
+        self.saved_to(id, tab, path);
+    }
+
+    /// A tab was saved to the file `path` (an identity).
+    pub(super) fn saved_to(&mut self, id: window::Id, tab: TabId, path: Option<PathBuf>) {
         let settings_file = self.folders.as_ref().map(|folders| folders.settings_file());
         let Some(tab) = self.tab_mut(id, tab) else {
             return;
         };
         tab.notice = None;
-        tab.path = tab
-            .document()
-            .and_then(|document| document.path())
-            .map(paths::identity);
+        tab.path = path;
         let Some(path) = tab.path.clone() else {
             return;
         };
@@ -269,7 +284,7 @@ impl App {
 
     /// Loads a tab right here when it is still waiting or loading, so it can
     /// be saved at once.
-    fn load_now(&mut self, id: window::Id, tab: TabId) {
+    pub(super) fn load_now(&mut self, id: window::Id, tab: TabId) {
         let recovery_dir = self.folders.as_ref().map(|folders| folders.recovery_dir());
         let settings = self.settings.clone();
         let Some(tab) = self.tab_mut(id, tab) else {

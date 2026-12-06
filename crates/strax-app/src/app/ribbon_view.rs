@@ -94,10 +94,17 @@ impl App {
                 | UiAction::ZoomReset
         );
         // The hex view shows the text's bytes; nothing changes the text
-        // while it is shown, only saving it does.
-        let hex = window.active().is_some_and(Tab::hex_shown);
+        // while it is shown, only saving it does. Its bytes can be saved
+        // and their edits undone, also those of a file not shown as text.
+        let hex = window.active().and_then(|tab| tab.hex.as_ref());
         let saves = matches!(action, UiAction::Save | UiAction::SaveAs);
-        if needs_document && (document.is_none() || hex && !saves) {
+        if let Some(editor) = hex.and_then(|hex| hex.editor.as_ref()) {
+            state.enabled = match action {
+                UiAction::Undo => editor.can_undo(),
+                UiAction::Redo => editor.can_redo(),
+                _ => saves || !needs_document,
+            };
+        } else if needs_document && (document.is_none() || hex.is_some() && !saves) {
             state.enabled = false;
         }
         match action {

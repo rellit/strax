@@ -7,6 +7,10 @@
 //! Requests are handled in batches: of several requests for the lines of
 //! one view only the newest is rendered, so fast scrolling costs one
 //! call per batch, not one per wheel step.
+//!
+//! An editable view (the hex editor) gets the edits the application made
+//! ([`ByteEdits`], shared, not copied) and shows the bytes with them; the
+//! application keeps the edits, their history and the cursor.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -15,11 +19,11 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use strax_core::SaveSnapshot;
 use strax_core::extension::{
     Extension, ExtensionError, Found, Limits, Module, Runtime, Source, View, ViewLine,
     find_extensions,
 };
+use strax_core::{ByteEdits, SaveSnapshot};
 
 /// Identifies an open view; the application numbers them.
 pub type ViewKey = u64;
@@ -45,6 +49,9 @@ pub enum Request {
         view: String,
         bytes: Bytes,
     },
+    /// Show the bytes of the view with `edits`, made on the bytes it
+    /// opened with.
+    Edits { key: ViewKey, edits: ByteEdits },
     /// Render `count` lines from `first` on.
     Lines {
         key: ViewKey,
@@ -67,9 +74,18 @@ pub enum Report {
         lines: u64,
         /// How many bytes it shows.
         len: u64,
+        /// For an editable view: the bytes of each line (`bytes_per_line`
+        /// in its manifest).
+        bytes_per_line: Option<u16>,
+        /// The bytes it shows, shared, when they are in memory rather than
+        /// in a file (what saving a text would write).
+        memory: Option<Arc<[u8]>>,
         /// From the request to here: finding, compiling, opening, counting.
         took: Duration,
     },
+    /// The view shows the edits it was sent; it has `lines` lines for
+    /// `len` bytes now.
+    Changed { key: ViewKey, lines: u64, len: u64 },
     /// Lines of the view from `first` on; fewer than asked at its end.
     Lines {
         key: ViewKey,
@@ -139,6 +155,17 @@ impl ViewHandle {
         self.key
     }
 
+    /// Shows the bytes with `edits`; false if the thread has ended. Lines
+    /// asked for before are dropped: ask again.
+    pub fn edits(&self, edits: ByteEdits) -> bool {
+        self.requests
+            .send(Request::Edits {
+                key: self.key,
+                edits,
+            })
+            .is_ok()
+    }
+
     /// Asks for `count` lines from `first` on; false if the thread has
     /// ended.
     pub fn lines(&self, first: u64, count: u32) -> bool {
@@ -180,6 +207,7 @@ fn run(mut host: Host, requests: &Receiver<Request>, mut deliver: impl FnMut(Rep
         for change in batch.changes {
             match change {
                 Request::Open { key, view, bytes } => reports.push(host.open(key, &view, bytes)),
+                Request::Edits { key, edits } => reports.extend(host.edit(key, edits)),
                 Request::Close { key } => {
                     host.views.remove(&key);
                 }
@@ -202,10 +230,10 @@ fn run(mut host: Host, requests: &Receiver<Request>, mut deliver: impl FnMut(Rep
 /// What a batch of requests comes to.
 #[derive(Debug, Default, PartialEq)]
 struct Batch {
-    /// Opening and closing, in order.
+    /// Opening, editing and closing, in order.
     changes: Vec<Request>,
     /// Then the newest request for lines of each view, unless the view was
-    /// opened or closed after it.
+    /// opened, edited or closed after it.
     lines: Vec<(ViewKey, u64, u32)>,
 }
 
@@ -218,7 +246,7 @@ impl Batch {
                     batch.lines.retain(|(wanted, ..)| *wanted != key);
                     batch.lines.push((key, first, count));
                 }
-                Request::Open { key, .. } | Request::Close { key } => {
+                Request::Open { key, .. } | Request::Edits { key, .. } | Request::Close { key } => {
                     batch.lines.retain(|(wanted, ..)| *wanted != key);
                     batch.changes.push(request);
                 }
@@ -243,15 +271,18 @@ impl Host {
     fn open(&mut self, key: ViewKey, view_id: &str, bytes: Bytes) -> Report {
         let start = Instant::now();
         match self.open_view(view_id, bytes) {
-            Ok((name, mut view)) => match view.line_count() {
+            Ok((name, mut view, bytes_per_line)) => match view.line_count() {
                 Ok(lines) => {
                     let len = view.len();
+                    let memory = view.memory();
                     self.views.insert(key, (name.clone(), view));
                     Report::Opened {
                         key,
                         name,
                         lines,
                         len,
+                        bytes_per_line,
+                        memory,
                         took: start.elapsed(),
                     }
                 }
@@ -264,10 +295,17 @@ impl Host {
         }
     }
 
-    /// The view's name and the view, or a message saying what failed.
-    fn open_view(&mut self, view_id: &str, bytes: Bytes) -> Result<(String, View), String> {
+    /// The view's name, the view and its bytes per line if it is
+    /// editable, or a message saying what failed.
+    fn open_view(
+        &mut self,
+        view_id: &str,
+        bytes: Bytes,
+    ) -> Result<(String, View, Option<u16>), String> {
         let (extension, index) = self.find(view_id)?;
-        let name = extension.manifest.views[index].name.clone();
+        let info = &extension.manifest.views[index];
+        let name = info.name.clone();
+        let bytes_per_line = info.bytes_per_line;
         let source = match bytes {
             Bytes::File(path) => Source::open(&path)
                 .map_err(|error| format!("{} could not be read: {error}", path.display()))?,
@@ -295,11 +333,10 @@ impl Host {
         let mut view = runtime
             .open(&module, index, source, self.limits)
             .map_err(|error| stopped(&name, &error))?;
-        // An editable view answers with the byte each character shows.
-        if extension.manifest.views[index].bytes_per_line.is_some() {
+        if bytes_per_line.is_some() {
             view = view.with_byte_places();
         }
-        Ok((name, view))
+        Ok((name, view, bytes_per_line))
     }
 
     /// The extension offering `view_id`; the folders are read again if no
@@ -318,6 +355,23 @@ impl Host {
             return Ok((extension.clone(), index));
         }
         Err(not_found(view_id, &self.roots, found))
+    }
+
+    fn edit(&mut self, key: ViewKey, edits: ByteEdits) -> Option<Report> {
+        let (name, view) = self.views.get_mut(&key)?;
+        view.set_edits(edits);
+        Some(match view.line_count() {
+            Ok(lines) => Report::Changed {
+                key,
+                lines,
+                len: view.len(),
+            },
+            Err(error) => {
+                let message = stopped(name, &error);
+                self.views.remove(&key);
+                Report::Failed { key, message }
+            }
+        })
     }
 
     fn lines(&mut self, key: ViewKey, first: u64, count: u32) -> Option<Report> {
@@ -371,6 +425,17 @@ mod tests {
         let batch = Batch::of([lines(1, 0), lines(2, 5), lines(1, 30), lines(1, 60)]);
         assert!(batch.changes.is_empty());
         assert_eq!(batch.lines, [(2, 5, 60), (1, 60, 60)]);
+    }
+
+    #[test]
+    fn lines_asked_before_an_edit_are_dropped_and_the_edit_kept_in_order() {
+        let edits = Request::Edits {
+            key: 1,
+            edits: ByteEdits::new(10),
+        };
+        let batch = Batch::of([lines(1, 0), edits.clone(), lines(1, 5), lines(2, 0)]);
+        assert_eq!(batch.changes, [edits]);
+        assert_eq!(batch.lines, [(1, 5, 60), (2, 0, 60)]);
     }
 
     #[test]

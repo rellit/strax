@@ -8,6 +8,12 @@
 //! cursor in the text move the view; other keys of the application go on
 //! as actions, except those that would edit the hidden text
 //! ([`view_lines::reaches_the_application`]).
+//!
+//! An editable view (GOAL.md, M19) has a cursor: on the byte it is on, a
+//! box on the side that is typed on and a frame on the other side. Then
+//! the keys that move and edit, and clicks on a byte, go to the
+//! application as [`ByteInput`]; the wheel and the scroll bar still only
+//! move the view.
 
 use std::cell::Cell as SharedCell;
 
@@ -22,11 +28,12 @@ use iced::{
     font, keyboard, mouse,
 };
 
+use strax_app::byte_editor::ByteInput;
 use strax_app::extension_thread::ViewKey;
 use strax_app::keymap::Action;
 use strax_app::view_lines::{self, ViewLines, WHEEL_LINES};
 use strax_core::Command;
-use strax_core::extension::{Role, ViewLine};
+use strax_core::extension::{Part, Place, Role, ViewLine};
 
 use crate::cell::Metrics;
 use crate::key_event;
@@ -42,6 +49,8 @@ const BAR_HIT_WIDTH: f32 = 16.0;
 const MIN_THUMB: f32 = 24.0;
 /// Wheel pixels per zoom step with Ctrl held, as in the editor.
 const ZOOM_PIXELS: f32 = 60.0;
+/// Thickness of the cursor's bar and underline, logical pixels.
+const CURSOR_LINE: f32 = 2.0;
 
 /// What the view reports.
 #[derive(Debug, Clone)]
@@ -52,6 +61,21 @@ pub enum ViewEvent {
     Top(u64),
     /// A key of the application, such as Ctrl+S or Ctrl+Tab.
     Action(Action),
+    /// A key or a click for the bytes of an editable view.
+    Input(ByteInput),
+}
+
+/// The cursor of an editable view, as it is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViewCursor {
+    /// The line it is on.
+    pub line: u64,
+    /// The character typed on next.
+    pub active: Place,
+    /// The same byte on the other side.
+    pub other: Place,
+    /// Typing inserts: a bar before the character instead of a box on it.
+    pub insert: bool,
 }
 
 /// See the module documentation.
@@ -60,6 +84,7 @@ pub struct ExtensionView<'a> {
     lines: &'a ViewLines,
     theme: &'a EditorTheme,
     interactive: bool,
+    cursor: Option<ViewCursor>,
 }
 
 impl<'a> ExtensionView<'a> {
@@ -71,7 +96,14 @@ impl<'a> ExtensionView<'a> {
             lines,
             theme,
             interactive: true,
+            cursor: None,
         }
+    }
+
+    /// The cursor of an editable view; without one the view only shows.
+    pub fn cursor(mut self, cursor: Option<ViewCursor>) -> Self {
+        self.cursor = cursor;
+        self
     }
 
     /// Whether the view takes input; not while a dialog, a menu or the key
@@ -246,6 +278,9 @@ impl Widget<ViewEvent, Theme, iced::Renderer> for ExtensionView<'_> {
         let metrics = state.metrics(self.theme);
         let area = Area::new(layout.bounds(), metrics, self.theme);
         fill(renderer, area.bounds, self.theme.background, 0.0);
+        if let Some(cursor) = self.cursor {
+            self.draw_cursor(renderer, cursor, area);
+        }
         let painter = Painter {
             metrics,
             looks: Looks::of(self.theme, metrics.font),
@@ -289,10 +324,75 @@ impl Widget<ViewEvent, Theme, iced::Renderer> for ExtensionView<'_> {
 }
 
 impl ExtensionView<'_> {
-    /// The keys that move the cursor in the text move the view; other
-    /// keys of the application go on unless they would edit.
+    /// The cursor below the characters of its line, if that line is on
+    /// screen and has come: a box on the active character, or a bar before
+    /// it when typing inserts, and a frame around the byte on the other
+    /// side.
+    fn draw_cursor(&self, renderer: &mut iced::Renderer, cursor: ViewCursor, area: Area) {
+        if !self.lines.visible().contains(&cursor.line) {
+            return;
+        }
+        let row = (cursor.line - self.lines.top()) as f32;
+        let y = area.origin.y + row * area.cell.height;
+        let cell = |column: usize, width: usize| Rectangle {
+            x: area.origin.x + column as f32 * area.cell.width,
+            y,
+            width: width as f32 * area.cell.width,
+            height: area.cell.height,
+        };
+        if let Some(column) = self.lines.column_of(cursor.line, cursor.active) {
+            let active = cell(column, 1);
+            if cursor.insert {
+                fill(
+                    renderer,
+                    Rectangle {
+                        width: CURSOR_LINE,
+                        ..active
+                    },
+                    self.theme.cursor,
+                    0.0,
+                );
+            } else {
+                fill(renderer, active, self.theme.selection, 2.0);
+                let underline = Rectangle {
+                    y: active.y + active.height - CURSOR_LINE,
+                    height: CURSOR_LINE,
+                    ..active
+                };
+                fill(renderer, underline, self.theme.cursor, 0.0);
+            }
+        }
+        // The other side shows the whole byte: both digits or the character.
+        if let Some(column) = self.lines.column_of(cursor.line, cursor.other) {
+            let width = if cursor.other.part == Part::Character {
+                1
+            } else {
+                2
+            };
+            let quad = Quad {
+                bounds: cell(column, width),
+                border: Border::default()
+                    .color(self.theme.cursor.scale_alpha(0.6))
+                    .width(1.0)
+                    .rounded(2.0),
+                ..Quad::default()
+            };
+            renderer.fill_quad(quad, Color::TRANSPARENT);
+        }
+    }
+
+    /// The keys that move the cursor in the text move the view, or the
+    /// cursor of an editable view, where the keys that edit change bytes;
+    /// other keys of the application go on unless they would edit.
     fn key(&self, event: &Event, shell: &mut Shell<'_, ViewEvent>) {
         let page = self.lines.rows().saturating_sub(1).max(1) as usize;
+        if self.cursor.is_some()
+            && let Some(input) = byte_input(event, page)
+        {
+            shell.publish(ViewEvent::Input(input));
+            shell.capture_event();
+            return;
+        }
         match key_event::action(event, page) {
             Some(Action::Edit(Command::Move { motion, .. })) => {
                 if let Some(top) = self.lines.moved(motion) {
@@ -326,10 +426,12 @@ impl ExtensionView<'_> {
                 shell.capture_event();
             }
             mouse::Event::ButtonPressed(mouse::Button::Left) => {
-                let Some(point) = cursor.position().filter(|point| area.on_bar(*point)) else {
+                let Some(point) = cursor.position_over(area.bounds) else {
                     return;
                 };
-                let Some((_, thumb)) = area.bar(self.lines) else {
+                let bar = area.bar(self.lines).filter(|_| area.on_bar(point));
+                let Some((_, thumb)) = bar else {
+                    self.click(point, area, shell);
                     return;
                 };
                 // A press on the thumb holds it where it was grabbed; one
@@ -355,6 +457,22 @@ impl ExtensionView<'_> {
                 shell.capture_event();
             }
             _ => {}
+        }
+    }
+
+    /// A click in an editable view: the cursor to the byte nearest to it
+    /// on the line it hits, on the side it hits.
+    fn click(&self, point: Point, area: Area, shell: &mut Shell<'_, ViewEvent>) {
+        let visible = self.lines.visible();
+        if self.cursor.is_none() || visible.is_empty() || point.y < area.origin.y {
+            return;
+        }
+        let row = ((point.y - area.origin.y) / area.cell.height) as u64;
+        let line = (visible.start + row).min(visible.end - 1);
+        let column = ((point.x - area.origin.x).max(0.0) / area.cell.width) as usize;
+        if let Some(place) = self.lines.place_near(line, column) {
+            shell.publish(ViewEvent::Input(ByteInput::Click { line, place }));
+            shell.capture_event();
         }
     }
 
@@ -394,6 +512,35 @@ impl ExtensionView<'_> {
             shell.publish(ViewEvent::Top(top));
         }
     }
+}
+
+/// What a key does to the bytes of an editable view: the keys that move
+/// the cursor in the text move it over the bytes, typing, Delete,
+/// Backspace, Undo and Redo edit them, Tab goes to the other side and
+/// Insert switches between overwriting and inserting.
+fn byte_input(event: &Event, page: usize) -> Option<ByteInput> {
+    if let Event::Keyboard(keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(keyboard::key::Named::Insert),
+        modifiers,
+        ..
+    }) = event
+        && modifiers.is_empty()
+    {
+        return Some(ByteInput::ToggleInsert);
+    }
+    let Some(Action::Edit(command)) = key_event::action(event, page) else {
+        return None;
+    };
+    Some(match command {
+        Command::Move { motion, .. } => ByteInput::Move(motion),
+        Command::InsertText(text) => ByteInput::Type(text),
+        Command::Backspace => ByteInput::Backspace,
+        Command::Delete => ByteInput::Delete,
+        Command::Tab => ByteInput::SwitchSide,
+        Command::Undo => ByteInput::Undo,
+        Command::Redo => ByteInput::Redo,
+        _ => return None,
+    })
 }
 
 /// Ctrl+wheel: a zoom step per notch, as in the editor.

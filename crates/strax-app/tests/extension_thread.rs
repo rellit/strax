@@ -8,6 +8,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use strax_app::extension_thread::{Bytes, ExtensionThread, Report, Request};
+use strax_core::ByteEdits;
 use strax_core::extension::Limits;
 
 /// A view that has one line per byte; line `n` is the decimal digit
@@ -47,10 +48,15 @@ const LOOPING: &str = r#"(module
         (loop $forever (br $forever)) (i64.const 0)))"#;
 
 fn write_extension(root: &Path, id: &str, view: &str, module: &str) {
+    write_extension_with(root, id, view, module, "");
+}
+
+/// An extension whose view has `extra` lines in its manifest table.
+fn write_extension_with(root: &Path, id: &str, view: &str, module: &str, extra: &str) {
     let folder = root.join(id);
     fs::create_dir_all(&folder).expect("folder");
     let manifest = format!(
-        "id = \"{id}\"\nname = \"{id}\"\nversion = \"1\"\napi = 1\n\n[[view]]\nid = \"{view}\"\nname = \"Test {view}\"\n"
+        "id = \"{id}\"\nname = \"{id}\"\nversion = \"1\"\napi = 1\n\n[[view]]\nid = \"{view}\"\nname = \"Test {view}\"\n{extra}"
     );
     fs::write(folder.join("extension.toml"), manifest).expect("manifest");
     let bytes = wat::parse_str(module).expect("valid module");
@@ -67,6 +73,13 @@ fn start() -> Running {
     let root = tempfile::tempdir().expect("temp dir");
     write_extension(root.path(), "counting", "count", COUNTING);
     write_extension(root.path(), "looping", "loop", LOOPING);
+    write_extension_with(
+        root.path(),
+        "editable",
+        "edit",
+        COUNTING,
+        "bytes_per_line = 4\n",
+    );
     let (sender, reports) = mpsc::channel();
     let limits = Limits {
         fuel: 1_000_000,
@@ -287,4 +300,65 @@ fn a_view_of_unsaved_text_shows_what_saving_would_write() {
             ..
         }
     ));
+}
+
+#[test]
+fn an_editable_view_says_how_many_bytes_a_line_shows_and_shares_its_bytes() {
+    let running = start();
+    let bytes: Arc<[u8]> = Arc::from(&b"0123456789"[..]);
+    running.thread.send(Request::Open {
+        key: 3,
+        view: "edit".into(),
+        bytes: Bytes::Memory(Arc::clone(&bytes)),
+    });
+    match running.next() {
+        Report::Opened {
+            bytes_per_line,
+            memory,
+            ..
+        } => {
+            assert_eq!(bytes_per_line, Some(4));
+            let memory = memory.expect("the bytes in memory");
+            assert!(Arc::ptr_eq(&memory, &bytes), "shared, not copied");
+        }
+        other => panic!("expected the view to open, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_view_that_only_shows_has_no_bytes_per_line() {
+    let running = start();
+    running.open(4, "count", b"abc");
+    assert!(matches!(
+        running.next(),
+        Report::Opened {
+            bytes_per_line: None,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn edits_change_the_size_of_a_view_and_the_lines_it_shows() {
+    let running = start();
+    running.open(5, "count", b"abc");
+    assert!(matches!(running.next(), Report::Opened { lines: 3, .. }));
+    let mut edits = ByteEdits::new(3);
+    edits.insert(3, b"defg");
+    assert!(running.thread.send(Request::Edits { key: 5, edits }));
+    assert!(matches!(
+        running.next(),
+        Report::Changed {
+            key: 5,
+            lines: 7,
+            len: 7
+        }
+    ));
+    assert!(running.thread.send(Request::Lines {
+        key: 5,
+        first: 5,
+        count: 10
+    }));
+    let (first, lines) = texts(&running.next());
+    assert_eq!((first, lines), (5, vec!["5".to_owned(), "6".to_owned()]));
 }

@@ -2,6 +2,7 @@
 //! tested without a window.
 
 pub mod appearance;
+pub mod byte_editor;
 pub mod compare;
 pub mod dialog_focus;
 pub mod display;
