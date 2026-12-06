@@ -31,7 +31,7 @@ pub extern "C" fn strax_view_render(_view: i32, size: i64, first: i64, count: i3
     let first = (first as u64).min(lines);
     let end = first.saturating_add(count.max(0) as u64).min(lines);
     let start = first * BYTES_PER_LINE;
-    let wanted = ((end - first) * BYTES_PER_LINE).min(size - start);
+    let wanted = ((end - first) * BYTES_PER_LINE).min(size.saturating_sub(start));
     let mut bytes = vec![0; wanted as usize];
     let read = read(start, &mut bytes);
     bytes.truncate(read);
@@ -39,13 +39,13 @@ pub extern "C" fn strax_view_render(_view: i32, size: i64, first: i64, count: i3
     let mut answer = ANSWER.lock().unwrap_or_else(PoisonError::into_inner);
     answer.clear();
     let digits = offset_digits(size);
-    for (index, chunk) in bytes.chunks(BYTES_PER_LINE as usize).enumerate() {
-        push_line(
-            &mut answer,
-            start + index as u64 * BYTES_PER_LINE,
-            chunk,
-            digits,
-        );
+    // The last line may hold fewer bytes or none: it is where the next
+    // byte would go.
+    let per_line = BYTES_PER_LINE as usize;
+    for (index, line) in (first..end).enumerate() {
+        let from = (index * per_line).min(bytes.len());
+        let to = (from + per_line).min(bytes.len());
+        push_line(&mut answer, line * BYTES_PER_LINE, &bytes[from..to], digits);
     }
     // Addresses and lengths fit 32 bits in a 32-bit module.
     let pointer = answer.as_ptr() as u32;

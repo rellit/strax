@@ -1,22 +1,27 @@
 //! The bytes a view shows: a file on disk, read piece by piece as the
-//! extension asks, or bytes in memory (what saving would write).
+//! extension asks, or bytes in memory (what saving would write), and the
+//! changes made to them in the view ([`ByteEdits`]).
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 
-/// The bytes of the one file a view shows. Its length is fixed when it is
-/// opened: a file that grows later shows what it held then, one that
-/// shrinks reads as shorter.
+use crate::byte_edits::ByteEdits;
+use crate::io::write_file_atomically_with;
+
+/// The bytes of the one file a view shows. The length of the base is fixed
+/// when it is opened: a file that grows later shows what it held then, one
+/// that shrinks reads as shorter.
 #[derive(Debug)]
 pub struct Source {
-    bytes: Bytes,
-    len: u64,
+    base: Base,
+    base_len: u64,
+    edits: ByteEdits,
 }
 
 #[derive(Debug)]
-enum Bytes {
+enum Base {
     File(File),
     Memory(Arc<[u8]>),
 }
@@ -27,54 +32,103 @@ impl Source {
         let file = File::open(path)?;
         let len = file.metadata()?.len();
         Ok(Self {
-            bytes: Bytes::File(file),
-            len,
+            base: Base::File(file),
+            base_len: len,
+            edits: ByteEdits::new(len),
         })
     }
 
     /// Bytes in memory, such as the bytes saving a document would write.
     pub fn from_bytes(bytes: impl Into<Arc<[u8]>>) -> Self {
         let bytes = bytes.into();
+        let len = bytes.len() as u64;
         Self {
-            len: bytes.len() as u64,
-            bytes: Bytes::Memory(bytes),
+            base: Base::Memory(bytes),
+            base_len: len,
+            edits: ByteEdits::new(len),
         }
     }
 
-    /// The length in bytes.
+    /// The length in bytes, with the edits.
     pub fn len(&self) -> u64 {
-        self.len
+        self.edits.len()
     }
 
     /// Whether there are no bytes.
     pub fn is_empty(&self) -> bool {
-        self.len == 0
+        self.len() == 0
     }
 
-    /// Fills `buffer` with the bytes from `offset` on; fewer at the end,
-    /// none from the end on. Returns how many it read.
-    pub(crate) fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> io::Result<usize> {
-        let available = self.len.saturating_sub(offset);
-        let wanted = buffer
-            .len()
-            .min(usize::try_from(available).unwrap_or(usize::MAX));
-        let buffer = &mut buffer[..wanted];
-        match &mut self.bytes {
-            Bytes::Memory(bytes) => {
-                // `wanted` is 0 unless `offset` lies inside the bytes.
-                let start = usize::try_from(offset)
-                    .unwrap_or(usize::MAX)
-                    .min(bytes.len());
-                buffer.copy_from_slice(&bytes[start..start + wanted]);
-                Ok(wanted)
+    /// The length of the bytes before any edit.
+    pub fn base_len(&self) -> u64 {
+        self.base_len
+    }
+
+    /// The bytes in memory, shared, if the source is not a file.
+    pub fn memory(&self) -> Option<Arc<[u8]>> {
+        match &self.base {
+            Base::Memory(bytes) => Some(Arc::clone(bytes)),
+            Base::File(_) => None,
+        }
+    }
+
+    /// Shows the bytes with `edits`, which were made on a base of
+    /// [`Source::base_len`] bytes.
+    pub fn set_edits(&mut self, edits: ByteEdits) {
+        self.edits = edits;
+    }
+
+    /// Fills `buffer` with the bytes from `offset` on, edits included;
+    /// fewer at the end, none from the end on. Returns how many it read.
+    pub fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> io::Result<usize> {
+        let Self {
+            base,
+            base_len,
+            edits,
+        } = self;
+        edits.read_at(offset, buffer, |at, target| {
+            read_base(base, *base_len, at, target)
+        })
+    }
+
+    /// Writes the bytes, edits included, to `path`, so that readers see
+    /// either the old or the new file. `path` may be the file the bytes
+    /// are read from.
+    pub fn write_to(&mut self, path: &Path) -> io::Result<()> {
+        let Self {
+            base,
+            base_len,
+            edits,
+        } = self;
+        write_file_atomically_with(path, |out| {
+            edits.write_to(out, |at, target| read_base(base, *base_len, at, target))
+        })
+    }
+}
+
+/// Fills `buffer` with bytes of the base from `offset` on, up to `len`.
+fn read_base(base: &mut Base, len: u64, offset: u64, buffer: &mut [u8]) -> io::Result<usize> {
+    let available = len.saturating_sub(offset);
+    let wanted = buffer
+        .len()
+        .min(usize::try_from(available).unwrap_or(usize::MAX));
+    let buffer = &mut buffer[..wanted];
+    match base {
+        Base::Memory(bytes) => {
+            // `wanted` is 0 unless `offset` lies inside the bytes.
+            let start = usize::try_from(offset)
+                .unwrap_or(usize::MAX)
+                .min(bytes.len());
+            let count = wanted.min(bytes.len() - start);
+            buffer[..count].copy_from_slice(&bytes[start..start + count]);
+            Ok(count)
+        }
+        Base::File(file) => {
+            if wanted == 0 {
+                return Ok(0);
             }
-            Bytes::File(file) => {
-                if wanted == 0 {
-                    return Ok(0);
-                }
-                file.seek(SeekFrom::Start(offset))?;
-                read_fully(file, buffer)
-            }
+            file.seek(SeekFrom::Start(offset))?;
+            read_fully(file, buffer)
         }
     }
 }
@@ -119,5 +173,31 @@ mod tests {
         assert_eq!(&buffer, b"789");
         assert_eq!(source.read_at(9, &mut buffer).expect("read"), 1);
         assert_eq!(buffer[0], b'9');
+    }
+
+    #[test]
+    fn edits_show_when_the_bytes_are_read() {
+        let mut source = Source::from_bytes(b"abcdef".to_vec());
+        let mut edits = ByteEdits::new(source.base_len());
+        edits.insert(2, b"XY");
+        source.set_edits(edits);
+        assert_eq!(source.len(), 8);
+        let mut buffer = [0; 8];
+        assert_eq!(source.read_at(0, &mut buffer).expect("read"), 8);
+        assert_eq!(&buffer, b"abXYcdef");
+    }
+
+    #[test]
+    fn edited_bytes_can_be_written_over_the_file_they_come_from() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.bin");
+        std::fs::write(&path, b"0123456789").expect("write");
+        let mut source = Source::open(&path).expect("open");
+        let mut edits = ByteEdits::new(source.base_len());
+        edits.overwrite(0, &[0xff]);
+        edits.delete(5..7);
+        source.set_edits(edits);
+        source.write_to(&path).expect("written");
+        assert_eq!(std::fs::read(&path).expect("read"), b"\xff1234789");
     }
 }

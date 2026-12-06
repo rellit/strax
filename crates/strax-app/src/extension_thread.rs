@@ -292,9 +292,13 @@ impl Host {
                 module
             }
         };
-        let view = runtime
+        let mut view = runtime
             .open(&module, index, source, self.limits)
             .map_err(|error| stopped(&name, &error))?;
+        // An editable view answers with the byte each character shows.
+        if extension.manifest.views[index].bytes_per_line.is_some() {
+            view = view.with_byte_places();
+        }
         Ok((name, view))
     }
 

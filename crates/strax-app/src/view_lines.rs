@@ -210,6 +210,7 @@ mod tests {
         ViewLine {
             text: text.into(),
             roles: vec![strax_core::extension::Role::Text; text.chars().count()],
+            places: Vec::new(),
         }
     }
 

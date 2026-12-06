@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 
-use strax_core::extension::{Limits, Role, Runtime, Source, View, find_extensions};
+use strax_core::extension::{Limits, Part, Place, Role, Runtime, Source, View, find_extensions};
 
 fn extensions() -> PathBuf {
     std::env::var_os("STRAX_EXTENSIONS")
@@ -22,11 +22,17 @@ fn hex_view(source: Source) -> View {
     let found = find_extensions(&[extensions()]);
     assert!(found.problems.is_empty(), "{:?}", found.problems);
     let (extension, index) = found.view("hex").expect("an extension offers the hex view");
+    assert_eq!(
+        extension.manifest.views[index].bytes_per_line,
+        Some(16),
+        "the hex view can be edited"
+    );
     let runtime = Runtime::new().expect("runtime");
     let module = runtime.load(extension).expect("the hex module compiles");
     runtime
         .open(&module, index, source, Limits::default())
         .expect("the hex view opens")
+        .with_byte_places()
 }
 
 #[test]
@@ -37,7 +43,7 @@ fn the_hex_view_shows_offsets_bytes_and_ascii() {
     let mut view = hex_view(Source::from_bytes(bytes));
     assert_eq!(view.line_count().expect("count"), 2);
     let lines = view.lines(0, 10).expect("lines");
-    let text: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    let text: Vec<&str> = lines.iter().map(|line| line.text.trim_end()).collect();
     assert_eq!(
         text,
         [
@@ -55,6 +61,35 @@ fn the_hex_view_shows_offsets_bytes_and_ascii() {
 
 #[test]
 #[ignore = "needs extensions built by `cargo xtask build-extensions`, named by STRAX_EXTENSIONS"]
+fn the_hex_view_says_which_byte_each_digit_and_character_shows() {
+    let mut view = hex_view(Source::from_bytes(b"AB".to_vec()));
+    let lines = view.lines(0, 1).expect("lines");
+    let line = &lines[0];
+    let column = |place| {
+        line.places
+            .iter()
+            .position(|found| *found == Some(place))
+            .expect("the place is in the line")
+    };
+    let high = column(Place {
+        index: 1,
+        part: Part::HighNibble,
+    });
+    assert_eq!(&line.text[high..high + 2], "42");
+    let character = column(Place {
+        index: 1,
+        part: Part::Character,
+    });
+    assert_eq!(&line.text[character..=character], "B");
+    // Where a third byte would go.
+    column(Place {
+        index: 2,
+        part: Part::Character,
+    });
+}
+
+#[test]
+#[ignore = "needs extensions built by `cargo xtask build-extensions`, named by STRAX_EXTENSIONS"]
 fn the_hex_view_renders_any_window_of_a_large_file() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("large.bin");
@@ -67,10 +102,12 @@ fn the_hex_view_renders_any_window_of_a_large_file() {
     }
     std::fs::write(&path, &bytes).expect("write");
     let mut view = hex_view(Source::open(&path).expect("open"));
-    assert_eq!(view.line_count().expect("count"), rows as u64);
+    // Every row, and the empty one where a byte could be appended.
+    assert_eq!(view.line_count().expect("count"), rows as u64 + 1);
     let last = rows as u64 - 1;
     let lines = view.lines(last - 1, 60).expect("lines");
-    assert_eq!(lines.len(), 2, "only what is there");
+    assert_eq!(lines.len(), 3, "only what is there");
+    assert_eq!(lines[2].text.trim_end(), "00800000");
     assert!(
         lines[1]
             .text
@@ -79,7 +116,7 @@ fn the_hex_view_renders_any_window_of_a_large_file() {
         lines[1].text
     );
     assert!(
-        view.lines(rows as u64, 60)
+        view.lines(rows as u64 + 1, 60)
             .expect("past the end")
             .is_empty()
     );
@@ -87,8 +124,10 @@ fn the_hex_view_renders_any_window_of_a_large_file() {
 
 #[test]
 #[ignore = "needs extensions built by `cargo xtask build-extensions`, named by STRAX_EXTENSIONS"]
-fn an_empty_file_has_no_hex_lines() {
+fn an_empty_file_has_one_hex_line_to_write_in() {
     let mut view = hex_view(Source::from_bytes(Vec::new()));
-    assert_eq!(view.line_count().expect("count"), 0);
-    assert!(view.lines(0, 60).expect("lines").is_empty());
+    assert_eq!(view.line_count().expect("count"), 1);
+    let lines = view.lines(0, 60).expect("lines");
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].text.trim_end(), "00000000");
 }

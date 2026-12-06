@@ -21,9 +21,11 @@ mod source;
 use std::fmt;
 use std::path::PathBuf;
 
-pub use answer::{MAX_LINE_CHARS, Role, ViewLine};
+pub use answer::{MAX_LINE_CHARS, Part, Place, Role, ViewLine};
 pub use host::{Limits, MAX_LINES_PER_CALL, Module, Runtime, View};
-pub use manifest::{Extension, Found, MODULE_FILE, Manifest, ViewInfo, find_extensions};
+pub use manifest::{
+    Extension, Found, MAX_BYTES_PER_LINE, MODULE_FILE, Manifest, ViewInfo, find_extensions,
+};
 pub use source::Source;
 
 /// The version of the extension API this Strax offers.

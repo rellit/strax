@@ -26,6 +26,8 @@ pub const MODULE_FILE: &str = "extension.wasm";
 const MAX_VIEWS: usize = 16;
 /// The longest id of an extension or a view.
 const MAX_ID_LEN: usize = 64;
+/// The most bytes a line of an editable view may show.
+pub const MAX_BYTES_PER_LINE: u16 = 1024;
 
 /// What `extension.toml` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +49,10 @@ pub struct ViewInfo {
     pub id: String,
     /// The name people see.
     pub name: String,
+    /// For a view of bytes that can be edited: how many bytes each line
+    /// shows; line `n` shows the bytes from `n` × this on. `None` for a
+    /// view that only shows.
+    pub bytes_per_line: Option<u16>,
 }
 
 /// An extension found on disk, with its manifest read.
@@ -158,8 +164,15 @@ impl Manifest {
             entries += 1;
             let id = required_id(view, "id");
             let name = required(view, "name");
+            let bytes_per_line = view
+                .integer("bytes_per_line", 1..=i64::from(MAX_BYTES_PER_LINE))
+                .and_then(|value| u16::try_from(value).ok());
             if let (Some(id), Some(name)) = (id, name) {
-                views.push(ViewInfo { id, name });
+                views.push(ViewInfo {
+                    id,
+                    name,
+                    bytes_per_line,
+                });
             }
         });
         if entries == 0 || entries > MAX_VIEWS {
@@ -283,9 +296,23 @@ name = "Hex"
             manifest.views,
             vec![ViewInfo {
                 id: "hex".into(),
-                name: "Hex".into()
+                name: "Hex".into(),
+                bytes_per_line: None,
             }]
         );
+    }
+
+    #[test]
+    fn an_editable_view_names_its_bytes_per_line() {
+        let manifest = parse(&format!("{HEX}bytes_per_line = 16\n")).expect("valid manifest");
+        assert_eq!(manifest.views[0].bytes_per_line, Some(16));
+    }
+
+    #[test]
+    fn bytes_per_line_out_of_range_are_refused_at_their_line() {
+        let (line, message) = problem(&format!("{HEX}bytes_per_line = 0\n"));
+        assert_eq!(line, Some(10));
+        assert!(message.contains("bytes_per_line"), "{message}");
     }
 
     #[test]

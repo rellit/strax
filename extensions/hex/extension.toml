@@ -7,3 +7,4 @@ api = 1
 [[view]]
 id = "hex"
 name = "Hex"
+bytes_per_line = 16

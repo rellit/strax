@@ -4,9 +4,10 @@
 use std::fs;
 use std::path::Path;
 
+use strax_core::ByteEdits;
 use strax_core::extension::{
-    Extension, ExtensionError, Limits, MAX_LINES_PER_CALL, Manifest, Role, Runtime, Source, View,
-    ViewLine,
+    Extension, ExtensionError, Limits, MAX_LINES_PER_CALL, Manifest, Part, Place, Role, Runtime,
+    Source, View, ViewLine,
 };
 
 const MANIFEST: &str = r#"
@@ -93,13 +94,48 @@ fn a_view_answers_with_lines_and_roles() {
                     Role::Special,
                     Role::Special
                 ],
+                places: Vec::new(),
             },
             ViewLine {
                 text: "end".into(),
                 roles: vec![Role::Muted; 3],
+                places: Vec::new(),
             },
         ]
     );
+}
+
+#[test]
+fn an_editable_view_answers_with_a_place_per_character() {
+    let mut answer = line("7a z", &[0, 0, 0, 0]);
+    for code in [(1u16 << 14) | 3, (2 << 14) | 3, 0, (3 << 14) | 3] {
+        answer.extend_from_slice(&code.to_le_bytes());
+    }
+    let mut view = open(&answering(&answer), b"").with_byte_places();
+    let lines = view.lines(0, 1).expect("lines");
+    let place = |part| Some(Place { index: 3, part });
+    assert_eq!(
+        lines[0].places,
+        [
+            place(Part::HighNibble),
+            place(Part::LowNibble),
+            None,
+            place(Part::Character)
+        ]
+    );
+}
+
+#[test]
+fn edits_change_the_bytes_a_view_reads() {
+    // One line per byte.
+    let bytes = module("", "(local.get $size)", "(i64.const 0)");
+    let mut view = open(&bytes, &[0; 300]);
+    let mut edits = ByteEdits::new(300);
+    edits.insert(10, b"abcde");
+    edits.delete(0..1);
+    view.set_edits(edits);
+    assert_eq!(view.len(), 304);
+    assert_eq!(view.line_count().expect("count"), 304);
 }
 
 #[test]

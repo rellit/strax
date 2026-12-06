@@ -5,6 +5,7 @@
 //! the first view opens fast and the work of a view is small.
 
 use std::fs;
+use std::sync::Arc;
 
 use wasmtime::{
     Caller, Config, Engine, Extern, Linker, Memory, ResourceLimiter, Store, Strategy, Trap,
@@ -15,6 +16,7 @@ use super::ExtensionError;
 use super::answer::{self, ViewLine};
 use super::manifest::Extension;
 use super::source::Source;
+use crate::byte_edits::ByteEdits;
 
 /// The most lines one call may ask for, several screens' worth.
 pub const MAX_LINES_PER_CALL: u32 = 1024;
@@ -73,6 +75,8 @@ pub struct View {
     render: TypedFunc<(i32, i64, i64, i32), i64>,
     index: i32,
     limits: Limits,
+    /// The answers carry a place per character (an editable view).
+    places: bool,
 }
 
 /// What the host functions of a view see.
@@ -167,11 +171,31 @@ impl Runtime {
             render,
             index,
             limits,
+            places: false,
         })
     }
 }
 
 impl View {
+    /// The view is editable (its manifest names `bytes_per_line`): its
+    /// answers carry a place for every character.
+    pub fn with_byte_places(mut self) -> Self {
+        self.places = true;
+        self
+    }
+
+    /// Shows the bytes with `edits`, made on the bytes the view opened
+    /// with; the line count may change, so ask for it again.
+    pub fn set_edits(&mut self, edits: ByteEdits) {
+        self.store.data_mut().source.set_edits(edits);
+    }
+
+    /// The bytes the view opened with, shared, if they are in memory
+    /// rather than in a file.
+    pub fn memory(&self) -> Option<Arc<[u8]>> {
+        self.store.data().source.memory()
+    }
+
     /// The length of the bytes the view shows.
     pub fn len(&self) -> u64 {
         self.store.data().source.len()
@@ -229,7 +253,7 @@ impl View {
             .ok_or_else(|| ExtensionError::BrokenAnswer {
                 reason: "an answer outside its memory".into(),
             })?;
-        answer::decode(bytes, count)
+        answer::decode(bytes, count, self.places)
     }
 
     fn size(&self) -> i64 {

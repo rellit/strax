@@ -30,6 +30,7 @@ api = 1               # die Version dieser Schnittstelle
 [[view]]              # 1 bis 16 Ansichten
 id = "hex"
 name = "Hex"
+bytes_per_line = 16   # nur für bearbeitbare Ansichten, 1 bis 1 024
 ```
 
 Jeder Fehler kommt mit Zeile. Eine andere `api` als 1 lehnt Strax ab („needs extension API 2; this Strax offers 1“). Unbekannte Schlüssel werden ignoriert.
@@ -54,7 +55,7 @@ Das Modul ist ein Kern-WebAssembly-Modul (kein Component Model) für `wasm32`. E
 
 Strax fragt nur die Zeilen ab, die zu sehen sind, und bis zu einen Bildschirm Rand darüber und darunter, höchstens 1 024 Zeilen; beim schnellen Scrollen gilt nur die jeweils neueste Anfrage. Eine Ansicht soll deshalb nur die Bytes lesen, die sie für diese Zeilen braucht.
 
-**Antwort:** je Zeile, Little-Endian: die Länge des Textes in Bytes als `u32`, der Text in UTF-8, dann ein Rollen-Byte je Zeichen. Eine Zeile hat höchstens 4 096 Zeichen und keine Steuerzeichen (auch kein Tabulator); mehr Zeilen als verlangt sind ein Fehler. Die Antwort muss bis zum nächsten Aufruf im Speicher stehen bleiben.
+**Antwort:** je Zeile, Little-Endian: die Länge des Textes in Bytes als `u32`, der Text in UTF-8, dann ein Rollen-Byte je Zeichen, bei einer bearbeitbaren Ansicht danach eine Stelle je Zeichen (siehe unten). Eine Zeile hat höchstens 4 096 Zeichen und keine Steuerzeichen (auch kein Tabulator); mehr Zeilen als verlangt sind ein Fehler. Die Antwort muss bis zum nächsten Aufruf im Speicher stehen bleiben.
 
 **Rollen:** Eine Extension sagt, was ein Zeichen ist, nicht welche Farbe es hat. Die Farben wählt Strax aus dem Theme.
 
@@ -70,6 +71,19 @@ Strax fragt nur die Zeilen ab, die zu sehen sind, und bis zu einen Bildschirm Ra
 Die Farbe kann sich mit dem Theme ändern; eine Extension verlässt sich nur auf die Rolle. Warum Sonderzeichen nicht `editor.control_char` nehmen: `docs/DESIGN.md`, „Hex-Ansicht“.
 
 Andere Bytes sind in Version 1 ein Fehler.
+
+### Bearbeitbare Ansichten
+
+Eine Ansicht mit `bytes_per_line` im Manifest ist bearbeitbar: Zeile `n` zeigt die Bytes ab `n × bytes_per_line`. Die Bearbeitung macht Strax selbst; die Extension zeichnet nur. Strax hält Cursor, Änderungen und Rückgängig, schreibt beim Speichern und gibt der Ansicht die geänderten Bytes über `strax.read`; `size` ist dann die Größe mit den Änderungen. Damit der Cursor weiß, wohin er gehört, sagt jedes Zeichen der Antwort, welches Byte es zeigt: eine **Stelle** als `u16` (Little-Endian) je Zeichen, nach den Rollen-Bytes.
+
+| Wert | Bedeutung |
+| --- | --- |
+| 0 | zeigt kein Byte (Adresse, Abstand) |
+| `1 << 14 \| i` | die erste Hex-Ziffer von Byte `i` der Zeile |
+| `2 << 14 \| i` | die zweite Hex-Ziffer von Byte `i` |
+| `3 << 14 \| i` | Byte `i` als Zeichen |
+
+`i` ist kleiner als `bytes_per_line`; andere Werte sind ein Fehler. Damit man am Ende etwas anhängen kann, hat die Ansicht nach dem letzten Byte eine weitere Zeile (bei einer leeren Datei die einzige), und auch die Plätze fehlender Bytes einer kurzen letzten Zeile tragen ihre Stelle: Dorthin kommt das nächste Byte.
 
 ## Grenzen
 
@@ -93,11 +107,11 @@ rustup target add wasm32-unknown-unknown
 cargo xtask build-extensions          # schreibt target/extensions/<id>/
 ```
 
-`build-extensions` übersetzt jede Crate in `extensions/<ordner>` (Paketname `strax-extension-<ordner>`) mit dem Profil `wasm-extension` (Release, auf Größe optimiert), prüft, dass das Modul nur `strax.read` importiert, und legt Manifest und Modul in den Ausgabeordner. Die Hex-Ansicht ist 16 328 Bytes groß.
+`build-extensions` übersetzt jede Crate in `extensions/<ordner>` (Paketname `strax-extension-<ordner>`) mit dem Profil `wasm-extension` (Release, auf Größe optimiert), prüft, dass das Modul nur `strax.read` importiert, und legt Manifest und Modul in den Ausgabeordner. Die Hex-Ansicht ist 16 868 Bytes groß.
 
 ## Was Version 1 nicht kann
 
 - Nur Ansichten; Seitenpanels, Markierungen am Zeilenrand und Dateiquellen (`ssh://`) aus dem Konzept fehlen noch.
-- Keine Bearbeitung: Eine Ansicht zeigt, sie ändert nichts.
+- Bearbeiten heißt Bytes ändern, einfügen und löschen, Byte für Byte; die Extension kann keine eigenen Befehle anbieten (etwa „als Zahl eingeben“).
 - Strax bietet in der Oberfläche nur die Ansicht mit der Kennung `hex` an (Werkzeuge › Bytes › Hex editor). Andere Ansichten anderer Extensions werden gefunden und geladen, haben aber noch keinen Platz im Menüband.
 - Keine Erlaubnis-Abfrage für Netzwerk oder weitere Dateien: Eine Extension bekommt beides nie.
