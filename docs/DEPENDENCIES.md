@@ -154,9 +154,9 @@ Die Website (`docs/WEBSITE.md`) ist eine eigene npm-Anwendung. Nichts davon komm
 | astro 7.4.14 | MIT | erzeugt die statische Seite: eine Vorlage, Daten zur Build-Zeit (neuestes Release über die GitHub-API, Repository aus `Cargo.toml`), kein JavaScript-Framework im Browser | nur beim Bauen. Die Startseite selbst: `index.html` 23 503 Bytes (6 118 mit gzip -9), gemessen am 5. Dezember 2026 |
 | @fontsource-variable/inter 5.3.0 | OFL-1.1 | Inter als variable Schrift für die Oberfläche der Seite, selbst ausgeliefert statt von Google Fonts (keine Anfrage an Dritte) | geladen wird nur der Teil für lateinische Schrift: 48 256 Bytes |
 | @fontsource-variable/jetbrains-mono 5.3.0 | OFL-1.1 | JetBrains Mono für Zahlen und Messwerte, dieselbe Schrift wie im Programm | lateinisch 40 404 Bytes |
-| altcha 3.8.0 | MIT | Spamschutz des Kontaktformulars (`docs/KONTAKT.md`): löst im Browser die Rechenaufgabe des Relays, ohne Dienst eines Dritten, ohne Cookies und ohne Bilderrätsel. Enthält die Laufzeit von Svelte 5.57 (MIT). Die Alternative wäre ein eigener Löser von etwa hundert Zeilen; das Widget bringt dafür Worker, Abbruch und Fehlerbehandlung fertig mit | nur auf `/contact/`: 121 572 Bytes (37 600 mit gzip -9) in einem Skript. Die Startseite lädt es nicht |
+| altcha 3.8.0 | MIT | Spamschutz des Kontaktformulars (`docs/KONTAKT.md`): löst im Browser die Rechenaufgabe des Relays, ohne Dienst eines Dritten, ohne Cookies und ohne Bilderrätsel. Genutzt wird nur der Löser (`altcha/lib`, `solveChallengeWorkers`) mit dem Worker für PBKDF2, nicht das Widget: Das Skript holt die Aufgabe selbst und kann so jede Abweisung durch eine Grenze mit Grund und Uhrzeit anzeigen; Svelte, das im Widget steckt, kommt damit nicht in die Seite | nur auf `/contact/`: Skript 6 561 Bytes (2 934 mit gzip -9) und Worker 3 217 Bytes (1 539), gemessen am 6. Dezember 2026; vorher mit dem Widget 37 600 Bytes mit gzip. Die Startseite lädt beides nicht |
 
-Die Lizenztexte beider Schriften, von ALTCHA und von Svelte liefert die Seite unter `/licenses.txt` mit (`site/src/pages/licenses.txt.ts`); die Schriftdateien selbst tragen nur Copyright und Verweis auf die Lizenz. ALTCHA bringt hash-wasm 4.13.0 (MIT) als Abhängigkeit mit; es dient nur den Verfahren Argon2 und scrypt, die das Relay nicht nutzt, und landet nicht in der Seite.
+Die Lizenztexte beider Schriften und von ALTCHA liefert die Seite unter `/licenses.txt` mit (`site/src/pages/licenses.txt.ts`); die Schriftdateien selbst tragen nur Copyright und Verweis auf die Lizenz. ALTCHA bringt hash-wasm 4.13.0 (MIT) als Abhängigkeit mit; es dient nur den Verfahren Argon2 und scrypt, die das Relay nicht nutzt, und landet nicht in der Seite.
 
 **Transitive Pakete, nur beim Bauen** (266 im Lockfile, geprüft am 5. Dezember 2026 über die `license`-Felder): fast alle MIT, ISC, Apache-2.0, BSD-2/3-Clause, 0BSD oder CC0-1.0. Abweichend:
 
@@ -172,19 +172,20 @@ Die Lizenztexte beider Schriften, von ALTCHA und von Svelte liefert die Seite un
 
 ## Kontakt-Relay (`site/contact-relay`, nicht im Programm)
 
-Der Dienst hinter dem Kontaktformular (`docs/KONTAKT.md`) läuft auf timhaller.de, nicht beim Nutzer, und ist ein eigenes Cargo-Projekt außerhalb des Workspace. Versionen am 5. Dezember 2026 mit `cargo search` geprüft, alle aktuell. Programm: 4 252 000 Bytes (glibc) bzw. 4 346 904 Bytes (statisch mit musl), beide mit `strip`; im Leerlauf nach einigen Anfragen 5,5 MB Arbeitsspeicher (RSS laut `ps`).
+Der Dienst hinter den Kontaktformularen (`docs/KONTAKT.md`) läuft auf dem Server von timhaller.de und rellit.de, nicht beim Nutzer, und ist ein eigenes Cargo-Projekt außerhalb des Workspace. Versionen am 5. und 6. Dezember 2026 mit `cargo search` geprüft, alle aktuell. Programm: 4 473 864 Bytes (statisch mit musl, `strip`), gemessen am 6. Dezember 2026; auf dem Server nach einigen Anfragen 3,1 MB Arbeitsspeicher (RSS laut `ps`).
 
 | Crate | Lizenz | Zweck |
 | --- | --- | --- |
 | axum 0.8 (nur `http1`, `json`, `tokio`) | MIT | HTTP-Server mit Routen, JSON und Größenbegrenzung der Anfragen |
 | tokio 1.54 | MIT | asynchrone Laufzeit für Server, SMTP und Signale |
 | lettre 0.11 (rustls mit ring, Zertifikate des Systems) | MIT | baut die Mail und schickt sie über SMTP mit TLS, über `sendmail` oder in Dateien. Mit den Zertifikaten des Systems statt `webpki-roots`, dessen Daten unter CDLA-Permissive-2.0 stehen |
-| hmac 0.13, sha2 0.11, pbkdf2 0.13 | MIT OR Apache-2.0 | ALTCHA: Schlüssel ableiten, Aufgaben signieren; Pseudonyme der Absender |
-| getrandom 0.4 | MIT OR Apache-2.0 | Zufall für Nonce, Salz, Zähler und Schlüssel, direkt vom Betriebssystem |
-| base64 0.23, serde 1, serde_json 1, toml 1.2 | MIT OR Apache-2.0 | Lösung des Widgets lesen, JSON, Konfigurationsdatei |
+| altcha 1.1 | MIT | die offizielle Rust-Bibliothek von ALTCHA (altcha-org) für das Protokoll v2: Aufgaben mit PBKDF2/SHA-256 erzeugen, signieren und Lösungen prüfen. Ersetzt seit dem 6. Dezember 2026 eine eigene Umsetzung von rund 460 Zeilen. Bringt pbkdf2 0.12, hmac 0.12, sha2 0.10, rand 0.10, hex und subtle (BSD-3-Clause) mit |
+| hmac 0.12, sha2 0.10 | MIT OR Apache-2.0 | Pseudonyme der Absender für die Grenzen; dieselben Versionen wie in altcha, damit nur eine Fassung im Programm steckt |
+| getrandom 0.4 | MIT OR Apache-2.0 | Zufall für Zähler, Schlüssel der Signaturen und der Pseudonyme, direkt vom Betriebssystem |
+| base64 0.23, serde 1, serde_json 1, toml 1.2 | MIT OR Apache-2.0 | Lösung aus dem Browser lesen, JSON, Konfigurationsdatei |
 | http-body-util 0.1, tower 0.5 (nur für Tests) | MIT | Anfragen in den HTTP-Tests ohne Netzwerk |
 
-**Insgesamt** 116 Crates samt Test- und Build-Abhängigkeiten, laut `cargo deny list` (cargo-deny 0.22.3) unter MIT, Apache-2.0, ISC, BSD-3-Clause, Unicode-3.0 und Unlicense, dazu eine Ausnahme: quoted_printable 0.5 (über lettre, für Mail-Texte) steht nur unter 0BSD. 0BSD ist freizügiger als MIT, es verlangt nicht einmal einen Lizenzhinweis, steht aber nicht in der Liste aus `CLAUDE.md`. Das Relay hat deshalb eine eigene Richtlinie `site/contact-relay/deny.toml`, die 0BSD zusätzlich erlaubt; für den Editor bleibt die Liste unverändert. ring steht unter Apache-2.0 und ISC.
+**Insgesamt** 123 Crates samt Test- und Build-Abhängigkeiten, laut `cargo deny list` (cargo-deny 0.22.3, 6. Dezember 2026) unter MIT, Apache-2.0, ISC, BSD-3-Clause, Unicode-3.0 und Unlicense, dazu eine Ausnahme: quoted_printable 0.5 (über lettre, für Mail-Texte) steht nur unter 0BSD. 0BSD ist freizügiger als MIT, es verlangt nicht einmal einen Lizenzhinweis, steht aber nicht in der Liste aus `CLAUDE.md`. Das Relay hat deshalb eine eigene Richtlinie `site/contact-relay/deny.toml`, die 0BSD zusätzlich erlaubt; für den Editor bleibt die Liste unverändert. ring steht unter Apache-2.0 und ISC.
 
 Die CI (`.github/workflows/contact-relay.yml`) prüft Lizenzen, Quellen und, anders als beim Editor, auch Sicherheitsmeldungen, weil der Dienst Anfragen aus dem Internet beantwortet.
 

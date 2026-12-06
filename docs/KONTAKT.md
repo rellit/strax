@@ -1,112 +1,121 @@
 # Kontaktformular
 
-Das Impressum braucht neben der E-Mail-Adresse eine zweite elektronische Kontaktmöglichkeit. Dafür hat die Website ein Kontaktformular unter `/contact/`. GitHub Pages kann keine Formulare annehmen, deshalb läuft dahinter ein kleiner Dienst auf Tims Server unter `timhaller.de`: das Kontakt-Relay in `site/contact-relay/`. Es prüft den Spamschutz und die Mengenbegrenzung und schickt die Nachricht als Mail weiter. Es speichert nichts.
+Das Impressum braucht neben der E-Mail-Adresse eine zweite elektronische Kontaktmöglichkeit. Dafür haben drei Seiten ein Kontaktformular: strax-edit.dev (`/contact/`), timhaller.de und rellit.de. GitHub Pages kann keine Formulare annehmen, und auch die beiden anderen Seiten sind statisch. Dahinter läuft deshalb ein kleiner Dienst auf Tims Server (server1.timhaller.de, dort liegen timhaller.de und rellit.de): das Kontakt-Relay in `site/contact-relay/`. Es prüft den Spamschutz und die Grenzen und stellt die Nachricht zu. Es speichert nichts.
 
-Das Relay ist ein eigenes Cargo-Projekt, kein Mitglied des Strax-Workspace, und hat mit dem Editor nichts zu tun. Die Rechtstexte dazu stehen auf der Website unter `/impressum/` und `/datenschutz/`.
+Das Relay ist ein eigenes Cargo-Projekt, kein Mitglied des Strax-Workspace, und hat mit dem Editor nichts zu tun. Die Rechtstexte stehen auf jeder Seite unter Impressum und Datenschutz.
+
+| Seite | Formular schickt an | Absender der Nachricht | Empfänger |
+| --- | --- | --- | --- |
+| timhaller.de | `https://timhaller.de/api/contact` (eigene Domain) | contactform@timhaller.de | mail@timhaller.de |
+| rellit.de | `https://rellit.de/api/contact` (eigene Domain) | contactform@rellit.de | info@rellit.de |
+| strax-edit.dev | `https://rellit.de/api/contact` (fremde Domain, CORS) | contactform@strax-edit.dev | info@rellit.de |
+
+rellit.de ist auf dem Server eine Alias-Domain von timhaller.de; alle Nachrichten landen im Postfach mail@timhaller.de. Sie verlassen den Server nie. Die Seiten nennen neben dem Formular die E-Mail-Adresse aus der Tabelle; dass das Formular intern als Mail zustellt, schreiben sie nicht dazu.
 
 ## Ablauf
 
-1. Die Seite `/contact/` lädt das ALTCHA-Widget von strax-edit.dev selbst, ohne Anfrage an Dritte. Bis zum Absenden spricht sie nicht mit timhaller.de.
-2. Beim Absenden holt das Widget `GET https://timhaller.de/api/contact/challenge` und löst die Aufgabe (Proof of Work, etwa eine Sekunde).
-3. Das Skript der Seite (`site/src/scripts/contact-form.ts`) schickt `POST /api/contact/message` mit JSON: `name` (optional), `email`, `message` und `altcha` (die Lösung).
-4. Das Relay prüft der Reihe nach: Herkunft (`Origin`), Mengenbegrenzung des Absenders, Felder, Lösung, ob die Lösung schon benutzt wurde, und die Tagesgrenze für alle Absender. Danach schickt es die Mail an Tim, mit der Adresse des Absenders als `Reply-To`. Die IP-Adresse steht nicht in der Mail.
+1. Beim Absenden holt das Skript der Seite (`site/src/scripts/contact-form.ts`, auf den anderen Seiten eine wörtliche Kopie) `GET <endpoint>/challenge`. Bis dahin spricht die Seite nicht mit dem Relay.
+2. Es löst die Aufgabe in Web Workern mit dem Löser von ALTCHA (`altcha/lib`, Proof of Work, etwa eine Sekunde).
+3. Es schickt `POST <endpoint>/message` mit JSON: `name` (optional), `email`, `message` und `altcha` (Base64 aus Aufgabe und Lösung, wie das ALTCHA-Widget es sendet).
+4. Das Relay prüft der Reihe nach: Herkunft (`Origin`), ob der Absender noch Nachrichten frei hat, Felder, Lösung, ob die Lösung schon benutzt wurde, die Tagesgrenze für alle Absender. Erst dann zählt die Nachricht gegen die Grenzen; ein Tippfehler verbraucht also keine. Danach stellt es die Nachricht per SMTP an den Postfix auf demselben Server zu, mit der Adresse des Absenders als `Reply-To`. Die IP-Adresse steht nicht darin.
 5. Antwort `204` bei Erfolg, sonst ein Fehlercode als JSON (`{"error": "…"}`), den die Seite als Satz anzeigt.
 
 | Code | Status | Bedeutung |
 | --- | --- | --- |
-| `unknown_origin` | 403 | Seite steht nicht unter `origins` in der Konfiguration |
-| `rate_limited` | 429 | Absender über seiner Grenze; Wartezeit in `Retry-After` und `retry_after` |
+| `unknown_origin` | 403 | Seite steht nicht unter `origins`; Nachrichten ohne `Origin` werden immer abgewiesen |
+| `rate_limited` | 429 | Absender über einer Grenze |
+| `busy` | 503 | Grenze für alle Absender erreicht (Aufgaben je Minute oder Nachrichten je Tag) |
 | `invalid_request` | 400 | kein gültiges JSON |
 | `invalid_name`, `invalid_email`, `invalid_message` | 400 | Feld zu lang, leer oder mit Steuerzeichen |
 | `altcha_expired`, `altcha_invalid`, `altcha_used` | 403 | Lösung abgelaufen, falsch oder schon benutzt |
-| `busy` | 503 | Tagesgrenze für alle Absender erreicht |
 | `mail_failed` | 502 | Mailserver hat die Nachricht nicht angenommen |
+
+Bei `rate_limited` und `busy` enthält die Antwort außerdem `retry_after` (Sekunden bis zum nächsten Versuch, auch im Kopf `Retry-After`), `limit` und `window` (die Grenze: so viele Ereignisse je so viele Sekunden). Die Seite zeigt daraus, welche Grenze es war und ab wann es wieder geht („… You can send again at 14:32 (in 23 minutes).“), in einem gelben Hinweis unter dem Knopf, und sperrt den Knopf bis dahin.
+
+Aufgaben gibt das Relay auch ohne `Origin` heraus, weil Browser keinen mitschicken, wenn eine Seite bei ihrer eigenen Domain anfragt (timhaller.de, rellit.de). Nachrichten brauchen immer einen bekannten `Origin`; den schicken Browser bei `POST` auch an die eigene Domain mit. CORS-Kopfzeilen bekommt nur eine bekannte fremde Seite.
 
 ### ALTCHA
 
-Das Widget (npm `altcha` 3.8.0, MIT) und das Relay sprechen das Protokoll v2 von ALTCHA mit PBKDF2/SHA-256. Das Relay ist eine eigene Implementierung in Rust (`src/altcha.rs`), geprüft gegen einen Schlüssel, den die Referenzbibliothek `altcha-lib` 2.10.0 berechnet hat:
+Browser und Relay sprechen das Protokoll v2 von ALTCHA mit PBKDF2/SHA-256, beide mit den offiziellen Bibliotheken des Herstellers (MIT):
+
+- **Relay:** Crate `altcha` 1.1 (`altcha-org/altcha-lib-rs`), eingebunden in `src/altcha.rs`. Bis zum 6. Dezember 2026 war das eine eigene Umsetzung; die Bibliothek gab es da schon, sie war bei der ersten Fassung übersehen worden.
+- **Browser:** npm `altcha` 3.8.0, davon nur `solveChallengeWorkers` aus `altcha/lib` und der Worker `altcha/workers/pbkdf2`. Das sichtbare Widget (mit Svelte) wird nicht gebraucht: Das Skript holt die Aufgabe selbst und kann so jede Abweisung genau anzeigen.
+
+Wie es funktioniert:
 
 - Der Server zieht einen Zähler aus `counter_min..=counter_max` und leitet daraus einen Schlüssel ab: PBKDF2 über 16 Byte Nonce plus Zähler (u32, Big Endian), 16 Byte Salz, `cost` Iterationen, 32 Byte. Der Browser bekommt die ersten 16 Byte des Schlüssels als `keyPrefix` und sucht den Zähler.
-- Zur Prüfung braucht das Relay keinen Zustand: Die Parameter tragen eine HMAC-Signatur, der Schlüssel eine zweite (`keySignature`). Beide Schlüssel sind zufällig und leben nur im Speicher; ein Neustart macht offene Aufgaben ungültig.
+- Zur Prüfung braucht das Relay keinen Zustand: Die Parameter tragen eine HMAC-Signatur, der Schlüssel eine zweite (`keySignature`). Beide Geheimnisse sind zufällig und leben nur im Speicher; ein Neustart macht offene Aufgaben ungültig.
 - Damit eine Lösung nur einmal zählt, merkt sich das Relay die Nonce bis zum Ablauf der Aufgabe.
-- Das Widget sammelt keine Maus- und Tastenereignisse (`humanInteractionSignature: false`) und setzt kein Cookie.
+- Es werden keine Maus- und Tastenereignisse gesammelt und keine Cookies gesetzt.
+- Ein Test (`the_library_derives_keys_like_altcha_lib`) prüft, dass die Rust-Bibliothek denselben Schlüssel ableitet wie die JavaScript-Referenz altcha-lib 2.10.0.
 
-**Aufwand, gemessen am 5. Dezember 2026:** mit den Vorgaben (`cost = 1000`, Zähler 5000 bis 10000) 0,8 bis 1,4 s je Aufgabe, zwölf Läufe in zwei Durchgängen in Chromium 158 ohne Fenster (Playwright) auf einem Cloud-Container mit vier Kernen; das ganze Absenden vom Klick bis zur Antwort 1,1 bis 1,5 s. Auf Telefonen dauert es länger.
+**Aufwand:** mit den Vorgaben (`cost = 1000`, Zähler 5000 bis 10000) am 5. Dezember 2026 0,8 bis 1,4 s je Aufgabe (zwölf Läufe, Chromium 158 ohne Fenster, vier Kerne); am 6. Dezember 2026 gegen den Server 0,96 und 1,37 s (zwei Läufe, Node.js mit demselben Löser auf einem Kern). Auf Telefonen dauert es länger.
 
-### Mengenbegrenzung
+### Grenzen
 
-Gleitende Fenster je Absender. Ein Absender ist eine IPv4-Adresse oder ein IPv6-/64-Netz, gespeichert nur als HMAC mit einem zufälligen Schlüssel je Prozess und nur im Speicher. Alle zehn Minuten fallen Absender weg, deren Ereignisse aus allen Fenstern heraus sind.
+ALTCHA ist der Spamschutz. Die Grenzen begrenzen nur, was ein Netz oder eine Flut aus vielen Netzen anrichten kann, und sind so gewählt, dass ein Mensch sie praktisch nie trifft – auch nicht, wenn mehrere Leute hinter einer IPv4-Adresse sitzen (Carrier-NAT im Mobilfunk).
 
-| Grenze | Vorgabe |
-| --- | --- |
-| Aufgaben je Absender | 10 je Minute, 60 je Stunde |
-| Nachrichten je Absender | 3 je Stunde, 10 je Tag |
-| Nachrichten aller Absender | 100 je Tag |
+| Grenze | Wert | Wozu |
+| --- | --- | --- |
+| Aufgaben je Absender | 10 je Minute, 60 je Stunde | ein einzelnes Netz kann das Relay nicht beschäftigen |
+| Nachrichten je Absender | 5 je Stunde, 20 je Tag | ein Netz kann das Postfach nicht fluten, auch wenn es die Rechenaufgaben löst |
+| Aufgaben aller Absender | 300 je Minute | eine Aufgabe kostet eine Schlüsselableitung (1000 Iterationen); so bleibt eine Flut aus vielen Netzen bei einem Bruchteil eines Kerns |
+| Nachrichten aller Absender | 1000 je Tag | eine verteilte Spamwelle kann das Postfach nicht fluten |
+
+Ein Absender ist eine IPv4-Adresse oder ein IPv6-/64-Netz, gespeichert nur als HMAC mit einem zufälligen Schlüssel je Prozess und nur im Speicher. Alle Grenzen gelten für alle drei Seiten gemeinsam. Alle zehn Minuten fallen Absender weg, deren Ereignisse aus allen Fenstern heraus sind.
 
 Hinter Apache kommt jede Anfrage von `127.0.0.1`. Mit `trust_forwarded_for = true` nimmt das Relay dann den letzten Eintrag aus `X-Forwarded-For`, den Apache selbst anhängt; Einträge davor kann der Browser fälschen und zählen nicht. Kommt eine Anfrage nicht von Loopback, gilt ihre eigene Adresse.
 
-## Auf timhaller.de einrichten
+## Auf dem Server (eingerichtet am 6. Dezember 2026)
 
-Die Schritte kann nur Tim erledigen. Annahmen: Linux mit systemd und Apache 2.4, die Seite timhaller.de läuft dort schon mit HTTPS.
+Server: server1.timhaller.de, Ubuntu 24.04, ISPConfig 3.3, Apache 2.4 mit `proxy_http`, Postfix und Dovecot.
 
-1. **Programm bauen.** Entweder auf dem Server mit Rust (`cargo build --release --locked` in `site/contact-relay`, Ergebnis in `target/release/contact-relay`), oder das statische Programm aus der CI nehmen: *Actions › Contact relay*, Artefakt `contact-relay-x86_64-linux` (läuft auf jedem x86_64-Linux, unabhängig von der glibc).
-
-   ```sh
-   sudo install -m 0755 contact-relay /usr/local/bin/contact-relay
-   ```
-
-2. **Mail-Zugang.** Ein SMTP-Postfach zum Versenden anlegen, etwa `kontakt@timhaller.de` beim Mail-Anbieter von timhaller.de. Läuft auf dem Server schon ein Mailserver (Postfix), geht stattdessen `[mail.sendmail]`; dann in der systemd-Unit `NoNewPrivileges` und `RestrictSUIDSGID` prüfen, weil `sendmail` von Postfix setgid läuft. Damit die Mails nicht im Spam landen: Der Absender (`from`) muss zur Domain des SMTP-Zugangs passen, SPF und DKIM der Domain müssen den Server des Anbieters erlauben.
-
-3. **Konfiguration.** `site/contact-relay/deploy/contact-relay.toml` nach `/etc/contact-relay/contact-relay.toml` kopieren und `[mail.smtp]` mit Host, Port, Verschlüsselung und Benutzer füllen (`smtp.example.org` ist ein Platzhalter). Das Passwort gehört nicht in diese Datei:
+1. **Programm:** statisch mit musl gebaut, unter `/usr/local/bin/contact-relay`. Lokal unter Linux geht das ohne musl-gcc, weil der C-Teil von ring mit dem normalen gcc baut:
 
    ```sh
-   sudo install -d -m 0755 /etc/contact-relay
-   sudo install -m 0644 contact-relay.toml /etc/contact-relay/
-   sudo install -m 0600 contact-relay.env.example /etc/contact-relay/contact-relay.env
-   sudoedit /etc/contact-relay/contact-relay.env   # CONTACT_RELAY_SMTP_PASSWORD=…
+   rustup target add x86_64-unknown-linux-musl
+   CC_x86_64_unknown_linux_musl=gcc AR_x86_64_unknown_linux_musl=ar \
+     cargo build --locked --release --target x86_64-unknown-linux-musl
    ```
 
-4. **Dienst.** `deploy/contact-relay.service` nach `/etc/systemd/system/` kopieren, dann:
+   Alternativ das Artefakt `contact-relay-x86_64-linux` aus der CI (*Actions › Contact relay*).
+
+2. **Konfiguration:** `deploy/contact-relay.toml` als `/etc/contact-relay/contact-relay.toml`. Die Mails gehen an `localhost:25` ohne Verschlüsselung und ohne Anmeldung: Postfix nimmt von `127.0.0.0/8` an (`mynetworks`), die Verbindung verlässt den Rechner nicht, und kein Passwort liegt irgendwo. `security = "none"` erlaubt das Relay nur für `localhost`, `127.0.0.1` und `::1`. Eine Datei `contact-relay.env` gibt es deshalb nicht; sie wäre nur für einen SMTP-Zugang mit Anmeldung nötig (`contact-relay.env.example`).
+
+3. **Dienst:** `deploy/contact-relay.service` als `/etc/systemd/system/contact-relay.service`, aktiviert mit `systemctl enable --now contact-relay`. Er läuft als wechselnder Benutzer ohne Rechte (`DynamicUser`), darf nur mit Loopback sprechen (`IPAddressDeny=any`, `IPAddressAllow=localhost`) und ist auch sonst eng eingesperrt (`systemd-analyze security`: 1,2).
+
+4. **Apache:** Der Block aus `deploy/apache-contact-relay.conf` steht im Feld „Apache-Direktiven“ der Websites timhaller.de und rellit.de in ISPConfig (*Sites › Website › Optionen*), angehängt an das, was dort schon stand. ISPConfig schreibt ihn bei jeder Erzeugung des Vhosts selbst wieder hinein; von Hand in `/etc/apache2/sites-available/*.vhost` geschrieben, wäre er beim nächsten Speichern im Panel weg. Eingetragen wurde er nicht über das Panel, sondern mit einem kleinen PHP-Skript als root, das dasselbe tut wie das Speichern im Panel (`$app->db->datalogUpdate('web_domain', …)` aus ISPConfigs eigener Bibliothek); den Vhost schreibt dann `server.sh` innerhalb einer Minute. Kopien der Vhosts von vorher: `/root/timhaller.de.vhost.before-contact-relay`, `/root/rellit.de.vhost.before-contact-relay`.
+
+5. **Prüfen:**
 
    ```sh
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now contact-relay
-   systemctl status contact-relay        # "listening on 127.0.0.1:8787"
-   curl http://127.0.0.1:8787/health     # ok
+   systemctl status contact-relay                      # "listening on 127.0.0.1:8787"
+   curl https://timhaller.de/api/contact/health        # ok
+   curl https://rellit.de/api/contact/health           # ok
+   curl -H 'Origin: https://strax-edit.dev' -D - -o /dev/null https://rellit.de/api/contact/challenge
+                                                       # 200, access-control-allow-origin
    ```
 
-   Die Unit lässt das Programm als wechselnden Benutzer ohne Rechte laufen (`DynamicUser`) und sperrt fast alles andere (`systemd-analyze security`: 1,4).
+   Am 6. Dezember 2026 kamen zwei Testnachrichten (von strax-edit.dev über rellit.de und von timhaller.de) laut `/var/log/mail.log` im Posteingang von mail@timhaller.de an, nicht im Spam-Ordner.
 
-5. **Apache.** Den Block aus `deploy/apache-contact-relay.conf` in den `<VirtualHost *:443>` von timhaller.de setzen. Er leitet `/api/contact/` an `127.0.0.1:8787` weiter. Rewrite-Regeln der Seite dürfen diesen Pfad nicht umschreiben, und `Access-Control-*`-Header setzt nur das Relay.
+### Weitere Seiten
 
-   ```sh
-   sudo a2enmod proxy proxy_http
-   sudo apachectl configtest && sudo systemctl reload apache2
-   curl https://timhaller.de/api/contact/health   # ok
-   ```
-
-6. **Ausprobieren.** Auf strax-edit.dev/contact/ eine Nachricht schicken; sie kommt mit dem Betreff „[Strax] Nachricht von …“ an. Eine Antwort auf die Mail geht an den Absender.
-
-### Andere Seiten
-
-Das Relay kann Formulare mehrerer Seiten annehmen: je Seite ein `[[site]]`-Block mit eigenen `origins`, Empfänger und Betreff-Präfix. Erlaubt sind nur die aufgezählten Origins; `https://rellit.github.io` steht drin, solange die Seite auch dort erreichbar ist.
+Das Relay kann Formulare weiterer Seiten annehmen: je Seite ein `[[site]]`-Block mit eigenen `origins`, Absender, Empfänger und Betreff-Präfix. Liegt die Seite auf demselben Server, bekommt sie den Apache-Block in ihre Apache-Direktiven und schickt an ihre eigene Domain; sonst schickt sie an rellit.de wie strax-edit.dev. `https://rellit.github.io` steht für Strax drin, solange die Seite auch dort erreichbar ist.
 
 ### Pflege
 
-- **Logs:** `journalctl -u contact-relay`. Das Relay schreibt keine IP-Adressen und keine Inhalte, nur „forwarded a message for …“, Fehler des Mailservers und „daily limit for all senders reached“.
-- **Grenzen und Aufwand:** in `/etc/contact-relay/contact-relay.toml`, danach `systemctl restart contact-relay`.
+- **Logs:** `journalctl -u contact-relay`. Das Relay schreibt keine IP-Adressen und keine Inhalte, nur „forwarded a message for …“, Fehler des Mailservers und „daily limit for all senders reached“. Die Zustellung steht in `/var/log/mail.log` (Absender `contactform@…`).
+- **Grenzen und Aufwand:** in `/etc/contact-relay/contact-relay.toml`, danach `systemctl restart contact-relay`. Ändern sich die Grenzen grundsätzlich, die Datenschutzerklärungen der drei Seiten prüfen; Zahlen nennen sie bewusst nicht.
 - **Updates:** neues Programm installieren und den Dienst neu starten. Offene Aufgaben werden dabei ungültig; wer gerade absendet, sieht „The spam check did not pass“ und schickt noch einmal.
 - **Abhängigkeiten:** `docs/DEPENDENCIES.md`, Abschnitt „Kontakt-Relay“. Die CI prüft Lizenzen und Sicherheitsmeldungen (`.github/workflows/contact-relay.yml`).
+- **Logfiles von Apache:** ISPConfig hebt sie für timhaller.de und rellit.de 10 Tage auf (Feld `log_retention`); so steht es in den Datenschutzerklärungen.
 
 ## Lokal ausprobieren
 
 Mit `[mail.file]` statt SMTP landen die Mails als `.eml` in einem Ordner:
 
 ```toml
-listen = "127.0.0.1:8787"
-
-[mail]
-from = "Kontaktformular <kontakt@example.org>"
+listen = "127.0.0.1:8788"
 
 [mail.file]
 directory = "/tmp/mails"
@@ -114,21 +123,22 @@ directory = "/tmp/mails"
 [[site]]
 name = "strax-edit.dev"
 origins = ["http://localhost:4321"]
+from = "Kontaktformular <contactform@example.org>"
 to = "Tim <tim@example.org>"
 subject_prefix = "[Strax]"
 ```
 
 ```sh
 cd site/contact-relay && cargo run -- /pfad/zu/test.toml
-cd site && PUBLIC_CONTACT_ENDPOINT=http://localhost:8787 npm run build && npm run preview
+cd site && PUBLIC_CONTACT_ENDPOINT=http://localhost:8788 npm run build && npm run preview
 ```
 
-`http://localhost` gilt im Browser als sichere Umgebung, das Widget arbeitet dort wie unter HTTPS.
+`http://localhost` gilt im Browser als sichere Umgebung; WebCrypto und Worker arbeiten dort wie unter HTTPS. Mit `messages_per_hour = 1` unter `[limits]` lässt sich die Anzeige einer Grenze mit der zweiten Nachricht ausprobieren.
 
 Tests: `cargo test` in `site/contact-relay` (Einheitentests und HTTP-Tests mit Mails in Dateien).
 
 ## Was nur Tim prüfen kann
 
-- Einrichtung auf dem Server nach den Schritten oben, besonders Apache-Weiterleitung, SMTP-Zugang und ob die Mails ankommen und nicht im Spam landen.
 - Absenden auf einem Telefon: wie lange die Prüfung dort dauert.
-- Ob die Datenschutzerklärung zu den tatsächlichen Einstellungen passt: Löschfrist der Apache-Logs (7 Tage), Mail-Anbieter des Postfachs (falls nicht auf dem eigenen Server, gehört er in Ziffer 5 als Empfänger), Vertrag mit ispOne nach Art. 28 DSGVO.
+- Die beiden Testnachrichten vom 6. Dezember 2026 („Einrichtungstest“) im Posteingang löschen.
+- Ob die Datenschutzerklärungen zu den tatsächlichen Einstellungen passen, und der Vertrag mit ispOne nach Art. 28 DSGVO.

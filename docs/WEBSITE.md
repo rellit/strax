@@ -1,6 +1,6 @@
 # Website
 
-Die Website ist eine Startseite mit drei Nebenseiten (Kontakt, Impressum, Datenschutz), gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages: zuerst unter `rellit.github.io/strax`, sobald die Domain eingerichtet ist unter `strax-edit.dev`. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework. Die Startseite hat nur ein Skript von wenigen Zeilen; das ALTCHA-Widget für den Spamschutz lädt nur die Kontaktseite. Die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
+Die Website ist eine Startseite mit drei Nebenseiten (Kontakt, Impressum, Datenschutz), gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages: zuerst unter `rellit.github.io/strax`, sobald die Domain eingerichtet ist unter `strax-edit.dev`. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework. Die Startseite hat nur ein Skript von wenigen Zeilen; das Skript des Kontaktformulars samt ALTCHA-Löser für den Spamschutz lädt nur die Kontaktseite. Die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
 
 ## Gestaltung
 
@@ -22,17 +22,17 @@ Abweichungen vom Entwurf:
 | Datei | Inhalt |
 | --- | --- |
 | `site/src/pages/index.astro` | die Startseite |
-| `site/src/pages/contact.astro`, `site/src/scripts/contact-form.ts` | das Kontaktformular und sein Skript (`docs/KONTAKT.md`) |
+| `site/src/pages/contact.astro`, `site/src/scripts/contact-form.ts`, `site/src/scripts/contact-texts.ts` | das Kontaktformular, sein Skript und dessen Texte (`docs/KONTAKT.md`). Dasselbe Skript läuft auf timhaller.de und rellit.de; nur die Texte unterscheiden sich |
 | `site/src/pages/impressum.astro`, `datenschutz.astro` | Impressum und Datenschutzerklärung |
-| `site/src/pages/licenses.txt.ts` | Lizenztexte der Schriften und von ALTCHA, beim Bauen aus den npm-Paketen gelesen; der Text von Svelte, das in ALTCHA steckt, liegt in `site/src/data/licenses/svelte.txt` |
+| `site/src/pages/licenses.txt.ts` | Lizenztexte der Schriften und von ALTCHA, beim Bauen aus den npm-Paketen gelesen |
 | `site/src/layouts/Desk.astro` | Rahmen jeder Seite: Kopf, Menüleiste, Taskleiste mit den Links zu Kontakt und Rechtstexten |
 | `site/src/components/Window.astro`, `DesktopIcon.astro` | Fenster mit Titelleiste, Symbol auf dem Schreibtisch |
 | `site/src/styles/global.css` | alle Stile; landen eingebettet im HTML |
 | `site/src/data/release.ts` | neuestes veröffentlichtes Release über die GitHub-API: Version, Datum, Release-Seite, Download-Adressen |
 | `site/src/data/repository.ts` | Adresse des Repositorys aus `Cargo.toml` (`[workspace.package] repository`) |
 | `site/src/data/measurements.ts` | die Messwerte der Tabelle |
-| `site/src/data/maintainer.ts` | Name, Anschrift und E-Mail für Impressum, Datenschutz und Kontakt, übernommen aus dem Impressum von timhaller.de |
-| `site/src/data/contact.ts` | Adresse des Kontakt-Relays, Vorgabe `https://timhaller.de/api/contact`, beim Bauen änderbar mit `PUBLIC_CONTACT_ENDPOINT` |
+| `site/src/data/maintainer.ts` | Name, Anschrift und E-Mail für Impressum, Datenschutz und Kontakt: Anschrift aus dem Impressum von timhaller.de, E-Mail info@rellit.de |
+| `site/src/data/contact.ts` | Adresse des Kontakt-Relays, Vorgabe `https://rellit.de/api/contact`, beim Bauen änderbar mit `PUBLIC_CONTACT_ENDPOINT` |
 | `site/contact-relay/` | der Dienst hinter dem Formular, ein eigenes Rust-Projekt (`docs/KONTAKT.md`) |
 | `site/astro.config.mjs` | Adresse der Seite für lokale Builds, Bilder unverändert ausliefern, Zugriff auf Dateien außerhalb von `site/` |
 
@@ -96,11 +96,11 @@ Läuft der Workflow auf `main`, bevor Pages eingeschaltet ist, scheitert er im S
 - **Messwerte:** `site/src/data/measurements.ts` von Hand, zusammen mit einem neuen Bericht wie `docs/V01-REPORT.md`. Die Fußnote verweist auf `docs/measurements/results-linux-v01.md`.
 - **Version und Downloads:** nichts zu tun. Die Seite nimmt die Dateien nach den Namen aus `docs/RELEASE.md` (`strax-<v>-windows-x86_64.msi`, `-macos-universal.dmg`, `-linux-x86_64.AppImage`). Wer die Namen ändert, ändert auch `site/src/data/release.ts`; fehlt eine Datei, führt ihre Zeile zur Release-Seite.
 - **Bildschirmfoto:** `docs/images/strax-light.png`, dasselbe wie im README.
-- **Abhängigkeiten:** Versionen fest in `site/package.json`. Nach einer Aktualisierung die Lizenzen erneut prüfen (`docs/DEPENDENCIES.md`, Abschnitt „Website“). Bei einer neuen ALTCHA-Version auch die Svelte-Version prüfen, die darin steckt, und `site/src/data/licenses/svelte.txt` angleichen.
+- **Abhängigkeiten:** Versionen fest in `site/package.json`. Nach einer Aktualisierung die Lizenzen erneut prüfen (`docs/DEPENDENCIES.md`, Abschnitt „Website“). Bei einer neuen ALTCHA-Version prüfen, ob `altcha/lib` und `altcha/workers/pbkdf2` noch so heißen und ob das Protokoll zur Rust-Bibliothek `altcha` im Relay passt (`docs/KONTAKT.md`).
 - **Rechtstexte:** Name und Anschrift nur in `site/src/data/maintainer.ts`. Ändert sich etwas an Hosting, Formular oder Server, die Datenschutzerklärung anpassen und ihr Datum („Stand“) neu setzen.
 
 ## Was nur Tim prüfen kann
 
 - Optik im echten Browser auf Windows, macOS und einem Telefon, besonders das überlappende Bildschirmfoto bei 1140 bis 1440 px Breite und die Markierung der Download-Zeile auf jedem System.
 - Ob die Seite unter `rellit.github.io/strax` vollständig erscheint und später mit gültigem Zertifikat unter `strax-edit.dev` und `www.strax-edit.dev`.
-- Ob Impressum und Datenschutzerklärung inhaltlich stimmen; sie sind nach bestem Wissen geschrieben, aber keine Rechtsberatung. Das Kontaktformular funktioniert erst, wenn das Relay auf timhaller.de läuft (`docs/KONTAKT.md`).
+- Ob Impressum und Datenschutzerklärung inhaltlich stimmen; sie sind nach bestem Wissen geschrieben, aber keine Rechtsberatung. Das Kontaktformular braucht das Relay auf dem Server von rellit.de (`docs/KONTAKT.md`), eingerichtet am 6. Dezember 2026.
