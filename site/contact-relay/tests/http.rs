@@ -11,7 +11,6 @@ use axum::http::{Method, Request, StatusCode};
 use base64::Engine;
 use http_body_util::BodyExt;
 use serde_json::Value;
-use sha2::Sha256;
 use tower::ServiceExt;
 
 use contact_relay::config::Settings;
@@ -89,36 +88,14 @@ fn post_message(body: &Value, forwarded_for: Option<&str>) -> Request<Body> {
     request.body(Body::from(body.to_string())).unwrap()
 }
 
-/// Solves a challenge like the widget: counters from zero until the derived
-/// key starts with the prefix.
+/// Solves a challenge like the widget and returns the payload it hands out.
 fn solve(challenge: &Value) -> String {
-    let parameters = &challenge["parameters"];
-    let bytes = |key: &str| unhex(parameters[key].as_str().unwrap());
-    let (nonce, salt) = (bytes("nonce"), bytes("salt"));
-    let cost = parameters["cost"].as_u64().unwrap() as u32;
-    let prefix = parameters["keyPrefix"].as_str().unwrap();
-    for counter in 0u32.. {
-        let mut password = nonce.clone();
-        password.extend_from_slice(&counter.to_be_bytes());
-        let mut key = [0u8; 32];
-        pbkdf2::pbkdf2_hmac::<Sha256>(&password, &salt, cost, &mut key);
-        let key: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
-        if key.starts_with(prefix) {
-            let payload = serde_json::json!({
-                "challenge": challenge,
-                "solution": { "counter": counter, "derivedKey": key },
-            });
-            return base64::engine::general_purpose::STANDARD.encode(payload.to_string());
-        }
-    }
-    unreachable!("the counter range is finite")
-}
-
-fn unhex(text: &str) -> Vec<u8> {
-    (0..text.len())
-        .step_by(2)
-        .map(|index| u8::from_str_radix(&text[index..index + 2], 16).unwrap())
-        .collect()
+    let challenge: altcha::Challenge = serde_json::from_value(challenge.clone()).unwrap();
+    let solution = altcha::solve_challenge(altcha::SolveChallengeOptions::new(&challenge))
+        .unwrap()
+        .unwrap();
+    let payload = serde_json::json!({ "challenge": challenge, "solution": solution });
+    base64::engine::general_purpose::STANDARD.encode(payload.to_string())
 }
 
 async fn solved_form(service: &Router, email: &str) -> Value {

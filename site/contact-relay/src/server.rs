@@ -164,7 +164,7 @@ async fn challenge(
         )
             .into_response(),
         Err(cause) => {
-            eprintln!("no randomness for a challenge: {cause}");
+            eprintln!("{cause}");
             error(StatusCode::INTERNAL_SERVER_ERROR, "internal")
         }
     }
@@ -191,7 +191,7 @@ async fn message(
         Err(field) => return error(StatusCode::BAD_REQUEST, field.code()),
     };
     let now = unix_now();
-    let accepted = match state.altcha.verify(&submission.altcha, now) {
+    let accepted = match state.altcha.verify(&submission.altcha) {
         Ok(accepted) => accepted,
         Err(Rejection::Expired) => return error(StatusCode::FORBIDDEN, "altcha_expired"),
         Err(_) => return error(StatusCode::FORBIDDEN, "altcha_invalid"),
