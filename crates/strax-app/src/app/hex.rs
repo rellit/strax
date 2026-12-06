@@ -1,6 +1,6 @@
-//! The hex view of a tab (GOAL.md, M18): View › Show › Hex shows the active
-//! tab's bytes as the hex extension renders them, instead of its text;
-//! again, the text. A tab without unsaved changes shows its file on disk,
+//! The hex view of a tab (GOAL.md, M18): Tools › Bytes › Hex editor shows
+//! the active tab's bytes as the hex extension renders them, instead of its
+//! text; again, the text. A tab without unsaved changes shows its file on disk,
 //! read as far as the screen needs it; one with unsaved changes or without
 //! a file shows the bytes saving would write. A file that looks binary
 //! opens with a notice and a button for this view.
@@ -47,8 +47,8 @@ pub struct Extensions {
 }
 
 impl App {
-    /// View › Show › Hex: the active tab's bytes instead of its text, or
-    /// its text again.
+    /// Tools › Bytes › Hex editor: the active tab's bytes instead of its
+    /// text, or its text again.
     pub(super) fn toggle_hex(&mut self, id: window::Id) -> Task<Message> {
         let shown = self
             .window(id)
@@ -366,7 +366,7 @@ fn hex_bytes(tab: &Tab) -> Result<(HexSource, Bytes), String> {
     }
 }
 
-/// Whether View › Show › Hex can act on `tab`.
+/// Whether Tools › Bytes › Hex editor can act on `tab`.
 pub(super) fn hex_offered(tab: &Tab) -> bool {
     tab.hex_shown() || hex_bytes_available(tab)
 }

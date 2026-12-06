@@ -99,5 +99,5 @@ cargo xtask build-extensions          # schreibt target/extensions/<id>/
 
 - Nur Ansichten; Seitenpanels, Markierungen am Zeilenrand und Dateiquellen (`ssh://`) aus dem Konzept fehlen noch.
 - Keine Bearbeitung: Eine Ansicht zeigt, sie ändert nichts.
-- Strax bietet in der Oberfläche nur die Ansicht mit der Kennung `hex` an (Ansicht › Anzeigen › Hex). Andere Ansichten anderer Extensions werden gefunden und geladen, haben aber noch keinen Platz im Menüband.
+- Strax bietet in der Oberfläche nur die Ansicht mit der Kennung `hex` an (Werkzeuge › Bytes › Hex editor). Andere Ansichten anderer Extensions werden gefunden und geladen, haben aber noch keinen Platz im Menüband.
 - Keine Erlaubnis-Abfrage für Netzwerk oder weitere Dateien: Eine Extension bekommt beides nie.

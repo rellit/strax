@@ -1,5 +1,5 @@
 //! The terminal of each tab (GOAL.md, M17): shown below the text with
-//! View › Show › Terminal or Ctrl+J, started on first use in the folder of
+//! View › Panels › Terminal or Ctrl+J, started on first use in the folder of
 //! the tab's file (in the home folder for a tab without one). Its shell
 //! keeps running while the tab is in the background or the terminal is
 //! hidden; closing the tab ends it, and `exit` closes the terminal.
