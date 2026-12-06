@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { APIRoute } from "astro";
-import svelteLicense from "../data/licenses/svelte.txt?raw";
 
 const require = createRequire(import.meta.url);
 
@@ -29,10 +28,6 @@ export const GET: APIRoute = () =>
       "== ALTCHA (spam check of the contact form) ==",
       "",
       packageLicense("altcha", "LICENSE.txt"),
-      "",
-      "== Svelte (built into ALTCHA) ==",
-      "",
-      svelteLicense.trim(),
       "",
     ].join("\n"),
     { headers: { "Content-Type": "text/plain; charset=utf-8" } },

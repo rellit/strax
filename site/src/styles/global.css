@@ -691,13 +691,6 @@ html[data-os="linux"] .download[data-os="linux"] span {
   opacity: 0.7;
 }
 
-altcha-widget {
-  --altcha-border-radius: 10px;
-  --altcha-border-color: var(--field-border);
-  --altcha-color-primary: var(--accent);
-  --altcha-max-width: 100%;
-}
-
 .contact-actions {
   display: flex;
   flex-wrap: wrap;
@@ -721,6 +714,16 @@ altcha-widget {
 
 .form-success {
   color: var(--success);
+}
+
+/* A refusal by a limit: why, and when the form takes the next message.
+   Full width below the disabled button, so it is not overlooked. */
+.form-status.form-limit {
+  flex-basis: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--notice-background);
+  color: var(--notice-text);
 }
 
 /* Small screens: no desktop icons, tighter windows */
