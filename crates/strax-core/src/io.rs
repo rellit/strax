@@ -10,8 +10,10 @@ use ropey::Rope;
 
 use crate::document::{Document, Loaded};
 use crate::encoding::{self, EncodeError, EncodingInfo, EncodingOrigin, TextEncoding};
-use crate::history::{EditKind, Edits};
+use crate::history::{EditKind, Edits, Meta};
 use crate::language::Language;
+use crate::selection::{Selection, Selections};
+use crate::transaction::Change;
 
 /// Files from this size on are memory-mapped instead of read into a buffer.
 const MMAP_THRESHOLD: u64 = 1024 * 1024;
@@ -111,6 +113,45 @@ impl Document {
         };
         let decoded = encoding::decode(bytes, info);
         Document::from_text(Rope::from_str(&decoded.text), info, decoded.had_errors)
+    }
+
+    /// Replaces the whole text with `bytes` read in the document's
+    /// encoding, as one undo step: bytes edited in the hex editor become
+    /// text again. A byte order mark stays only if the bytes still start
+    /// with it. Bytes that are invalid in the encoding are refused, since
+    /// the text could not hold them: then nothing changes and the result
+    /// is `false`.
+    pub fn replace_with_bytes(&mut self, bytes: &[u8]) -> bool {
+        let info = EncodingInfo {
+            bom: self.encoding.bom && bytes.starts_with(self.encoding.encoding.bom()),
+            ..self.encoding
+        };
+        let decoded = encoding::decode(bytes, info);
+        if decoded.had_errors {
+            return false;
+        }
+        let text = decoded.text.into_owned();
+        let new_len = text.chars().count();
+        let changes = vec![Change {
+            start: 0,
+            end: self.len_chars(),
+            text,
+        }];
+        let meta = Meta {
+            encoding: info,
+            ..self.meta()
+        };
+        self.transact_with_meta(
+            EditKind::Other,
+            false,
+            changes,
+            |_, before| {
+                let position = before.primary().head.min(new_len);
+                Selections::single(Selection::cursor(position))
+            },
+            meta,
+        );
+        true
     }
 
     fn attach_path(&mut self, path: &Path) {
@@ -286,6 +327,20 @@ fn read<T>(path: &Path, decode: impl FnOnce(&[u8]) -> T) -> io::Result<T> {
 /// file, never a partial one (session, recovery copies, settings template).
 pub fn write_file_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_atomically(path, |out| Ok(out.write_all(bytes)?)).map_err(|error| match error {
+        SaveError::Io(error) => error,
+        other => io::Error::other(other.to_string()),
+    })
+}
+
+/// Writes what `write` produces to `path` like [`write_file_atomically`],
+/// for output too large to hold in memory, such as edited bytes of a large
+/// file. A link is followed, as when a document is saved.
+pub fn write_file_atomically_with(
+    path: &Path,
+    write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>,
+) -> io::Result<()> {
+    let target = resolve_symlink(path);
+    write_atomically(&target, |out| Ok(write(out)?)).map_err(|error| match error {
         SaveError::Io(error) => error,
         other => io::Error::other(other.to_string()),
     })
