@@ -64,7 +64,8 @@ impl SshPath {
     /// path are decoded; an IPv6 address stands in brackets.
     pub fn parse(text: &str) -> Result<Self, SshPathError> {
         let rest = strip_scheme(text.trim()).ok_or(SshPathError::NotSsh)?;
-        let (authority, path) = rest.split_once('/').ok_or(SshPathError::NoFile)?;
+        // Without a path, the server alone (`ssh://server`) names no file.
+        let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
         let (user, host, port) = parse_authority(authority)?;
         let path = percent_decode(path).ok_or(SshPathError::BadPath)?;
         if path.contains(['\\', '\n', '\r', '\0']) {
@@ -146,6 +147,17 @@ impl SshPath {
             (true, true) => format!("{}:~", self.host),
             (true, false) => format!("{}:~/{folder}", self.host),
             (false, _) => format!("{}:/{folder}", self.host),
+        }
+    }
+
+    /// The server and the last folder of the file, for a narrow place like
+    /// the window's header: `server:…/nginx`; a folder right below the root
+    /// or the home folder in full, as `server:/etc` or `server:~/notes`.
+    pub fn short_folder_label(&self) -> String {
+        let folders = &self.parts[..self.parts.len().saturating_sub(1)];
+        match folders {
+            [_, .., last] => format!("{}:…/{last}", self.host),
+            _ => self.folder_label(),
         }
     }
 
@@ -478,6 +490,37 @@ mod tests {
             SshPath::parse("ssh://host name/x"),
             Err(SshPathError::BadHost)
         );
+    }
+
+    #[test]
+    fn nothing_after_the_scheme_misses_the_server() {
+        assert_eq!(SshPath::parse("ssh://"), Err(SshPathError::NoHost));
+        assert_eq!(
+            SshPath::parse("sftp:///etc/hosts"),
+            Err(SshPathError::NoHost)
+        );
+    }
+
+    #[test]
+    fn the_short_folder_label_keeps_server_and_last_folder() {
+        assert_eq!(
+            parse("ssh://srv/etc/nginx/nginx.conf").short_folder_label(),
+            "srv:…/nginx"
+        );
+        assert_eq!(
+            parse("ssh://srv/etc/hosts").short_folder_label(),
+            "srv:/etc"
+        );
+        assert_eq!(
+            parse("ssh://srv/~/notes/a.md").short_folder_label(),
+            "srv:~/notes"
+        );
+        assert_eq!(
+            parse("ssh://srv/~/a/b/c.md").short_folder_label(),
+            "srv:…/b"
+        );
+        assert_eq!(parse("ssh://srv/~/a.md").short_folder_label(), "srv:~");
+        assert_eq!(parse("ssh://srv/a.md").short_folder_label(), "srv:/");
     }
 
     #[test]
