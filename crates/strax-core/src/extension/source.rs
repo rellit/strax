@@ -4,7 +4,7 @@
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::byte_edits::ByteEdits;
@@ -22,7 +22,7 @@ pub struct Source {
 
 #[derive(Debug)]
 enum Base {
-    File(File),
+    File { file: File, path: PathBuf },
     Memory(Arc<[u8]>),
 }
 
@@ -32,9 +32,40 @@ impl Source {
         let file = File::open(path)?;
         let len = file.metadata()?.len();
         Ok(Self {
-            base: Base::File(file),
+            base: Base::File {
+                file,
+                path: path.to_path_buf(),
+            },
             base_len: len,
             edits: ByteEdits::new(len),
+        })
+    }
+
+    /// The same bytes with the same edits as a source of its own, read
+    /// independently, so another thread can search them. A file is opened
+    /// again; one whose length changed since this source opened it is an
+    /// error, since the edits would land on other bytes.
+    pub fn reopen(&self) -> io::Result<Self> {
+        let base = match &self.base {
+            Base::Memory(bytes) => Base::Memory(Arc::clone(bytes)),
+            Base::File { path, .. } => {
+                let file = File::open(path)?;
+                if file.metadata()?.len() != self.base_len {
+                    return Err(io::Error::other(format!(
+                        "{} changed meanwhile",
+                        path.display()
+                    )));
+                }
+                Base::File {
+                    file,
+                    path: path.clone(),
+                }
+            }
+        };
+        Ok(Self {
+            base,
+            base_len: self.base_len,
+            edits: self.edits.clone(),
         })
     }
 
@@ -68,7 +99,7 @@ impl Source {
     pub fn memory(&self) -> Option<Arc<[u8]>> {
         match &self.base {
             Base::Memory(bytes) => Some(Arc::clone(bytes)),
-            Base::File(_) => None,
+            Base::File { .. } => None,
         }
     }
 
@@ -123,7 +154,7 @@ fn read_base(base: &mut Base, len: u64, offset: u64, buffer: &mut [u8]) -> io::R
             buffer[..count].copy_from_slice(&bytes[start..start + count]);
             Ok(count)
         }
-        Base::File(file) => {
+        Base::File { file, .. } => {
             if wanted == 0 {
                 return Ok(0);
             }
@@ -199,5 +230,40 @@ mod tests {
         source.set_edits(edits);
         source.write_to(&path).expect("written");
         assert_eq!(std::fs::read(&path).expect("read"), b"\xff1234789");
+    }
+
+    #[test]
+    fn a_reopened_source_reads_the_same_edited_bytes_on_its_own() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.bin");
+        std::fs::write(&path, b"0123456789").expect("write");
+        let mut source = Source::open(&path).expect("open");
+        let mut edits = ByteEdits::new(source.base_len());
+        edits.overwrite(1, b"AB");
+        source.set_edits(edits);
+        let mut reopened = source.reopen().expect("reopened");
+        let mut first = [0; 4];
+        let mut second = [0; 4];
+        // Reading one moves nothing in the other.
+        reopened.read_at(0, &mut second).expect("read");
+        source.read_at(6, &mut first).expect("read");
+        assert_eq!(&second, b"0AB3");
+        assert_eq!(&first, b"6789");
+        let memory = Source::from_bytes(b"xyz".to_vec());
+        let shared = memory.reopen().expect("reopened");
+        assert!(Arc::ptr_eq(
+            &memory.memory().expect("memory"),
+            &shared.memory().expect("memory")
+        ));
+    }
+
+    #[test]
+    fn a_file_that_changed_its_length_is_not_reopened() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.bin");
+        std::fs::write(&path, b"0123").expect("write");
+        let source = Source::open(&path).expect("open");
+        std::fs::write(&path, b"012345").expect("write");
+        assert!(source.reopen().is_err());
     }
 }
