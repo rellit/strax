@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
 Phase 2 of the concept: Git, files on SSH servers and the hex editor as
 the first extension, plus a terminal and the update check. Like 0.1, it
 has been used and measured on Linux only; Windows and macOS are built and
