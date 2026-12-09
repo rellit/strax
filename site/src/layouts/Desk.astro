@@ -5,41 +5,124 @@ import "../styles/global.css";
 import interLatinUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import markUrl from "~repository/assets/logo/strax-mark.svg?url";
 import appIconUrl from "~repository/assets/icon/hicolor/256x256/apps/strax.png?url";
+import {
+  base,
+  type Language,
+  languageChoiceKey,
+  languages,
+  type Page,
+  pageUrl,
+} from "../data/language";
 import { latestReleasePage } from "../data/release";
 import { folderUrl, repositoryUrl } from "../data/repository";
 
 /**
  * A page of the site: the desk with the menu bar on top and the task bar
- * at the bottom, which links the contact form and the legal pages.
+ * at the bottom, which links the contact form and the legal pages. The
+ * menu bar switches between the English and the German page.
  */
 interface Props {
   /** Title in the browser tab. */
   title: string;
   /** Description for search engines. */
   description: string;
-  /** Language of the page; menu bar and task bar stay English. */
-  lang?: string;
+  /** Which page this is, for the language switch and the alternates. */
+  page: Page;
+  /** Language of this version of the page: menu bar, task bar and links. */
+  language: Language;
+  /** Language of the content, if it differs: the legal texts are German only. */
+  contentLanguage?: Language;
   /** Where the Download entry of the menu bar leads. */
   downloadUrl?: string;
 }
 
-const { title, description, lang = "en", downloadUrl = latestReleasePage } = Astro.props;
+const {
+  title,
+  description,
+  page,
+  language,
+  contentLanguage = language,
+  downloadUrl = latestReleasePage,
+} = Astro.props;
 
-// "/" on its own domain, "/strax/" as a project page on github.io.
-const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const texts = {
+  en: {
+    menu: "Main",
+    measured: "Measured",
+    never: "Never",
+    docs: "Docs",
+    tabs: "Windows on this page",
+    contact: "Contact",
+    privacy: "Privacy",
+    licenses: "Licenses",
+  },
+  de: {
+    menu: "Hauptmenü",
+    measured: "Messwerte",
+    never: "Niemals",
+    docs: "Doku",
+    tabs: "Fenster auf dieser Seite",
+    contact: "Kontakt",
+    privacy: "Datenschutz",
+    licenses: "Lizenzen",
+  },
+}[language];
+
+const languageNames: Record<Language, string> = { en: "English", de: "Deutsch" };
+
+const home = pageUrl("home", language);
 const canonical = new URL(Astro.url.pathname, Astro.site);
-const chromeLang = lang === "en" ? undefined : "en";
+const alternates = languages.map((other) => ({
+  language: other,
+  href: new URL(pageUrl(page, other), Astro.site).href,
+}));
+const chromeLang = contentLanguage === language ? undefined : language;
+// The legal texts are German and the licenses English on every version of
+// the site; a link to them names its language only where it differs.
+const hreflangFor = (target: Language) => (target === language ? undefined : target);
 const hasNote = Astro.slots.has("note");
 ---
 
 <!doctype html>
-<html lang={lang}>
+<html lang={contentLanguage}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {
+      alternates.map((alternate) => (
+        <link rel="alternate" hreflang={alternate.language} href={alternate.href} />
+      ))
+    }
+    <link rel="alternate" hreflang="x-default" href={alternates[0].href} />
+    {
+      language === "en" && (
+        <script
+          is:inline
+          define:vars={{ choiceKey: languageChoiceKey, germanPath: pageUrl(page, "de") }}
+        >
+          // Sends a visitor whose browser prefers German to the German page,
+          // before anything is drawn. A choice made with the language switch
+          // wins over the browser; a visitor who came from another page of the
+          // site stays, because that is a link they followed on purpose. Only
+          // the path changes, so the visitor stays on the address they used.
+          let choice = null;
+          try {
+            choice = localStorage.getItem(choiceKey);
+          } catch {
+            // Storage may be blocked; then the browser's language decides.
+          }
+          const preferred = choice ?? navigator.languages?.[0] ?? navigator.language ?? "";
+          const fromThisSite =
+            document.referrer !== "" && new URL(document.referrer).origin === location.origin;
+          if (/^de(-|$)/i.test(preferred) && !fromThisSite) {
+            location.replace(germanPath + location.search + location.hash);
+          }
+        </script>
+      )
+    }
     <link rel="icon" href={markUrl} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={appIconUrl} />
     <link rel="preload" href={interLatinUrl} as="font" type="font/woff2" crossorigin />
@@ -48,14 +131,32 @@ const hasNote = Astro.slots.has("note");
   </head>
   <body>
     <div class="desk">
-      <nav class="menubar" aria-label="Main" lang={chromeLang}>
-        <a href={base} class="home"><img src={markUrl} alt="" />Strax</a>
+      <nav class="menubar" aria-label={texts.menu} lang={chromeLang}>
+        <a href={home} class="home"><img src={markUrl} alt="" />Strax</a>
         <a href={downloadUrl}>Download</a>
-        <a href={`${base}#measured`}>Measured</a>
-        <a href={`${base}#never`}>Never</a>
-        <a href={folderUrl("docs")}>Docs</a>
+        <a href={`${home}#measured`}>{texts.measured}</a>
+        <a href={`${home}#never`}>{texts.never}</a>
+        <a href={folderUrl("docs")}>{texts.docs}</a>
         <a href={repositoryUrl}>GitHub</a>
-        <span class="menubar-status"><slot name="status" /></span>
+        <span class="menubar-status">
+          <slot name="status" />
+          <span class="language-switch" role="group" aria-label="Language · Sprache">
+            {
+              alternates.map((alternate) => (
+                <a
+                  href={pageUrl(page, alternate.language)}
+                  hreflang={alternate.language}
+                  lang={alternate.language}
+                  title={languageNames[alternate.language]}
+                  aria-label={languageNames[alternate.language]}
+                  aria-current={alternate.language === language ? "page" : undefined}
+                >
+                  {alternate.language.toUpperCase()}
+                </a>
+              ))
+            }
+          </span>
+        </span>
       </nav>
 
       <main class="desk-main">
@@ -63,17 +164,35 @@ const hasNote = Astro.slots.has("note");
       </main>
 
       <footer class="taskbar" lang={chromeLang}>
-        <nav class="tabs" aria-label="Windows on this page">
+        <nav class="tabs" aria-label={texts.tabs}>
           <slot name="tabs" />
         </nav>
         <span class="taskbar-note">
           <slot name="note" />{hasNote && " · "}
-          <a href={`${base}contact/`}>Contact</a>{" · "}
-          <a href={`${base}impressum/`} hreflang="de">Impressum</a>{" · "}
-          <a href={`${base}datenschutz/`} hreflang="de">Privacy</a>{" · "}
-          <a href={`${base}licenses.txt`}>Licenses</a>
+          <a href={pageUrl("contact", language)}>{texts.contact}</a>{" · "}
+          <a href={pageUrl("impressum", language)} hreflang={hreflangFor("de")}>Impressum</a>{" · "}
+          <a href={pageUrl("privacy", language)} hreflang={hreflangFor("de")}>{texts.privacy}</a>{" · "}
+          <a href={`${base}licenses.txt`} hreflang={hreflangFor("en")}>{texts.licenses}</a>
         </span>
       </footer>
     </div>
+
+    <script is:inline define:vars={{ choiceKey: languageChoiceKey }}>
+      // Remembers the language picked with the switch, so the redirect above
+      // does not undo it on the next visit, and keeps the window in view:
+      // both languages give their windows the same anchors.
+      document.querySelector(".language-switch")?.addEventListener("click", (event) => {
+        const link = event.target.closest("a[hreflang]");
+        if (!link) {
+          return;
+        }
+        try {
+          localStorage.setItem(choiceKey, link.hreflang);
+        } catch {
+          // Without storage the choice holds while the visitor stays on the site.
+        }
+        link.hash = location.hash;
+      });
+    </script>
   </body>
 </html>

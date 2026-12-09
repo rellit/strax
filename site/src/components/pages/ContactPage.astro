@@ -1,0 +1,122 @@
+---
+import Window from "../Window.astro";
+import Desk from "../../layouts/Desk.astro";
+import { contactEndpoint } from "../../data/contact";
+import { type Language, pageUrl } from "../../data/language";
+import { maintainer } from "../../data/maintainer";
+import { repositoryUrl } from "../../data/repository";
+
+/**
+ * The contact form in one language. The script below picks the texts of
+ * its messages by the language of the page.
+ */
+interface Props {
+  language: Language;
+}
+
+const { language } = Astro.props;
+
+const texts = {
+  en: {
+    title: "Contact – Strax",
+    description:
+      "Write to the maintainer of Strax, the lean text editor for Windows, macOS and Linux.",
+    file: "contact.eml",
+    heading: "Write to Strax",
+    introBefore: "Questions, ideas or something that does not work? Write here. Bugs are best reported as an",
+    issue: "issue on GitHub",
+    introAfter: ", where others can find them too.",
+    name: "Name",
+    optional: "(optional)",
+    email: "E-mail address",
+    message: "Message",
+    send: "Send message",
+    noscript: "The form needs JavaScript for its spam check. Without it, please write an e-mail.",
+    preferMail: "Prefer e-mail? Write to",
+    privacyLead: ". What happens to your data:",
+    privacy: "Datenschutzerklärung",
+    privacyAfter: " (German).",
+  },
+  de: {
+    title: "Kontakt – Strax",
+    description:
+      "Schreib dem Entwickler von Strax, dem schlanken Texteditor für Windows, macOS und Linux.",
+    file: "kontakt.eml",
+    heading: "Schreib an Strax",
+    introBefore:
+      "Fragen, Ideen oder etwas, das nicht funktioniert? Schreib hier. Fehler meldest du am besten als",
+    issue: "Issue auf GitHub",
+    introAfter: ", dort finden andere sie auch.",
+    name: "Name",
+    optional: "(optional)",
+    email: "E-Mail-Adresse",
+    message: "Nachricht",
+    send: "Nachricht senden",
+    noscript:
+      "Das Formular braucht JavaScript für seinen Spamschutz. Ohne JavaScript schreib bitte eine E-Mail.",
+    preferMail: "Lieber per E-Mail? Schreib an",
+    privacyLead: ". Was mit deinen Daten geschieht, steht in der",
+    privacy: "Datenschutzerklärung",
+    privacyAfter: ".",
+  },
+}[language];
+---
+
+<Desk title={texts.title} description={texts.description} page="contact" language={language}>
+  <div class="windows single">
+    <Window title={texts.file} main id="contact">
+      <div class="window-body">
+        <h1>{texts.heading}</h1>
+        <p class="prose">
+          {texts.introBefore} <a href={`${repositoryUrl}/issues`}>{texts.issue}</a>{texts.introAfter}
+        </p>
+
+        <form id="contact-form" class="contact-form" data-endpoint={contactEndpoint}>
+          <fieldset class="contact-fields" disabled>
+            <label>
+              <span>{texts.name} <span class="optional">{texts.optional}</span></span>
+              <input name="name" type="text" maxlength="100" autocomplete="name" />
+            </label>
+            <label>
+              {texts.email}
+              <input name="email" type="email" maxlength="254" autocomplete="email" required />
+            </label>
+            <label>
+              {texts.message}
+              <textarea name="message" rows="8" maxlength="5000" required></textarea>
+            </label>
+            <div class="contact-actions">
+              <button type="submit" class="button button-primary">{texts.send}</button>
+              <p class="form-status" role="status" aria-live="polite"></p>
+            </div>
+          </fieldset>
+        </form>
+
+        <noscript>
+          <p class="form-status form-error">{texts.noscript}</p>
+        </noscript>
+
+        <p class="footnote">
+          {texts.preferMail} <a href={`mailto:${maintainer.email}`}>{maintainer.email}</a>{
+            texts.privacyLead
+          } <a href={pageUrl("privacy", language)} hreflang={language === "de" ? undefined : "de"}
+            >{texts.privacy}</a
+          >{texts.privacyAfter}
+        </p>
+      </div>
+    </Window>
+  </div>
+
+  <a slot="tabs" href="#contact" class="tab tab-active">{texts.file}</a>
+</Desk>
+
+<script>
+  import { connectContactForm } from "../../scripts/contact-form";
+  import { contactTexts } from "../../scripts/contact-texts";
+
+  const form = document.querySelector<HTMLFormElement>("#contact-form");
+  if (form) {
+    const language = document.documentElement.lang === "de" ? "de" : "en";
+    connectContactForm(form, contactTexts[language]);
+  }
+</script>

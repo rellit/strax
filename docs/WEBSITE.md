@@ -1,6 +1,6 @@
 # Website
 
-Die Website ist eine Startseite mit drei Nebenseiten (Kontakt, Impressum, Datenschutz), gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages: zuerst unter `rellit.github.io/strax`, sobald die Domain eingerichtet ist unter `strax-edit.dev`. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework. Die Startseite hat nur ein Skript von wenigen Zeilen; das Skript des Kontaktformulars samt ALTCHA-Löser für den Spamschutz lädt nur die Kontaktseite. Die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
+Die Website ist eine Startseite mit drei Nebenseiten (Kontakt, Impressum, Datenschutz), auf Englisch und auf Deutsch, gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages: zuerst unter `rellit.github.io/strax`, sobald die Domain eingerichtet ist unter `strax-edit.dev`. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework. Jede Seite hat ein paar Zeilen Skript für die Sprache (siehe „Sprachen“), die Startseite dazu wenige Zeilen für die Download-Markierung; das Skript des Kontaktformulars samt ALTCHA-Löser für den Spamschutz lädt nur die Kontaktseite. Die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
 
 ## Gestaltung
 
@@ -12,25 +12,49 @@ Abweichungen vom Entwurf:
 - Inter und JetBrains Mono kommen von der Seite selbst, nicht von Google Fonts: keine Anfrage an Dritte.
 - Die Download-Zeilen laden das Paket direkt (MSI, Disk-Image, AppImage für x86_64). Markiert ist die Zeile für das System des Besuchers, nicht fest Linux; ohne JavaScript ist keine markiert. Darunter verweist eine Zeile auf alle Dateien des Release (aarch64, portable Archive, Prüfsummen).
 - Neu ist das Fenster `name.md` unter den Messwerten: Strax kommt von „schnurstracks“ (ohne Umwege, sofort), und das ist die Philosophie des Editors. Derselbe Text steht im README unter „The name“.
-- Die Tabs der Taskleiste springen zu ihren Fenstern. Rechts stehen auf jeder Seite „Contact“, „Impressum“, „Privacy“ (die Datenschutzerklärung) und „Licenses“ mit den Lizenztexten der Schriften und Skripte (`/licenses.txt`).
-- Kontakt, Impressum und Datenschutz sind je ein einzelnes Fenster in der Mitte des Schreibtischs, ohne Datei-Symbole. Impressum und Datenschutz sind deutsch (`lang="de"`), Menü- und Taskleiste bleiben englisch.
+- Die Tabs der Taskleiste springen zu ihren Fenstern. Rechts stehen auf jeder Seite „Contact“, „Impressum“, „Privacy“ (die Datenschutzerklärung) und „Licenses“ mit den Lizenztexten der Schriften und Skripte (`/licenses.txt`), auf den deutschen Seiten „Kontakt“, „Impressum“, „Datenschutz“ und „Lizenzen“.
+- Rechts in der Menüleiste schaltet „EN | DE“ die Sprache um (siehe „Sprachen“).
+- Kontakt, Impressum und Datenschutz sind je ein einzelnes Fenster in der Mitte des Schreibtischs, ohne Datei-Symbole. Impressum und Datenschutz sind in beiden Sprachen deutsch (`lang="de"`); auf den englischen Seiten bleiben Menü- und Taskleiste englisch.
 - Version, Datum und Download-Adressen stehen nicht im Text, sie kommen beim Bauen von GitHub (siehe unten).
 - Unter 1140 px Breite stehen Willkommensfenster und Bildschirmfoto untereinander statt überlappend, unter 960 px fehlen die Datei-Symbole (wie im Entwurf), unter 600 px werden die Abstände kleiner.
+
+## Sprachen
+
+Die Seite gibt es auf Englisch (Vorgabe, an der Wurzel) und auf Deutsch (unter `/de/`):
+
+| Seite | Englisch | Deutsch |
+| --- | --- | --- |
+| Startseite | `/` | `/de/` |
+| Kontakt | `/contact/` | `/de/kontakt/` |
+| Impressum | `/impressum/` | `/de/impressum/` |
+| Datenschutz | `/datenschutz/` | `/de/datenschutz/` |
+
+Die englischen Adressen sind dieselben wie vor der deutschen Fassung. `licenses.txt` gibt es nur auf Englisch, Impressum und Datenschutzerklärung nur auf Deutsch: Ihre englische Fassung ist derselbe Text mit englischer Menü- und Taskleiste und einem englischen Hinweis darüber.
+
+**Deutsche Browser.** GitHub Pages liefert nur Dateien aus und kann nicht nach der Sprache des Browsers (`Accept-Language`) verzweigen. Deshalb entscheidet ein kurzes Skript im Kopf jeder englischen Seite, bevor etwas gezeichnet wird: Ist die erste Sprache des Browsers Deutsch (`de`, `de-DE`, `de-AT`, `de-CH` …), ersetzt es die Seite durch ihre deutsche Fassung, mit Anker und auf derselben Adresse (lokal, `rellit.github.io` oder Domain). Es lässt die Seite stehen, wenn der Besucher die Sprache schon gewählt hat oder von einer anderen Seite der Website kommt (Referrer). Deutsche Seiten leiten nie um: Wer einen Link auf `/de/` geschickt bekommt, soll ihn sehen. Ohne JavaScript gibt es keine Weiterleitung.
+
+**Umschalter.** „EN | DE“ führt zur selben Seite in der anderen Sprache. Der Anker bleibt, weil beide Fassungen ihren Fenstern dieselben IDs geben (`#measured`, `#never` …). Die Wahl merkt sich der Browser in `localStorage` unter `strax-language`, damit die Weiterleitung sie beim nächsten Besuch nicht umkehrt; sie gilt auch umgekehrt, wer mit englischem Browser „DE“ wählt, landet beim nächsten Mal auf Deutsch. Ist der Speicher gesperrt, hält die Wahl über den Referrer, solange der Besucher auf der Seite bleibt. Die Datenschutzerklärung beschreibt das unter Ziffer 2 („Sprache“).
+
+**Suchmaschinen.** Jede Seite nennt beide Fassungen mit `<link rel="alternate" hreflang>`, `x-default` ist die englische. Crawler melden in der Regel Englisch und werden nicht umgeleitet.
+
+**Texte.** Jede Seiten-Komponente unter `site/src/components/pages/` hält ihre Texte für beide Sprachen nebeneinander; Menü- und Taskleiste stehen in `site/src/layouts/Desk.astro`, die Pfade nur in `site/src/data/language.ts`. Die deutschen Seiten duzen wie die Datenschutzerklärung. Zahlen setzt `formatQuantity` in `site/src/data/measurements.ts` je Sprache (39.5 ms, 39,5 ms).
 
 ## Aufbau
 
 | Datei | Inhalt |
 | --- | --- |
-| `site/src/pages/index.astro` | die Startseite |
-| `site/src/pages/contact.astro`, `site/src/scripts/contact-form.ts`, `site/src/scripts/contact-texts.ts` | das Kontaktformular, sein Skript und dessen Texte (`docs/KONTAKT.md`). Dasselbe Skript läuft auf timhaller.de und rellit.de; nur die Texte unterscheiden sich |
-| `site/src/pages/impressum.astro`, `datenschutz.astro` | Impressum und Datenschutzerklärung |
+| `site/src/pages/`, `site/src/pages/de/` | die Adressen je Sprache; jede Datei bindet nur ihre Seiten-Komponente mit der Sprache ein |
+| `site/src/components/pages/HomePage.astro` | die Startseite |
+| `site/src/components/pages/ContactPage.astro`, `site/src/scripts/contact-form.ts`, `site/src/scripts/contact-texts.ts` | das Kontaktformular, sein Skript und dessen Texte je Sprache (`docs/KONTAKT.md`). Dasselbe Skript läuft auf timhaller.de und rellit.de; nur die Texte unterscheiden sich |
+| `site/src/components/pages/ImpressumPage.astro`, `PrivacyPage.astro` | Impressum und Datenschutzerklärung |
+| `site/src/data/language.ts` | die Sprachen, die Pfade jeder Seite je Sprache, der Speicherschlüssel des Umschalters |
 | `site/src/pages/licenses.txt.ts` | Lizenztexte der Schriften und von ALTCHA, beim Bauen aus den npm-Paketen gelesen |
-| `site/src/layouts/Desk.astro` | Rahmen jeder Seite: Kopf, Menüleiste, Taskleiste mit den Links zu Kontakt und Rechtstexten |
+| `site/src/layouts/Desk.astro` | Rahmen jeder Seite: Kopf mit `hreflang`-Verweisen und Weiterleitung, Menüleiste mit Sprachumschalter, Taskleiste mit den Links zu Kontakt und Rechtstexten |
 | `site/src/components/Window.astro`, `DesktopIcon.astro` | Fenster mit Titelleiste, Symbol auf dem Schreibtisch |
 | `site/src/styles/global.css` | alle Stile; landen eingebettet im HTML |
 | `site/src/data/release.ts` | neuestes veröffentlichtes Release über die GitHub-API: Version, Datum, Release-Seite, Download-Adressen |
 | `site/src/data/repository.ts` | Adresse des Repositorys aus `Cargo.toml` (`[workspace.package] repository`) |
-| `site/src/data/measurements.ts` | die Messwerte der Tabelle |
+| `site/src/data/measurements.ts` | die Messwerte der Tabelle, ihre Beschreibung in beiden Sprachen |
 | `site/src/data/maintainer.ts` | Name, Anschrift und E-Mail für Impressum, Datenschutz und Kontakt: Anschrift aus dem Impressum von timhaller.de, E-Mail info@rellit.de |
 | `site/src/data/contact.ts` | Adresse des Kontakt-Relays, Vorgabe `https://rellit.de/api/contact`, beim Bauen änderbar mit `PUBLIC_CONTACT_ENDPOINT` |
 | `site/contact-relay/` | der Dienst hinter dem Formular, ein eigenes Rust-Projekt (`docs/KONTAKT.md`) |
@@ -93,14 +117,17 @@ Läuft der Workflow auf `main`, bevor Pages eingeschaltet ist, scheitert er im S
 
 ## Pflegen
 
-- **Messwerte:** `site/src/data/measurements.ts` von Hand, zusammen mit einem neuen Bericht wie `docs/V01-REPORT.md`. Die Fußnote verweist auf `docs/measurements/results-linux-v01.md`.
+- **Messwerte:** `site/src/data/measurements.ts` von Hand, zusammen mit einem neuen Bericht wie `docs/V01-REPORT.md`; Werte als Zahl, Beschreibung englisch und deutsch. Die Fußnote verweist auf `docs/measurements/results-linux-v01.md`.
 - **Version und Downloads:** nichts zu tun. Die Seite nimmt die Dateien nach den Namen aus `docs/RELEASE.md` (`strax-<v>-windows-x86_64.msi`, `-macos-universal.dmg`, `-linux-x86_64.AppImage`). Wer die Namen ändert, ändert auch `site/src/data/release.ts`; fehlt eine Datei, führt ihre Zeile zur Release-Seite.
 - **Bildschirmfoto:** `docs/images/strax-light.png`, dasselbe wie im README.
 - **Abhängigkeiten:** Versionen fest in `site/package.json`. Nach einer Aktualisierung die Lizenzen erneut prüfen (`docs/DEPENDENCIES.md`, Abschnitt „Website“). Bei einer neuen ALTCHA-Version prüfen, ob `altcha/lib` und `altcha/workers/pbkdf2` noch so heißen und ob das Protokoll zur Rust-Bibliothek `altcha` im Relay passt (`docs/KONTAKT.md`).
+- **Texte:** Jede Änderung an einem Text in beiden Sprachen machen; sie stehen in derselben Datei nebeneinander. Eine neue Seite bekommt ihre Pfade in `site/src/data/language.ts` und je eine Datei unter `site/src/pages/` und `site/src/pages/de/`.
 - **Rechtstexte:** Name und Anschrift nur in `site/src/data/maintainer.ts`. Ändert sich etwas an Hosting, Formular oder Server, die Datenschutzerklärung anpassen und ihr Datum („Stand“) neu setzen.
 
 ## Was nur Tim prüfen kann
 
+- Die deutschen Texte: Ton, Wortwahl (etwa „Niemals“, „Messwerte“, „Frühe Phase“) und ob die Dateinamen `willkommen.md`, `messwerte.csv`, `niemals.txt` gefallen.
+- Die Weiterleitung mit einem deutsch eingestellten Browser auf Windows, macOS und einem Telefon: Startseite und eine Nebenseite frisch öffnen (landet auf `/de/…`), „EN“ wählen, Browser schließen, wieder öffnen (bleibt englisch); in einem privaten Fenster dasselbe.
 - Optik im echten Browser auf Windows, macOS und einem Telefon, besonders das überlappende Bildschirmfoto bei 1140 bis 1440 px Breite und die Markierung der Download-Zeile auf jedem System.
 - Ob die Seite unter `rellit.github.io/strax` vollständig erscheint und später mit gültigem Zertifikat unter `strax-edit.dev` und `www.strax-edit.dev`.
 - Ob Impressum und Datenschutzerklärung inhaltlich stimmen; sie sind nach bestem Wissen geschrieben, aber keine Rechtsberatung. Das Kontaktformular braucht das Relay auf dem Server von rellit.de (`docs/KONTAKT.md`), eingerichtet am 6. Dezember 2026.

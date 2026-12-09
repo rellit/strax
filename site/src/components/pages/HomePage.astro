@@ -1,0 +1,327 @@
+---
+import screenshot from "~repository/docs/images/strax-light.png";
+import DesktopIcon from "../DesktopIcon.astro";
+import Window from "../Window.astro";
+import Desk from "../../layouts/Desk.astro";
+import type { Language } from "../../data/language";
+import {
+  coldStart,
+  formatQuantity,
+  measuredOn,
+  measurements,
+  rawDataUrl,
+} from "../../data/measurements";
+import { fetchLatestRelease, latestReleasePage } from "../../data/release";
+import { fileUrl, repositoryUrl } from "../../data/repository";
+
+/**
+ * The landing page in one language. Both languages give their windows the
+ * same anchors, so the language switch keeps the window in view.
+ */
+interface Props {
+  language: Language;
+}
+
+const { language } = Astro.props;
+
+const texts = {
+  en: {
+    title: "Strax – the image viewer among text editors",
+    description:
+      "Strax is a lean text editor for Windows, macOS and Linux. Double-click a file, and you can type in under 150 ms.",
+    locale: "en_GB",
+    dateLocale: "en-GB",
+    cold: "cold",
+    files: {
+      welcome: "welcome.md",
+      measured: "measured.csv",
+      name: "name.md",
+      never: "never.txt",
+    },
+    stage: "Early stage",
+    heading: ["The image viewer", "among text editors."],
+    lead: "Double-click a file, and you can type in under 150 ms. A lean editor for Windows, macOS and Linux — no IDE, no AI, no waiting.",
+    viewSource: "View source",
+    meta: "MIT · Rust + iced · Windows, macOS, Linux · 20 languages",
+    screenshotAlt: "Strax with a Rust file, the file tree and the ribbon",
+    measuredHeading: "Measured, not estimated",
+    columns: ["What", "Goal", "Measured"],
+    missed: "missed",
+    rawData: "raw data on GitHub",
+    nameHeading: "Strax, from",
+    nameProse:
+      "German for straight away, without detours, at once. That is the whole philosophy of the editor: a double-click leads straight to the text, ready for typing, with nothing in between. No splash screen, no project to load, no plugins starting up first. Every change is weighed against that path, and whatever would make it slower or the window busier stays out.",
+    neverHeading: "What Strax will never be",
+    neverList: ["an IDE", "an AI editor", "a language-server host", "an extension marketplace"],
+    packages: {
+      windows: "MSI installer",
+      macos: "Disk image",
+      linux: "AppImage · AUR strax",
+    },
+    morePackages: "Linux aarch64, portable archives and checksums:",
+    allFiles: "all files",
+    note: "Measured on Linux · Windows and macOS built by CI, not yet tried by people",
+  },
+  de: {
+    title: "Strax – der Bildbetrachter unter den Texteditoren",
+    description:
+      "Strax ist ein schlanker Texteditor für Windows, macOS und Linux. Doppelklick auf eine Datei, und nach unter 150 ms kannst du tippen.",
+    locale: "de_DE",
+    dateLocale: "de-DE",
+    cold: "Kaltstart",
+    files: {
+      welcome: "willkommen.md",
+      measured: "messwerte.csv",
+      name: "name.md",
+      never: "niemals.txt",
+    },
+    stage: "Frühe Phase",
+    heading: ["Der Bildbetrachter", "unter den Texteditoren."],
+    lead: "Doppelklick auf eine Datei, und nach unter 150 ms kannst du tippen. Ein schlanker Editor für Windows, macOS und Linux – keine IDE, keine KI, kein Warten.",
+    viewSource: "Quelltext ansehen",
+    meta: "MIT · Rust + iced · Windows, macOS, Linux · 20 Sprachen",
+    screenshotAlt: "Strax mit einer Rust-Datei, dem Dateibaum und dem Menüband",
+    measuredHeading: "Gemessen, nicht geschätzt",
+    columns: ["Was", "Ziel", "Gemessen"],
+    missed: "verfehlt",
+    rawData: "Rohdaten auf GitHub",
+    nameHeading: "Strax, von",
+    nameProse:
+      "Ohne Umwege, auf der Stelle. Das ist die ganze Philosophie des Editors: Ein Doppelklick führt geradewegs zum Text, bereit zum Tippen, und nichts steht dazwischen. Kein Startbildschirm, kein Projekt, das erst geladen wird, keine Plugins, die vorher hochfahren. Jede Änderung wird an diesem Weg gemessen, und was ihn langsamer oder das Fenster voller machen würde, bleibt draußen.",
+    neverHeading: "Was Strax nie sein wird",
+    neverList: ["eine IDE", "ein KI-Editor", "ein Sprachserver-Host", "ein Extension-Marktplatz"],
+    packages: {
+      windows: "MSI-Installer",
+      macos: "Disk-Image",
+      linux: "AppImage · AUR strax",
+    },
+    morePackages: "Linux aarch64, portable Archive und Prüfsummen:",
+    allFiles: "alle Dateien",
+    note: "Gemessen unter Linux · Windows und macOS von der CI gebaut, noch nicht von Menschen ausprobiert",
+  },
+}[language];
+
+const release = await fetchLatestRelease();
+const releasePage = release?.pageUrl ?? latestReleasePage;
+const downloadLabel = release ? `Download ${release.shortVersion}` : "Download";
+const releaseDate = release?.published.toLocaleDateString(texts.dateLocale, {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const downloads = [
+  { os: "windows", name: "Windows", url: release?.windows },
+  { os: "macos", name: "macOS", url: release?.macos },
+  { os: "linux", name: "Linux", url: release?.linux },
+] as const;
+
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const previewImage = new URL(screenshot.src, Astro.site);
+const otherLocale = language === "en" ? "de_DE" : "en_GB";
+---
+
+<Desk
+  title={texts.title}
+  description={texts.description}
+  page="home"
+  language={language}
+  downloadUrl={releasePage}
+>
+  <Fragment slot="head">
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={texts.title} />
+    <meta property="og:description" content={texts.description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={texts.locale} />
+    <meta property="og:locale:alternate" content={otherLocale} />
+    <meta property="og:image" content={previewImage} />
+    <meta property="og:image:width" content={String(screenshot.width)} />
+    <meta property="og:image:height" content={String(screenshot.height)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline>
+      // Marks the download for the visitor's system. Without script, or on
+      // an unknown system, no download is marked.
+      (() => {
+        const platform = (
+          navigator.userAgentData?.platform ||
+          navigator.platform ||
+          ""
+        ).toLowerCase();
+        const os = platform.startsWith("win")
+          ? "windows"
+          : platform.startsWith("mac")
+            ? "macos"
+            : platform.includes("linux")
+              ? "linux"
+              : "";
+        if (os) document.documentElement.dataset.os = os;
+      })();
+    </script>
+  </Fragment>
+
+  <Fragment slot="status">
+    <span class="pill">{formatQuantity(coldStart.measured, language)} {texts.cold}</span>
+    {release && <span>v{release.shortVersion} · {releaseDate}</span>}
+  </Fragment>
+
+  <div class="desktop-icons">
+    <DesktopIcon href={`${repositoryUrl}#readme`} label="README.md">
+      <svg width="40" height="46" viewBox="0 0 40 46" aria-hidden="true">
+        <path d="M4 2h22l10 10v32H4z" fill="#FFFFFF" stroke="#5B6170" stroke-width="1.8" stroke-linejoin="round" />
+        <path d="M26 2v10h10M11 22h18M11 28h18M11 34h11" fill="none" stroke="#5B6170" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+    </DesktopIcon>
+    <DesktopIcon href="#measured" label={texts.files.measured}>
+      <svg width="40" height="46" viewBox="0 0 40 46" aria-hidden="true">
+        <path d="M4 2h22l10 10v32H4z" fill="#FFFFFF" stroke="#0063FC" stroke-width="1.8" stroke-linejoin="round" />
+        <path d="M26 2v10h10M12 36V28M20 36V20M28 36v-12" fill="none" stroke="#0063FC" stroke-width="2.2" stroke-linecap="round" />
+      </svg>
+    </DesktopIcon>
+    <DesktopIcon href="#never" label={texts.files.never}>
+      <svg width="40" height="46" viewBox="0 0 40 46" aria-hidden="true">
+        <path d="M4 2h22l10 10v32H4z" fill="#FFFFFF" stroke="#5B6170" stroke-width="1.8" stroke-linejoin="round" />
+        <path d="M26 2v10h10M13 23l14 12M27 23L13 35" fill="none" stroke="#5B6170" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+    </DesktopIcon>
+    <DesktopIcon href={releasePage} label="Download">
+      <svg width="46" height="40" viewBox="0 0 46 40" aria-hidden="true">
+        <path d="M2 8a3 3 0 0 1 3-3h12l4 5h20a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="#E3EDFF" stroke="#0063FC" stroke-width="1.8" stroke-linejoin="round" />
+        <path d="M23 16v12M18 23l5 5 5-5" fill="none" stroke="#0063FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </DesktopIcon>
+    <DesktopIcon href={fileUrl("CHANGELOG.md")} label="CHANGELOG.md">
+      <svg width="40" height="46" viewBox="0 0 40 46" aria-hidden="true">
+        <path d="M4 2h22l10 10v32H4z" fill="#FFFFFF" stroke="#5B6170" stroke-width="1.8" stroke-linejoin="round" />
+        <path d="M26 2v10h10M11 22h4M19 22h10M11 29h4M19 29h10M11 36h4M19 36h6" fill="none" stroke="#5B6170" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+    </DesktopIcon>
+    <DesktopIcon href={fileUrl("LICENSE")} label="LICENSE">
+      <svg width="40" height="46" viewBox="0 0 40 46" aria-hidden="true">
+        <path d="M4 2h22l10 10v32H4z" fill="#FFFFFF" stroke="#5B6170" stroke-width="1.8" stroke-linejoin="round" />
+        <path d="M26 2v10h10" fill="none" stroke="#5B6170" stroke-width="1.8" />
+        <text x="20" y="33" text-anchor="middle" font-family="Inter Variable, sans-serif" font-size="9" font-weight="700" fill="#5B6170">MIT</text>
+      </svg>
+    </DesktopIcon>
+  </div>
+
+  <div class="windows">
+    <div class="hero-row">
+      <Window title={texts.files.welcome} main id="welcome" class="hero">
+        <div class="hero-body">
+          <span class="stage">{texts.stage}{release && ` · ${release.shortVersion}`}</span>
+          <h1>{texts.heading[0]}<br />{texts.heading[1]}</h1>
+          <p class="lead">{texts.lead}</p>
+          <div class="actions">
+            <a href={releasePage} class="button button-primary">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 4v12M7 11l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              {downloadLabel}
+            </a>
+            <a href={repositoryUrl} class="button button-secondary">{texts.viewSource}</a>
+          </div>
+          <p class="hero-meta">{texts.meta}</p>
+        </div>
+      </Window>
+
+      <figure id="screenshot" class="window screenshot">
+        <a href={screenshot.src}>
+          <img
+            src={screenshot.src}
+            width={screenshot.width}
+            height={screenshot.height}
+            alt={texts.screenshotAlt}
+          />
+        </a>
+      </figure>
+    </div>
+
+    <div class="info-row">
+      <div class="main-column">
+        <Window title={texts.files.measured} id="measured" class="measured">
+          <div class="window-body">
+            <h2>{texts.measuredHeading}</h2>
+            <table>
+              <thead>
+                <tr>
+                  {texts.columns.map((column) => <th scope="col">{column}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  measurements.map((measurement) => (
+                    <tr>
+                      <td>{measurement.what[language]}</td>
+                      <td class="goal">&lt; {formatQuantity(measurement.goal, language)}</td>
+                      <td class:list={["value", { missed: !measurement.reached }]}>
+                        {formatQuantity(measurement.measured, language)}
+                        {!measurement.reached && <span class="value-note"> · {texts.missed}</span>}
+                      </td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+            <p class="footnote">
+              {measuredOn[language]}; <a href={rawDataUrl}>{texts.rawData}</a>.
+            </p>
+          </div>
+        </Window>
+
+        <Window title={texts.files.name} id="name">
+          <div class="window-body">
+            <h2>{texts.nameHeading} <i lang="de">schnurstracks</i></h2>
+            <p class="prose">{texts.nameProse}</p>
+          </div>
+        </Window>
+      </div>
+
+      <div class="side">
+        <Window title={texts.files.never} id="never">
+          <div class="window-body">
+            <h2>{texts.neverHeading}</h2>
+            <ul class="never">
+              {
+                texts.neverList.map((item) => (
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                    </svg>
+                    {item}
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+        </Window>
+
+        <Window title="Download" id="download">
+          <div class="downloads">
+            {
+              downloads.map((download) => (
+                <a href={download.url ?? releasePage} class="download" data-os={download.os}>
+                  {download.name}
+                  <span>{texts.packages[download.os]}</span>
+                </a>
+              ))
+            }
+            <p class="downloads-more">
+              {texts.morePackages} <a href={releasePage}>{texts.allFiles}</a>
+            </p>
+          </div>
+        </Window>
+      </div>
+    </div>
+  </div>
+
+  <Fragment slot="tabs">
+    <a href="#welcome" class="tab tab-active">{texts.files.welcome}</a>
+    <a href="#screenshot" class="tab">brackets.rs</a>
+    <a href="#measured" class="tab">{texts.files.measured}</a>
+    <a href="#name" class="tab">{texts.files.name}</a>
+    <a href="#never" class="tab">{texts.files.never}</a>
+  </Fragment>
+  <Fragment slot="note">{texts.note}</Fragment>
+</Desk>

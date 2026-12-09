@@ -1,6 +1,6 @@
 # Kontaktformular
 
-Das Impressum braucht neben der E-Mail-Adresse eine zweite elektronische Kontaktmöglichkeit. Dafür haben drei Seiten ein Kontaktformular: strax-edit.dev (`/contact/`), timhaller.de und rellit.de. GitHub Pages kann keine Formulare annehmen, und auch die beiden anderen Seiten sind statisch. Dahinter läuft deshalb ein kleiner Dienst auf Tims Server (server1.timhaller.de, dort liegen timhaller.de und rellit.de): das Kontakt-Relay in `site/contact-relay/`. Es prüft den Spamschutz und die Grenzen und stellt die Nachricht zu. Es speichert nichts.
+Das Impressum braucht neben der E-Mail-Adresse eine zweite elektronische Kontaktmöglichkeit. Dafür haben drei Seiten ein Kontaktformular: strax-edit.dev (`/contact/`, deutsch `/de/kontakt/`), timhaller.de und rellit.de. GitHub Pages kann keine Formulare annehmen, und auch die beiden anderen Seiten sind statisch. Dahinter läuft deshalb ein kleiner Dienst auf Tims Server (server1.timhaller.de, dort liegen timhaller.de und rellit.de): das Kontakt-Relay in `site/contact-relay/`. Es prüft den Spamschutz und die Grenzen und stellt die Nachricht zu. Es speichert nichts.
 
 Das Relay ist ein eigenes Cargo-Projekt, kein Mitglied des Strax-Workspace, und hat mit dem Editor nichts zu tun. Die Rechtstexte stehen auf jeder Seite unter Impressum und Datenschutz.
 

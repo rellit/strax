@@ -115,8 +115,10 @@ a:hover {
 .menubar-status {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   font-size: 13.5px;
   color: var(--text-muted);
 }
@@ -128,6 +130,30 @@ a:hover {
   color: var(--accent-strong);
   font-family: var(--font-mono);
   font-weight: 600;
+}
+
+/* Language switch at the right end of the menu bar */
+
+.language-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+
+.menubar .language-switch a {
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.menubar .language-switch a[aria-current="page"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(20 24 40 / 0.12);
 }
 
 /* Desk with icons and windows */
