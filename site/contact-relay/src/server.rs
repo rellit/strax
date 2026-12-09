@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::altcha::{Altcha, Rejection, UsedChallenges};
 use crate::config::{Settings, Site};
 use crate::mail::{self, Mailer};
-use crate::message::Submission;
+use crate::message::{InvalidField, Submission};
 use crate::rate_limit::{Pseudonymizer, RateLimit, Refusal, Sender};
 use axum::Router;
 use axum::body::Bytes;
@@ -42,6 +42,7 @@ pub struct AppState {
     total_limit: Mutex<RateLimit>,
     pseudonymizer: Pseudonymizer,
     trust_forwarded_for: bool,
+    min_words: usize,
     sites: Vec<Site>,
     mailer: Mailer,
 }
@@ -60,6 +61,7 @@ impl AppState {
             total_limit: Mutex::new(RateLimit::new(settings.total_rules.clone())),
             pseudonymizer: Pseudonymizer::new()?,
             trust_forwarded_for: settings.trust_forwarded_for,
+            min_words: settings.min_words,
             sites: settings.sites.clone(),
             mailer,
         })
@@ -198,8 +200,16 @@ async fn message(
     let Ok(submission) = serde_json::from_slice::<Submission>(&body) else {
         return error(StatusCode::BAD_REQUEST, "invalid_request");
     };
-    let contact = match submission.validate() {
+    let contact = match submission.validate(state.min_words) {
         Ok(contact) => contact,
+        // The page says how many words are needed.
+        Err(InvalidField::TooFewWords) => {
+            let body = serde_json::json!({
+                "error": InvalidField::TooFewWords.code(),
+                "min_words": state.min_words,
+            });
+            return (StatusCode::BAD_REQUEST, Json(body)).into_response();
+        }
         Err(field) => return error(StatusCode::BAD_REQUEST, field.code()),
     };
     let accepted = match state.altcha.verify(&submission.altcha) {

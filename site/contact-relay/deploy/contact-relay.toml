@@ -35,6 +35,12 @@ messages_per_day = 20
 challenges_per_minute_all_senders = 300
 messages_per_day_all_senders = 1000
 
+[message]
+# The form is for real requests. Bots that drive a real browser solve the
+# proof of work like a person; the ones seen so far send a single random
+# word. The page tells a refused visitor how many words are needed.
+min_words = 5
+
 # Postfix on the same machine accepts mail from localhost without a login,
 # so no password is stored anywhere and nothing leaves the loopback
 # interface. The mails stay on this server: every recipient below is a

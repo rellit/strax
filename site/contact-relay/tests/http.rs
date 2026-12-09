@@ -114,7 +114,7 @@ async fn solved_form(service: &Router, email: &str) -> Value {
     serde_json::json!({
         "name": "Ada",
         "email": email,
-        "message": "Hallo Tim,\nStrax gefällt mir.",
+        "message": "Hallo Tim,\nStrax gefällt mir sehr gut.",
         "altcha": solve(&challenge),
     })
 }
@@ -141,7 +141,8 @@ async fn a_solved_form_arrives_as_a_mail() {
         mails[0]
     );
     assert!(
-        mails[0].contains("Strax gef=C3=A4llt mir.") || mails[0].contains("Strax gefällt mir.")
+        mails[0].contains("Strax gef=C3=A4llt mir sehr gut.")
+            || mails[0].contains("Strax gefällt mir sehr gut.")
     );
     assert!(
         !mails[0].contains("198.51.100.7"),
@@ -265,11 +266,25 @@ async fn a_wrong_address_is_reported_before_anything_is_sent() {
 }
 
 #[tokio::test]
+async fn a_message_of_one_word_is_refused_and_names_the_minimum() {
+    let (service, directory) = service("words", "", "198.51.100.7:4000");
+    let mut form = solved_form(&service, "ada@example.org").await;
+    form["message"] = "kkzgwAMcelCTgwfuDrfhH".into();
+    let (status, _, body) = send(&service, post_message(&form, None)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        (body["error"].as_str(), body["min_words"].as_u64()),
+        (Some("too_few_words"), Some(5))
+    );
+    assert!(mails(&directory).is_empty());
+}
+
+#[tokio::test]
 async fn a_form_without_work_is_refused() {
     let (service, directory) = service("unsolved", "", "198.51.100.7:4000");
     let form = serde_json::json!({
         "email": "ada@example.org",
-        "message": "Hi",
+        "message": "Hallo Tim, eine kurze Frage.",
         "altcha": base64::engine::general_purpose::STANDARD.encode("{}"),
     });
     let (status, _, body) = send(&service, post_message(&form, None)).await;

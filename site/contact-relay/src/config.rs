@@ -33,6 +33,8 @@ pub struct Settings {
     pub total_challenge_rules: Vec<Rule>,
     /// Limit on messages from all senders together.
     pub total_rules: Vec<Rule>,
+    /// Fewest words a message needs.
+    pub min_words: usize,
     /// How mails leave the server.
     pub transport: Transport,
     /// The websites whose forms may post here.
@@ -127,6 +129,8 @@ struct File {
     altcha: AltchaSection,
     #[serde(default)]
     limits: LimitSection,
+    #[serde(default)]
+    message: MessageSection,
     mail: MailSection,
     #[serde(default, rename = "site")]
     sites: Vec<SiteSection>,
@@ -183,6 +187,21 @@ impl Default for LimitSection {
             challenges_per_minute_all_senders: 300,
             messages_per_day_all_senders: 1_000,
         }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct MessageSection {
+    min_words: usize,
+}
+
+impl Default for MessageSection {
+    fn default() -> Self {
+        // The form is for real requests. Bots that solve the proof of work
+        // in a real browser send a single random word (docs/KONTAKT.md);
+        // "Gibt es Strax für Linux?" already has five.
+        Self { min_words: 5 }
     }
 }
 
@@ -275,6 +294,7 @@ impl Settings {
             ],
             total_challenge_rules: vec![rule(limits.challenges_per_minute_all_senders, MINUTE)],
             total_rules: vec![rule(limits.messages_per_day_all_senders, DAY)],
+            min_words: file.message.min_words,
             transport: transport(file.mail)?,
             sites: file.sites.into_iter().map(site).collect::<Result<_, _>>()?,
         })
@@ -388,12 +408,22 @@ mod tests {
         assert_eq!(settings.message_rules, [rule(5, HOUR), rule(20, DAY)]);
         assert_eq!(settings.total_rules, [rule(1_000, DAY)]);
         assert_eq!(settings.total_challenge_rules, [rule(300, MINUTE)]);
+        assert_eq!(settings.min_words, 5);
         assert_eq!(settings.sites[0].to.email.to_string(), "tim@example.org");
         assert_eq!(
             settings.sites[0].from.email.to_string(),
             "contactform@example.org"
         );
         assert!(!settings.trust_forwarded_for);
+    }
+
+    #[test]
+    fn the_word_minimum_can_be_set() {
+        let text = MINIMAL.replace(
+            "[mail.file]",
+            "[message]\n        min_words = 3\n\n        [mail.file]",
+        );
+        assert_eq!(Settings::parse(&text).unwrap().min_words, 3);
     }
 
     #[test]
