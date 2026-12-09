@@ -135,6 +135,7 @@ pub enum UiAction {
     CompareWithFile,
     CompareWithActiveTab,
     CompareWithSaved,
+    CompareWithCommit,
     CompareWithClipboard,
     RemoveDuplicateLines,
     TrimTrailingWhitespace,
@@ -537,6 +538,14 @@ const VIEW: &[Group] = &[
                 "S",
                 None,
                 "Compares the unsaved changes with the file on disk.",
+            ),
+            small(
+                UiAction::CompareWithCommit,
+                "Compare with last commit",
+                Icon::Commit,
+                "M",
+                None,
+                "Compares this file with its version in the last Git commit.",
             ),
             small(
                 UiAction::CompareWithClipboard,

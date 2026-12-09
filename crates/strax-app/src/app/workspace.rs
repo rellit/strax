@@ -18,6 +18,7 @@ use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 use super::chrome::Chrome;
 use super::compare::Comparison;
 use super::folder_view::FolderView;
+use super::git::TabGit;
 use super::hex::ByteFind;
 use super::settings_dialog::SettingsDialog;
 use super::syntax::TabSyntax;
@@ -67,6 +68,8 @@ pub struct Tab {
     /// The hex view shown instead of the text; dropping it closes the view
     /// on the extension thread.
     pub hex: Option<TabHex>,
+    /// The file in the last commit and the lines changed since (Git).
+    pub git: TabGit,
 }
 
 /// The terminal of a tab (GOAL.md, M17).
@@ -124,6 +127,7 @@ impl Tab {
             syntax: TabSyntax::default(),
             terminal: None,
             hex: None,
+            git: TabGit::default(),
             restored: state,
         }
     }

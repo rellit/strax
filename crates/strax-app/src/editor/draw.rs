@@ -13,7 +13,7 @@ use iced::advanced::renderer::Quad;
 use iced::advanced::text::{self, Paragraph as _, Renderer as _};
 use iced::{Border, Color, Pixels, Point, Rectangle, Size, Vector, alignment};
 
-use strax_core::{CursorShape, Document, Selection};
+use strax_core::{CursorShape, Document, LineChange, LineChangeKind, Selection};
 
 use super::geometry::Geometry;
 use super::input::Hover;
@@ -28,6 +28,12 @@ const TOOLTIP_PADDING: Vector = Vector::new(10.0, 6.0);
 const MATCH_RADIUS: f32 = 4.0;
 const CURRENT_MATCH_BORDER: f32 = 1.5;
 const BOX_RADIUS: f32 = 3.0;
+/// Marks of lines changed since the last commit: how far right of the line
+/// numbers, how wide, and the dashes of a changed run.
+const CHANGE_MARK_OFFSET: f32 = 7.0;
+const CHANGE_MARK_WIDTH: f32 = 3.0;
+const CHANGE_DASH: f32 = 3.0;
+const CHANGE_GAP: f32 = 2.0;
 
 impl Editor<'_> {
     /// Draws the whole widget.
@@ -109,6 +115,9 @@ impl Editor<'_> {
             theme.selection_inactive
         };
         frame.current_line(renderer);
+        if self.compare.is_none() {
+            frame.line_change_marks(renderer, self.line_changes);
+        }
         if let Some(marks) = &self.compare {
             frame.compare_rows(renderer, marks);
             frame.compare_inline(renderer, marks);
@@ -455,6 +464,45 @@ impl Frame<'_> {
         }
     }
 
+    /// Marks beside the line numbers for lines changed since the last
+    /// commit: a bar for added lines, a dashed bar for changed ones (so
+    /// the two differ in more than colour) and a short crossbar where lines
+    /// were removed.
+    pub fn line_change_marks(&self, renderer: &mut iced::Renderer, changes: &[LineChange]) {
+        let diff = &self.theme.source.diff;
+        let x = self.geometry.gutter_right + CHANGE_MARK_OFFSET;
+        let visible = &self.visible;
+        // In ascending order: skip what ends above the screen.
+        let first = changes.partition_point(|change| change.lines.end < visible.start);
+        for change in &changes[first..] {
+            if change.lines.start > visible.end {
+                break;
+            }
+            let top = self.geometry.line_top(change.lines.start, self.scroll_y);
+            let area = match change.kind {
+                LineChangeKind::Removed => Rectangle::new(
+                    Point::new(x - 2.0, top - 2.0),
+                    Size::new(CHANGE_MARK_WIDTH + 4.0, 4.0),
+                ),
+                LineChangeKind::Added | LineChangeKind::Modified => {
+                    let bottom = self.geometry.line_top(change.lines.end, self.scroll_y);
+                    Rectangle::new(
+                        Point::new(x, top),
+                        Size::new(CHANGE_MARK_WIDTH, bottom - top),
+                    )
+                }
+            };
+            let Some(area) = area.intersection(&self.geometry.bounds) else {
+                continue;
+            };
+            match change.kind {
+                LineChangeKind::Added => fill(renderer, area, color(diff.added_mark)),
+                LineChangeKind::Removed => fill(renderer, area, color(diff.removed_mark)),
+                LineChangeKind::Modified => dashes(renderer, area, color(diff.changed_mark)),
+            }
+        }
+    }
+
     /// Line numbers, lines and their labels.
     fn text(&self, renderer: &mut iced::Renderer) {
         let (cursor_line, _) = self.document.cursor_line_col();
@@ -505,6 +553,20 @@ impl Frame<'_> {
             let x = origin + end + self.geometry.char_width * 0.5;
             renderer.fill_paragraph(label, Point::new(x, top), self.theme.whitespace, clip);
         }
+    }
+}
+
+/// `area` filled with dashes from top to bottom.
+fn dashes(renderer: &mut iced::Renderer, area: Rectangle, color: Color) {
+    let mut y = area.y;
+    while y < area.y + area.height {
+        let height = CHANGE_DASH.min(area.y + area.height - y);
+        fill(
+            renderer,
+            Rectangle::new(Point::new(area.x, y), Size::new(area.width, height)),
+            color,
+        );
+        y += CHANGE_DASH + CHANGE_GAP;
     }
 }
 

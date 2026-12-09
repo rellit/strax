@@ -25,10 +25,11 @@ use notify::{EventKind, RecursiveMode, Watcher};
 use strax_app::file_tree::{FileTree, ReadState, Row, RowKind, TreeAction, TreeKey};
 use strax_app::icons::Icon;
 use strax_app::paths;
-use strax_core::{FolderEntry, TabPosition, folder_entries};
+use strax_core::{FileState, FolderEntry, GitStatus, TabPosition, folder_entries};
 
 use super::background::after;
 use super::folder_view::{self, Focus, FolderEvent, ListKey, on_thread};
+use super::git::TreeGit;
 use super::list_card::{self, ROW_HEIGHT, RowLook};
 use super::look::{self, Look};
 use super::tab_bar::COLUMN_WIDTH;
@@ -51,8 +52,15 @@ pub struct TreeView {
     /// Shown folders that changed on disk, read again once it is quiet.
     changed: BTreeSet<PathBuf>,
     settling: bool,
+    /// Something changed since the status was read; at the next quiet
+    /// moment it is read again.
+    touched: bool,
+    /// Git's own folder changed: the last commit may be another one.
+    git_touched: bool,
     /// How many rows fit, noted while drawing.
     rows_shown: Cell<usize>,
+    /// What Git says about the files.
+    pub git: TreeGit,
 }
 
 impl std::fmt::Debug for TreeView {
@@ -72,7 +80,10 @@ impl TreeView {
             watcher: None,
             changed: BTreeSet::new(),
             settling: false,
+            touched: false,
+            git_touched: false,
             rows_shown: Cell::new(1),
+            git: TreeGit::unread(),
         }
     }
 
@@ -80,10 +91,12 @@ impl TreeView {
         self.rows_shown.get().max(1)
     }
 
-    /// Watches the folders shown now, and no others.
-    fn follow_shown(&mut self) {
+    /// Watches the folders shown now and Git's own folder, and no others.
+    pub(super) fn follow_shown(&mut self) {
         if let Some(watcher) = &mut self.watcher {
-            watcher.follow(self.tree.shown_folders());
+            let mut folders = self.tree.shown_folders();
+            folders.extend(self.git.git_folder.clone());
+            watcher.follow(folders);
         }
     }
 }
@@ -102,16 +115,18 @@ impl FolderWatcher {
             let Ok(event) = event else {
                 return;
             };
-            if changes_entries(event.kind) {
-                for path in event.paths {
-                    let _ = sender.unbounded_send(path);
-                }
+            if matches!(event.kind, EventKind::Access(_)) {
+                return;
+            }
+            let entries = changes_entries(event.kind);
+            for path in event.paths {
+                let _ = sender.unbounded_send((path, entries));
             }
         })
         .ok()?;
         // The stream ends when the watcher is dropped with its sender.
-        let task = Task::run(receiver, move |path| {
-            tree_message(id, TreeEvent::Changed(path))
+        let task = Task::run(receiver, move |(path, entries)| {
+            tree_message(id, TreeEvent::Changed { path, entries })
         });
         Some((
             Self {
@@ -152,6 +167,15 @@ fn changes_entries(kind: EventKind) -> bool {
     )
 }
 
+/// The colour of a file Git knows as changed, new or deleted.
+fn state_color(state: FileState, look: Look) -> iced::Color {
+    match state {
+        FileState::Modified | FileState::Renamed => look.changed_mark,
+        FileState::Added | FileState::Untracked => look.added_mark,
+        FileState::Deleted | FileState::Conflicted => look.removed_mark,
+    }
+}
+
 /// What the tree column reports.
 #[derive(Debug, Clone)]
 pub enum TreeEvent {
@@ -165,8 +189,12 @@ pub enum TreeEvent {
         folder: PathBuf,
         entries: Result<Vec<FolderEntry>, String>,
     },
-    /// Something changed on disk at this path.
-    Changed(PathBuf),
+    /// Something changed on disk at this path; `entries` when files or
+    /// folders came or went, not only their content.
+    Changed {
+        path: PathBuf,
+        entries: bool,
+    },
     /// It is quiet on disk: the changed folders are read.
     Settled,
 }
@@ -324,14 +352,21 @@ impl App {
                 }
                 Task::none()
             }
-            TreeEvent::Changed(path) => {
+            TreeEvent::Changed { path, entries } => {
                 if tree.watcher.is_none() {
                     return Task::none();
                 }
-                let Some(folder) = tree.tree.reread_for_change(&path) else {
-                    return Task::none();
-                };
-                tree.changed.insert(folder);
+                let in_git = tree
+                    .git
+                    .git_folder
+                    .as_ref()
+                    .is_some_and(|folder| path.starts_with(folder));
+                if in_git {
+                    tree.git_touched = true;
+                } else if entries && let Some(folder) = tree.tree.reread_for_change(&path) {
+                    tree.changed.insert(folder);
+                }
+                tree.touched = true;
                 if std::mem::replace(&mut tree.settling, true) {
                     return Task::none();
                 }
@@ -339,8 +374,15 @@ impl App {
             }
             TreeEvent::Settled => {
                 tree.settling = false;
+                if std::mem::take(&mut tree.touched) {
+                    tree.git.mark_stale();
+                }
+                let commit_may_have_changed = std::mem::take(&mut tree.git_touched);
                 let root = tree.tree.root().to_path_buf();
                 let changed = std::mem::take(&mut tree.changed);
+                if commit_may_have_changed {
+                    self.git_may_have_changed(id);
+                }
                 Task::batch(
                     changed
                         .into_iter()
@@ -485,6 +527,7 @@ fn tree_body(tree: &TreeView, focused: bool, look: Look) -> Element<'_, WindowEv
     let selected = tree.tree.selected();
     let scroll = tree.tree.scroll;
     let shown = &tree.rows_shown;
+    let git = tree.git.status.as_ref();
     let list = responsive(move |size| {
         let visible = ((size.height / ROW_HEIGHT).floor() as usize).max(1);
         shown.set(visible);
@@ -495,7 +538,7 @@ fn tree_body(tree: &TreeView, focused: bool, look: Look) -> Element<'_, WindowEv
                 (true, true) => RowLook::Selected,
                 (true, false) => RowLook::SelectedQuiet,
             };
-            tree_row(&rows[index], index, row_look, look)
+            tree_row(&rows[index], index, row_look, git, look)
         }))
         .width(Length::Fill);
         row![list, list_card::position_marker(range, rows.len(), look)]
@@ -509,6 +552,7 @@ fn tree_row<'a>(
     row: &'a Row,
     index: usize,
     row_look: RowLook,
+    git: Option<&GitStatus>,
     look: Look,
 ) -> Element<'a, WindowEvent> {
     let indent = Space::new().width(row.depth as f32 * INDENT);
@@ -535,13 +579,32 @@ fn tree_row<'a>(
         ),
         RowKind::File => (Space::new().width(CHEVRON).into(), look.font, look.text),
     };
+    // The name keeps its colour; the letter carries the state, so it does
+    // not hang on the colour alone.
+    let mark = match (row.kind, git) {
+        (_, None) => None,
+        (RowKind::File, Some(git)) => git
+            .file(&row.path)
+            .map(|state| (state.letter(), state_color(state, look))),
+        (RowKind::Folder { .. }, Some(git)) => git
+            .folder_changed(&row.path)
+            .then_some(('•', look.changed_mark)),
+    };
     let name = text(&row.name)
         .font(font)
         .size(look::TEXT_UI)
         .color(color)
         .wrapping(text::Wrapping::None);
-    let content = row![indent, marker, name]
+    let mut content = row![indent, marker, name]
         .spacing(6)
         .align_y(Alignment::Center);
+    if let Some((letter, mark_color)) = mark {
+        content = content.push(Space::new().width(Length::Fill)).push(
+            text(letter.to_string())
+                .font(look.weight(Weight::Semibold))
+                .size(look::TEXT_UI)
+                .color(mark_color),
+        );
+    }
     list_card::row(content, row_look, tree_event(TreeEvent::Click(index)), look)
 }

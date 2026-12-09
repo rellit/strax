@@ -174,6 +174,10 @@ impl App {
                 state.enabled &= window.comparison().is_none()
                     && document.is_some_and(|document| document.path().is_some());
             }
+            UiAction::CompareWithCommit => {
+                state.enabled &= window.comparison().is_none()
+                    && window.active().is_some_and(|tab| tab.git.has_committed());
+            }
             _ => {}
         }
         state

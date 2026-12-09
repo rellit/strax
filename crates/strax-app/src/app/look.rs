@@ -48,6 +48,10 @@ pub struct Look {
     /// Gemischt (mixed line endings) and other things that must stand out.
     pub warning: Color,
     pub editor_background: Color,
+    /// Files added, removed or changed since the last commit (Git).
+    pub added_mark: Color,
+    pub removed_mark: Color,
+    pub changed_mark: Color,
     /// The theme's shadow, unless shadows are off.
     shadow: Option<Shadow>,
     /// High contrast: surfaces without a colour of their own get a border.
@@ -93,6 +97,9 @@ impl Look {
             accent_strong: color(ui.accent_strong),
             warning: color(theme.syntax_style("number").color),
             editor_background: color(theme.editor.background),
+            added_mark: color(theme.diff.added_mark),
+            removed_mark: color(theme.diff.removed_mark),
+            changed_mark: color(theme.diff.changed_mark),
             shadow,
             outlined,
         }

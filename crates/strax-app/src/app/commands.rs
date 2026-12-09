@@ -278,6 +278,7 @@ impl App {
             }
             UiAction::CompareWithFile => self.compare_file_dialog(id),
             UiAction::CompareWithSaved => self.compare_with_saved(id),
+            UiAction::CompareWithCommit => self.compare_with_commit(id),
             UiAction::CompareWithClipboard => self.read_clipboard_to_compare(id),
             // Pickers are opened above.
             _ => Task::none(),

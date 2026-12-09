@@ -26,7 +26,7 @@ use iced::{Element, Event, Length, Rectangle, Shadow, Size, Theme, keyboard, mou
 
 use strax_app::highlights::Highlights;
 use strax_app::keymap::Action;
-use strax_core::{Document, Invisibles, Matcher};
+use strax_core::{Document, Invisibles, LineChange, Matcher};
 
 use crate::key_event;
 use crate::measure::FrameProbe;
@@ -93,6 +93,8 @@ pub struct Editor<'a> {
     /// Keys go to this editor; false for the other side of a comparison,
     /// which takes clicks only.
     focused: bool,
+    /// Lines changed since the last commit, marked beside the line numbers.
+    line_changes: &'a [LineChange],
 }
 
 impl<'a> Editor<'a> {
@@ -120,6 +122,7 @@ impl<'a> Editor<'a> {
             top_inset: 0.0,
             compare: None,
             focused: true,
+            line_changes: &[],
         }
     }
 
@@ -186,6 +189,13 @@ impl<'a> Editor<'a> {
     /// Shows the document as one side of a comparison.
     pub fn compare(mut self, marks: CompareMarks<'a>) -> Self {
         self.compare = Some(marks);
+        self
+    }
+
+    /// Lines changed since the last commit (Git), in ascending order; they
+    /// get marks beside the line numbers. Not drawn in a comparison.
+    pub fn line_changes(mut self, changes: &'a [LineChange]) -> Self {
+        self.line_changes = changes;
         self
     }
 

@@ -18,6 +18,7 @@ mod find_in_files;
 mod folder_bench;
 mod folder_view;
 mod frame_bench;
+mod git;
 mod hex;
 mod keys;
 mod list_card;
@@ -190,6 +191,8 @@ pub enum Message {
     Terminal(u64, strax_app::terminal::Event),
     /// The extension thread opened a view, rendered lines or stopped one.
     Extension(strax_app::extension_thread::Report),
+    /// `git` read a committed file or a status, or lines were compared.
+    Git(git::GitReport),
 }
 
 impl Message {
@@ -221,6 +224,7 @@ impl Message {
                 | Self::Syntax(_)
                 | Self::Terminal(_, strax_app::terminal::Event::Output)
                 | Self::Extension(_)
+                | Self::Git(_)
                 | Self::Window(
                     _,
                     WindowEvent::Editor(EditorEvent::VisibleLines(_))
@@ -421,6 +425,7 @@ impl App {
                 if let Some(window) = self.window_mut(id) {
                     window.chrome.alt_down = false;
                 }
+                self.git_may_have_changed(id);
                 Task::none()
             }
             Message::ControlReleased(id) => {
@@ -501,10 +506,16 @@ impl App {
             Message::Update(message) => self.on_update_message(message),
             Message::Terminal(terminal, event) => self.on_terminal_event(terminal, event),
             Message::Extension(report) => self.on_extension_report(report),
+            Message::Git(report) => self.on_git_report(report),
         };
         self.sync_syntax();
         self.settle_terminal_focus();
-        let task = Task::batch([task, self.refresh_searches(), self.sync_comparisons()]);
+        let task = Task::batch([
+            task,
+            self.refresh_searches(),
+            self.sync_comparisons(),
+            self.sync_git(),
+        ]);
         if persist {
             Task::batch([task, self.schedule_persist()])
         } else {

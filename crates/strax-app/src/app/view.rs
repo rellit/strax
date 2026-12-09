@@ -60,6 +60,7 @@ impl App {
             .shadow(look.popup_shadow())
             .find(search.and_then(SearchBar::find_marks))
             .highlights(active.and_then(|tab| tab.syntax.highlights.as_ref()))
+            .line_changes(active.map_or(&[], |tab| tab.git.changes()))
             .top_inset(inset);
         let others = active
             .and_then(|tab| tab.notice.as_deref())

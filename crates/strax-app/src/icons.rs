@@ -43,6 +43,8 @@ pub enum Icon {
     LineComment,
     BlockComment,
     Compare,
+    /// A commit on a line: the last Git commit.
+    Commit,
     CompareTabs,
     RemoveDuplicates,
     TrimWhitespace,
@@ -196,6 +198,7 @@ impl Icon {
             Icon::LineComment => "M11 4L7 20 M18 4l-4 16",
             Icon::BlockComment => "M7 5L3 19 M21 5l-4 14 M12 8v8 M8.5 10l7 4 M15.5 10l-7 4",
             Icon::Compare => "M3 4h7v16H3z M14 4h7v16h-7z M5.5 9h2 M5.5 13h2 M16.5 9h2 M16.5 13h2",
+            Icon::Commit => "M3 12h5.5 M15.5 12H21 M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z",
             Icon::CompareTabs => {
                 "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M12 4v16 M6 9h3 M15 9h3 M6 13h3 M15 13h3"
             }

@@ -139,7 +139,7 @@ impl Window {
 
     /// The active tab, if it is a document and not a comparison: the tab
     /// the comparison commands compare.
-    fn document_tab(&self) -> Option<TabId> {
+    pub(super) fn document_tab(&self) -> Option<TabId> {
         let active = self.tabs.active_id()?;
         self.comparison().is_none().then_some(active)
     }
@@ -751,7 +751,7 @@ impl App {
     /// Adds a comparison tab after the active tab and shows it; an equal
     /// comparison that is open already is shown instead. The next
     /// [`App::sync_comparisons`] loads the sides and compares them.
-    fn open_comparison(&mut self, id: window::Id, sides: [SideSource; 2]) {
+    pub(super) fn open_comparison(&mut self, id: window::Id, sides: [SideSource; 2]) {
         let Some(window) = self.window_mut(id) else {
             return;
         };
