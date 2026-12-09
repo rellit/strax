@@ -33,12 +33,20 @@ interface GitHubRelease {
   assets: GitHubAsset[];
 }
 
+let latestRelease: Promise<Release | undefined> | undefined;
+
 /**
  * Reads the newest published release from GitHub. Drafts and pre-releases
  * never count. Without an answer from GitHub a build on CI fails, so no
  * page without downloads goes online; a local build goes on without it.
+ * GitHub is asked once per build, however many pages show the release.
  */
-export async function fetchLatestRelease(): Promise<Release | undefined> {
+export function fetchLatestRelease(): Promise<Release | undefined> {
+  latestRelease ??= readLatestRelease();
+  return latestRelease;
+}
+
+async function readLatestRelease(): Promise<Release | undefined> {
   try {
     return toRelease(await requestLatestRelease());
   } catch (error) {
