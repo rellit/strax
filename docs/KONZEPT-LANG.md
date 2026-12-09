@@ -12,7 +12,7 @@ Strax ist ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aus
 
 - ein Werkzeug zum schnellen Ansehen und Bearbeiten einzelner Dateien und kleiner Ordner
 - schlicht, ruhig und zeitgemäß in der Optik, mit wenigen sehr guten Themes und einem Menüband statt klassischer Menüleiste (Design: `docs/DESIGN.md`)
-- erweiterbar durch schlanke, eng begrenzte Extensions (Hex-Ansicht, Git, SSH)
+- erweiterbar durch schlanke, eng begrenzte Extensions (Hex-Ansicht, Git, SSH; Git und SSH sind seit dem 9. Dezember 2026 eingebaut und nutzen die Programme des Systems, siehe „Git und SSH ohne Extension“)
 
 **Strax wird nie:**
 
@@ -111,16 +111,20 @@ Strax läuft lokal, die Datei liegt auf einem Server. Dafür gibt es zwei Ansät
 
 | Ansatz | So funktioniert es | Für Strax |
 | --- | --- | --- |
-| Datei über SSH holen (SFTP) | Strax lädt die Datei über SSH, man bearbeitet sie lokal, Speichern schreibt sie zurück | **ja**, als optionale Extension |
+| Datei über SSH holen (SFTP) | Strax lädt die Datei über SSH, man bearbeitet sie lokal, Speichern schreibt sie zurück | **ja**, optional (gebaut mit M22 über das `sftp` des Systems statt als Extension) |
 | Server-Agent wie bei VS Code oder Zed | Ein Programm auf dem Server führt Suche, Git und Sprachserver aus | **nein**, das ist IDE-Gebiet |
 
 Die SSH-Extension nutzt die vorhandene SSH-Konfiguration des Nutzers (`~/.ssh/config`, Schlüssel, Agent). Bedienung: `strax ssh://server/etc/nginx/nginx.conf` oder „Datei öffnen“ mit einem SSH-Pfad. Optional kommt ein entfernter Dateibaum dazu, mehr nicht.
+
+Stand 9. Dezember 2026 (M22): gebaut ohne Extension, mit dem `sftp` von OpenSSH, das die Konfiguration des Nutzers ganz liest. Geöffnet wird auf der Befehlszeile, in Schnell öffnen und über Menü › „Open from server …“; einen entfernten Dateibaum gibt es nicht. Gestaltung: `docs/DESIGN.md`, „Dateien auf einem Server“.
 
 WSL unter Windows braucht nichts Besonderes: Pfade wie `\\wsl$\Ubuntu\home\...` sind normale Dateipfade.
 
 ### Warum „optional“ hier wirklich optional bedeutet
 
 Die SSH-Funktion ist eine Extension, die erst geladen wird, wenn man einen SSH-Pfad öffnet. Wer sie nie nutzt, zahlt weder Startzeit noch Speicher dafür.
+
+Das gilt auch ohne Extension (M22): Strax sucht `sftp` erst, wenn jemand eine Datei vom Server öffnet, und vor dem ersten Bild entsteht keine Verbindung. Git und SSH zusammen machen das Programm um 101 152 Bytes größer und bringen keine Abhängigkeit mit (`docs/DEPENDENCIES.md`, „Git und SSH“).
 
 ## Technik-Stack
 
@@ -143,8 +147,8 @@ Strax wird in Rust geschrieben, mit iced als Oberfläche, weil iced beide Render
 | Einstellungen und Themes | toml + serde | eine lesbare Textdatei |
 | Konfigordner finden | etcetera | statt `dirs`, das indirekt MPL-2.0 mitbringt |
 | Dateiänderungen beobachten | notify | erkennt, wenn eine offene Datei von außen geändert wird |
-| Git (Extension) | gix | reines Rust, kein externes git nötig |
-| SSH (Extension) | russh | reines Rust, SFTP-Unterstützung |
+| Git (Extension) | gix | reines Rust, kein externes git nötig; **gebaut mit dem `git` des Systems** (M21, siehe „Git und SSH ohne Extension“) |
+| SSH (Extension) | russh | reines Rust, SFTP-Unterstützung; **gebaut mit dem `sftp` von OpenSSH** (M22) |
 | Extensions | WebAssembly (Laufzeit offen: wasmtime oder wasmi) | abgeschottet, plattformunabhängig |
 
 ### Warum nicht Java, Electron oder Zeds GPUI
@@ -175,7 +179,7 @@ Die wichtigsten Abweichungen:
 | unicode-linebreak, ab_glyph, owned_ttf_parser, mundy, clipboard_* u. a. | Apache-2.0 | Textumbruch, Schriften, Systemthema, Zwischenablage (über iced) | nein, ohne iced aufzugeben |
 | foldhash, slotmap, clipboard-win, xxhash-rust, inotify, libloading u. a. | Zlib, BSL-1.0, ISC, BSD-2-Clause | Hilfscrates über iced und notify | nein, ohne iced aufzugeben |
 
-Später dazu kommen: russh für die SSH-Extension (Apache-2.0), wasmtime falls statt wasmi (Apache-2.0 mit LLVM-Ausnahme). Diff-Bibliotheken wie imara-diff und similar stehen nur unter Apache-2.0, deshalb ist der Diff im Konzept eine eigene Implementierung. Liefert Strax eine Schrift mit, steht diese praktisch immer unter der SIL Open Font License (JetBrains Mono, Fira Code, Cascadia Code, Source Code Pro).
+Später dazu kommen: russh für die SSH-Extension (Apache-2.0), wasmtime falls statt wasmi (Apache-2.0 mit LLVM-Ausnahme). Stand 9. Dezember 2026: wasmtime ist gekommen (Grammatiken, Extensions), russh nicht; SSH nutzt das `sftp` des Systems, das nicht ins Programm gelinkt wird. Diff-Bibliotheken wie imara-diff und similar stehen nur unter Apache-2.0, deshalb ist der Diff im Konzept eine eigene Implementierung. Liefert Strax eine Schrift mit, steht diese praktisch immer unter der SIL Open Font License (JetBrains Mono, Fira Code, Cascadia Code, Source Code Pro).
 
 **Was das bedeutet:** „Jede Abhängigkeit nur MIT“ ist mit iced (und mit jedem anderen Rust-GUI-Stack, der auf winit aufbaut) nicht erreichbar. Erreichbar ist: **Strax steht vollständig unter MIT, alle Abhängigkeiten sind freizügig, nichts ist Copyleft.** Das ist das übliche Modell großer MIT-Projekte in Rust. Wer Strax weitergibt oder verändert, muss nur die MIT-Bedingungen von Strax einhalten. Die einzige Pflicht für uns: Die Lizenztexte der Abhängigkeiten liegen jedem Release bei.
 
@@ -258,6 +262,17 @@ WebAssembly (kurz Wasm) ist ein kompaktes Programmformat, ursprünglich für Web
 | wasmtime | übersetzt in Maschinencode | nahezu native Geschwindigkeit | deutlich größer, erstes Laden dauert länger |
 
 Für Git, Hex und SSH reicht vermutlich wasmi, weil die schwere Arbeit (Dateien lesen, Netzwerk) Strax selbst über die Schnittstelle erledigt. Seit v0.1 ist allerdings wasmtime für die Syntax-Grammatiken ohnehin im Programm; wasmi wäre eine zweite Laufzeit. Entschieden wird mit der Extension-API in Phase 2.
+
+Entschieden am 5. Dezember 2026 (M18): wasmtime mit dem Übersetzer Winch, dieselbe Laufzeit wie für die Grammatiken, mit eigener Engine, Rechenbudget (Fuel) und Speichergrenze.
+
+### Git und SSH ohne Extension
+
+Entschieden am 9. Dezember 2026 mit M21 und M22 (Begründung in `GOAL.md`): Git und SSH sind keine Wasm-Extensions geworden, sondern Teil der App, die das `git` und das `sftp` des Systems als eigene Prozesse startet.
+
+- **Warum nicht als Extension:** Beide brauchen, was eine Extension nicht darf und nicht kann: Prozesse, das Repository auf der Platte, das Netz. Der Host hätte die Arbeit ohnehin selbst tun müssen; dieselbe Abwägung wie beim Terminal (M17).
+- **Warum nicht gix und russh:** Beide hätten mehrere MB und viele Crates ins Programm gebracht. russh versteht nur einen Teil von `~/.ssh/config` (ProxyJump, Match, Include, Zertifikate, FIDO-Schlüssel) und brächte eigene Kryptografie, deren Sicherheitsupdates Strax ausliefern müsste. Die Programme des Systems kosten null Bytes, lesen die Konfiguration des Nutzers ganz und werden mit dem System aktualisiert.
+- **Preis:** `git` bzw. OpenSSH müssen installiert sein. Ohne `git` fehlen die Git-Funktionen still; ohne `sftp` sagt der Tab, dass es fehlt. Unter Windows ist OpenSSH seit Windows 10 1809 meist dabei, Git for Windows nicht.
+- **Die Grenzen bleiben:** Vor dem ersten Bild startet kein Prozess und entsteht keine Verbindung; Strax liest nur, was es zeigt, und schreibt nur die Datei, die gespeichert wird. Git bleibt beim Ansehen: kein Commit, kein Zweig, kein Push (Nicht-Ziel IDE).
 
 **Verworfene Alternativen:** Native Plugins (DLL, .so) sind schnell, aber ungeschützt und sechsfach zu bauen. Eine Skriptsprache wie Lua ist klein, legt aber alle Extensions auf eine Sprache fest und bietet weniger Abschottung.
 
@@ -388,7 +403,7 @@ Kriterien:
 
 **Algorithmus:** Myers-Diff auf Zeilen, gleiche Anfangs- und Endzeilen vorher abgeschnitten, Zeilen als Hashwerte verglichen. Geänderte Zeilen bekommen einen zweiten Durchgang auf Wort- und Zeichenebene. Eigene Implementierung in `strax-core` (geschätzt 300 Zeilen, testgetrieben), weil die guten Diff-Bibliotheken (imara-diff, similar) nur unter Apache-2.0 stehen (siehe Lizenzen). Läuft in einem Hintergrund-Thread, ist abbrechbar und hat ein Zeitlimit, nach dem eine gröbere Darstellung kommt.
 
-Die Git-Extension (Phase 2) nutzt dieselbe Ansicht für „Diff einer Datei“.
+Die Git-Extension (Phase 2) nutzt dieselbe Ansicht für „Diff einer Datei“. Gebaut mit M21 als Ansicht › Vergleichen › „Compare with last commit“.
 
 Kriterien:
 
@@ -595,6 +610,8 @@ Ziel: beweisen, dass die Startzeit erreichbar ist, bevor Funktionen gebaut werde
 - Hex-Ansicht und Hex-Bearbeitung
 - SSH/SFTP: entfernte Dateien öffnen und speichern
 
+Gebaut bis zum 9. Dezember 2026 (`GOAL.md`, M18 bis M22): Extension-API 1 mit der Hex-Ansicht als einziger Extension, Hex-Bearbeitung, Git und SSH/SFTP; Git und SSH ohne Extension (siehe „Git und SSH ohne Extension“). Vorgezogen aus Phase 3 kamen die Updates und die Paketquellen dazu, aus keiner Phase das Terminal.
+
 ### Phase 3: Version 1.0 (Feinschliff)
 
 - Dateien über 1 GB, sehr lange Zeilen
@@ -674,4 +691,5 @@ Kriterien für die erste Fassung:
 - [x] crates.io: nicht nötig, Strax ist ein Programm, keine Bibliothek
 - [ ] **iced unter Windows und macOS:** Unter Linux trägt iced die 150 ms (Spike; v0.1: 39,5 ms kalt), unter Windows und macOS ist die Startzeit noch nicht gemessen.
 - [ ] **GPU-Startzeit unter DirectX 12 und Metal** messen; Vulkan unter Linux ist gemessen (`docs/SPIKE-REPORT.md`).
-- [ ] **Wasm-Laufzeit für Extensions** mit der Extension-API (Phase 2) entscheiden: wasmtime ist für die Grammatiken schon im Programm, wasmi wäre eine zweite Laufzeit.
+- [x] **Wasm-Laufzeit für Extensions:** wasmtime mit Winch wie für die Grammatiken, keine zweite Laufzeit (entschieden 5. Dezember 2026 mit M18, siehe „Warum WebAssembly für Extensions“).
+- [x] **Git und SSH:** in der App mit den Programmen `git` und `sftp` des Systems statt als Extensions mit gix und russh (entschieden 9. Dezember 2026 mit M21 und M22, siehe „Git und SSH ohne Extension“).

@@ -111,7 +111,7 @@ cargo xtask build-extensions          # schreibt target/extensions/<id>/
 
 ## Was Version 1 nicht kann
 
-- Nur Ansichten; Seitenpanels, Markierungen am Zeilenrand und Dateiquellen (`ssh://`) aus dem Konzept fehlen noch.
+- Nur Ansichten; Seitenpanels, Markierungen am Zeilenrand und Dateiquellen (`ssh://`) aus dem Konzept fehlen noch. Die Markierungen für Git und die Dateien über `ssh://` hat Strax seit dem 9. Dezember 2026 selbst, ohne Extension (`docs/KONZEPT-LANG.md`, „Git und SSH ohne Extension“).
 - Bearbeiten heißt Bytes ändern, einfügen und löschen, Byte für Byte; die Extension kann keine eigenen Befehle anbieten (etwa „als Zahl eingeben“).
 - Strax bietet in der Oberfläche nur die Ansicht mit der Kennung `hex` an (Werkzeuge › Bytes › Hex editor). Andere Ansichten anderer Extensions werden gefunden und geladen, haben aber noch keinen Platz im Menüband.
 - Keine Erlaubnis-Abfrage für Netzwerk oder weitere Dateien: Eine Extension bekommt beides nie.

@@ -72,7 +72,7 @@ Seit dem 4. Dezember 2026 ist die Kopfzeile die Titelleiste; die des Systems ent
 
 Das Logo ist der Menüknopf und öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Es ist ein flacher Knopf, 42 px hoch wie Suchen rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier erst ein in Akzentfarbe gefüllter Knopf **Datei**, der neben den Reiter-Pillen wie ein gewählter Reiter aussah, dann kurz ein Knopf ☰ neben dem Logo. Auf Tims Wunsch ist seither das Logo selbst der Menüknopf.
 
-Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Nach Updates suchen (KeyTip U; heißt „Update to 0.2.0 …“, solange eine neuere Version bereitsteht) · Beenden
+Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Vom Server öffnen … (KeyTip V, siehe „Dateien auf einem Server“) · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Nach Updates suchen (KeyTip U; heißt „Update to 0.2.0 …“, solange eine neuere Version bereitsteht) · Beenden
 
 Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 
@@ -115,7 +115,7 @@ Der Update-Dialog (Knopf in der Kopfzeile oder Menü › Nach Updates suchen) si
 | Ansicht | Bereiche | Dateibaum, Terminal | beschlossen (Terminal am 5. Dezember 2026 beauftragt, M17; beide am 6. Dezember 2026 aus „Anzeigen“ hierher, weil es dort um Zeichen geht, nicht um die Oberfläche, Tim) |
 | Ansicht | Anzeigen | Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
 | Ansicht | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
-| Ansicht | Vergleichen | Mit Datei vergleichen, Mit Tab vergleichen (groß), Mit gespeicherter Fassung, Mit Zwischenablage; jede Beschriftung sagt „Compare with …“, das Icon allein reicht nicht (Tim) | beschlossen |
+| Ansicht | Vergleichen | Mit Datei vergleichen, Mit Tab vergleichen (groß), Mit gespeicherter Fassung, Mit letztem Commit, Mit Zwischenablage; jede Beschriftung sagt „Compare with …“, das Icon allein reicht nicht (Tim) | beschlossen („Mit letztem Commit“ mit Git, M21, 9. Dezember 2026) |
 | Kodierung | Zeichensatz | aktueller Zeichensatz (groß), öffnet „Neu öffnen mit …“ (nur für eine Datei auf der Platte) und „Speichern mit …“, wie in der Statusleiste | beschlossen |
 | Kodierung | Zeilenende | aktuelles Zeilenende (groß), öffnet dieselbe Auswahl wie die Statusleiste; Umwandeln ist ein Undo-Schritt | beschlossen |
 | Kodierung | Einrückung | Leerzeichen, Tabs, Breite | beschlossen |
@@ -182,6 +182,7 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 - **Seite:** gegenüber der Tab-Spalte. Tabs oben oder rechts: Baum links. Tabs links: Baum rechts. Baum und Tabs teilen sich nie eine Spalte.
 - **Kopf:** Ordnername (Schrift 600) und ein ×-Knopf (28 px), der den Baum ausblendet.
 - **Zeilen:** 14 px Einzug je Ebene. Ordner mit Pfeil (zu ›, auf ⌄; 16 px) und Schrift 500; Dateien in Schrift 400 ohne Pfeil, dessen Platz frei bleibt, damit die Namen einer Ebene bündig stehen. Ordner, die nicht gelesen werden können, gedämpft. Reihenfolge: Ordner zuerst, dann Dateien, je nach Name ohne Groß-/Kleinschreibung.
+- **Git:** Liegt der Ordner in einem Git-Repository, steht rechts in der Zeile einer geänderten Datei ein Buchstabe in der Farbe ihrer Art (M21): `M` geändert und `R` umbenannt in `diff.changed_mark`, `A` neu im Index und `U` nicht verfolgt in `diff.added_mark`, `D` gelöscht und `!` Konflikt in `diff.removed_mark`. Ein Ordner, in dem etwas geändert ist, trägt dort einen Punkt `•` in `diff.changed_mark`. Der Name selbst behält seine Farbe; den Zustand trägt der Buchstabe, damit er nicht nur an der Farbe hängt. Der Stand kommt von `git status` im Hintergrund, wenn der Baum erscheint, das Fenster den Fokus bekommt, gespeichert wird und Git selbst etwas ändert (Commit, Checkout; beobachtet wird dafür der Ordner `.git`, solange der Baum zu sehen ist). Ohne `git` auf dem Rechner oder außerhalb eines Repositorys gibt es keine Buchstaben und keine Meldung.
 - **Was fehlt:** was `.gitignore` (in einem Repository) oder `.ignore` ausschließt, und die Ordner der Versionsverwaltung. Versteckte Dateien wie `.gitignore` oder `.github` stehen im Baum, wie in anderen Editoren.
 - **Ein- und ausblenden:** Ansicht › Bereiche › Dateibaum (Schalter) oder Strg+B, je Fenster; der Zustand bleibt in der Sitzung. Nach Datei › Ordner öffnen ist der Baum offen. Ohne Ordner fragen Schalter und Strg+B nach einem Ordner. Standard: kein Ordner, also kein Baum.
 - **Lesen:** Ein Ordner wird erst gelesen, wenn er aufgeklappt wird (eine Ebene, im Hintergrund); bis dahin steht „Reading …“. Was auf der Platte dazukommt, verschwindet oder umbenannt wird, erscheint nach 150 ms Ruhe von selbst. Beobachtet werden nur die sichtbaren Ordner, jeder für sich und nicht rekursiv. Ausgeblendet beobachtet der Baum nichts; beim Einblenden liest er die sichtbaren Ordner neu.
@@ -194,7 +195,8 @@ Eine gemeinsame Bildsprache, damit es eine Art Liste ist und nicht drei:
 - **Liste:** bis zu 12 Zeilen (in einem niedrigen Fenster weniger, mindestens 3), höchstens 100 Vorschläge. Je Zeile der Dateiname (Schrift 500) und dahinter der Ordner relativ zum geöffneten Ordner, gedämpft; gefundene Buchstaben in beiden hervorgehoben. Pfeil auf/ab und Bild auf/ab wählen, Enter oder Klick öffnet, die Karte schließt sich.
 - **Rangfolge** (`rank_matches` im Kern): Die Buchstaben müssen in dieser Reihenfolge vorkommen, Lücken sind erlaubt; durch Leerzeichen getrennte Wörter in beliebiger Reihenfolge. Vorne liegt, was am Anfang eines Pfadteils oder Worts trifft, was zusammenhängend trifft und wessen Wort ganz im Dateinamen steht; bei Gleichstand der kürzere Pfad. Ohne Suchtext stehen die zuletzt geöffneten Dateien des Ordners oben, danach alle Dateien in der Reihenfolge des Ordners.
 - **Dateiliste:** Beim ersten Öffnen wird der Ordner im Hintergrund durchlaufen (Regeln wie im Baum); im Feld steht so lange „Listing …“. Bei jedem weiteren Öffnen erscheint sofort die vorige Liste, und der Ordner wird im Hintergrund erneut durchlaufen; hat sich etwas geändert, wird neu sortiert. Ein anderer Ordner bricht das Durchlaufen ab. Bei mehr als 100 000 Dateien wird in den ersten 100 000 gesucht, ein Hinweis sagt das.
-- **Ohne Ordner** bietet die Karte die zuletzt geöffneten Dateien an; gibt es keine, sagt ein Satz, dass hier mit einem Ordner dessen Dateien stünden.
+- **Ohne Ordner** bietet die Karte die zuletzt geöffneten Dateien an; gibt es keine, sagt ein Satz, dass hier mit einem Ordner dessen Dateien stünden. Kopien von Dateien auf einem Server stehen dort mit ihrem Namen `ssh://…`.
+- **Server:** Beginnt der Suchtext mit `ssh://` oder `sftp://`, sagt ein gedämpfter Satz unter dem Feld, was Enter tut („Enter fetches nginx.conf from server with sftp, using your SSH keys or agent.“), oder was am Namen fehlt („Type ssh://[user@]server/path/to/file: the server is missing.“). Enter öffnet dann die Datei vom Server statt eines Vorschlags. Der Platzhalter im leeren Feld nennt die Möglichkeit („Go to a recent file, or ssh://server/path“).
 
 ### In Dateien suchen
 
@@ -220,6 +222,7 @@ Die Tastatur gehört genau einem von vier Orten: dem Text, dem Dateibaum, der Ka
 - **Auswahl:** `editor.selection`; Syntaxfarben bleiben in der Auswahl erhalten.
 - **Suchtreffer:** `editor.find_match` als Fläche mit 4 px Radius, der aktuelle Treffer zusätzlich mit 1,5-px-Rand in `editor.cursor`.
 - **Unsichtbare Zeichen:** `·` für Leerzeichen, `→` für Tab, `LF`/`CRLF`/`CR` als kleines Kürzel am Zeilenende, alles in `editor.whitespace`.
+- **Git-Änderungen** (M21): 7 px rechts der Zeilennummern ein 3 px breiter Strich neben jeder Zeile, die sich seit dem letzten Commit geändert hat: durchgehend in `diff.added_mark` für neue Zeilen, gestrichelt (3 px Strich, 2 px Lücke) in `diff.changed_mark` für geänderte, und wo Zeilen entfernt wurden ein kurzer Querbalken (7 × 4 px) in `diff.removed_mark` auf der Grenze zwischen den Zeilen davor und danach. Strich und Strichelung unterscheiden neu und geändert auch ohne Farbe. Siehe „Git“.
 
 ### Suchleiste
 
@@ -269,6 +272,30 @@ Werkzeuge › Bytes › Hex editor (KeyTip H, ohne Tastenkürzel) zeigt statt de
 
 Auf Xvfb geprüft (5. Dezember 2026, Software-Renderer, Theme Dunkel): Binärdatei mit Knopf, Farben der Rollen, Rad, Pfeil runter, Strg+Ende, Ziehen der Scrollleiste in einer 100-MB-Datei, ungespeicherter Text („as saving would write them“), Strg+S aus der Hex-Ansicht, × zurück zum Text, Knopf im Menüband ein- und ausgeschaltet.
 
+## Git
+
+Gebaut mit M21 (9. Dezember 2026). Strax zeigt, was sich seit dem letzten Commit geändert hat, und vergleicht damit; committen, Zweige wechseln oder pushen kann es nicht, das bleibt bei Git und anderen Programmen (Nicht-Ziel: keine IDE).
+
+- **Was es braucht:** das Programm `git` im `PATH` (unter macOS das von Xcode bzw. den Command Line Tools; der Platzhalter `/usr/bin/git` zählt nur, wenn `xcode-select -p` einen Ordner nennt, sonst bietet macOS die Installation an). Ohne `git` oder außerhalb eines Repositorys ist alles wie vorher, ohne Meldung.
+- **Am Rand:** die Striche neben den Zeilennummern (siehe „Editor-Fläche“). Sie folgen dem Tippen: Der Vergleich des Textes mit dem Stand im Commit läuft nach jeder Änderung in einem eigenen Thread, mit Zeitlimit 250 ms (danach grob wie in der Vergleichsansicht). Nur der aktive Tab eines Fensters hält seine Striche aktuell.
+- **Im Dateibaum:** Buchstaben und Punkte (siehe „Dateibaum“).
+- **Vergleichen:** Ansicht › Vergleichen › „Compare with last commit“ (KeyTip M) öffnet die Vergleichsansicht mit dem Stand im Commit links („name (last commit)“, eine eigene Seite wie die gespeicherte Fassung) und dem Tab rechts. Der Knopf ist aktiv, wenn die Datei im letzten Commit steht.
+- **Wann gelesen wird:** Den Stand im Commit liest `git cat-file` neu, wenn der Tab eine andere Datei oder einen anderen Zeichensatz zeigt, nach dem Speichern, wenn das Fenster den Fokus bekommt und, solange der Dateibaum zu sehen ist, wenn sich der Ordner `.git` ändert. `git status` für den Baum ebenso. Alles läuft in eigenen Threads mit `--no-optional-locks`, damit Strax nie eine Sperre in einem Repository hinterlässt, in dem gerade jemand committet; je Tab und Baum ist höchstens ein Lesen unterwegs. Dateien über 16 MiB im Commit bekommen keine Striche.
+- **Startzeit:** Vor dem ersten Bild läuft kein `git`.
+
+## Dateien auf einem Server
+
+Gebaut mit M22 (9. Dezember 2026). Eine Datei auf einem anderen Rechner wird über SSH geholt, hier bearbeitet und beim Speichern zurückgeschickt (`docs/KONZEPT-LANG.md`, „Fall 2“). Kein entfernter Dateibaum, keine Suche auf dem Server, kein Terminal dort.
+
+- **Name:** `ssh://[user@]server[:port]/pfad/datei`; `ssh://server/~/notizen.md` liegt im Home-Ordner auf dem Server. `sftp://` ist dasselbe. `server` ist ein Rechnername, eine IP-Adresse (IPv6 in eckigen Klammern) oder ein `Host` aus `~/.ssh/config`. Leerzeichen und andere Zeichen dürfen als `%20` usw. stehen.
+- **Öffnen:** auf der Befehlszeile (`strax ssh://server/etc/hosts`, auch an ein laufendes Strax), in Schnell öffnen durch Tippen des Namens, mit Menü › Vom Server öffnen … (öffnet Schnell öffnen mit `ssh://` im Feld, der Cursor dahinter) und über Zuletzt geöffnet.
+- **Anmelden:** macht das `sftp` von OpenSSH mit der Konfiguration des Benutzers: `~/.ssh/config`, Schlüssel, Agent, Jump-Hosts. Strax fragt nie nach einem Passwort oder einem Host-Schlüssel; `sftp` läuft ohne Terminal im Batch-Modus. Scheitert es, sagt die Meldung warum und was hilft: „server is not a known server yet. Connect once with "ssh server" in a terminal and confirm its key.“, „server did not accept the sign-in. Strax signs in with your SSH keys or the SSH agent, not with a password.“, „Server server not found.“, „server did not answer.“; sonst die letzte Zeile von `sftp`.
+- **Laden:** Der Tab zeigt „Fetching nginx.conf from server …“, bis die Datei da ist (höchstens 15 s, bis der Server antwortet). Sie liegt dann als Kopie im Datenordner von Strax (`remote/<user@server:port>/…`, mit `~` für den Home-Ordner; Zeichen, die ein Dateiname auf einem der Systeme nicht haben darf, als `%`-Folge) und wird wie jede Datei geöffnet: Zeichensatz, Zeilenenden, Syntax, Wiederherstellung. Ein Tab aus der letzten Sitzung holt seine Datei erst nach dem ersten Bild. Ist der Server nicht erreichbar, zeigt der Tab die Kopie vom letzten Mal mit dem Hinweis „Not fetched from server: … This is the copy from the last time.“; gibt es keine, steht der Grund an Stelle des Textes.
+- **Speichern:** Strg+S schreibt die Kopie und schickt sie im Hintergrund zurück; die Meldung „Sending to server …“ steht so lange über der Statusleiste. Die Datei auf dem Server wird an Ort und Stelle überschrieben, wie `sftp put` es tut; Besitzer und Rechte bleiben. Scheitert das Senden, sagt die Meldung „Saved here, but not on server: … Save again to send it.“, der Tab zählt als ungespeichert (`●`), und Schließen oder Beenden fragt. Bis eine Kopie angekommen ist, liegt neben ihr eine Marke (`remote-unsent/`); eine markierte Kopie wird beim Öffnen nicht überschrieben, sondern mit „This copy was saved but has not reached server yet. Save again to send it.“ gezeigt. Es läuft höchstens ein Senden je Tab; wer währenddessen wieder speichert, schickt danach noch einmal.
+- **Namen in der Oberfläche:** Der Tab heißt wie die Datei. Die Statusleiste zeigt Server und Ordner („server:/etc/nginx / **nginx.conf**“), die Kopfzeile und Zuletzt geöffnet kürzer („server:…/nginx“).
+- **Schließen:** Die Kopie eines geschlossenen Tabs wird gelöscht, sobald nichts mehr zu senden ist.
+- **Startzeit:** Vor dem ersten Bild entsteht keine Verbindung; das Programm `sftp` wird erst beim ersten Laden gesucht.
+
 ## Vergleichsansicht
 
 Gestaltet mit M13 (3. Dezember 2026). Ein Vergleich ist ein Tab wie jeder andere, kein eigenes Fenster und kein Modus des Editors.
@@ -312,7 +339,7 @@ Gestaltet mit M13 (3. Dezember 2026). Ein Vergleich ist ein Tab wie jeder andere
 ## Statusleiste
 
 - 40 px hoch, Fläche `ui.chrome`, 1-px-Linie oben, Schrift 13,5 px in `ui.text_muted`.
-- Links: Ordner / **Dateiname** des aktiven Tabs.
+- Links: Ordner / **Dateiname** des aktiven Tabs; bei einer Datei auf einem Server Server und Pfad des Ordners („server:/etc/nginx / **nginx.conf**“).
 - Rechts, Reihenfolge wie im Konzept: Position (`Zeile 15, Spalte 9` bzw. `3 Auswahlen`) · Sprache · Einrückung · Zeichensatz · Zeilenende · Zoom (nur wenn nicht 100 %).
 - Jedes Feld ist ein flacher Knopf (32 px hoch, 8 px Radius) und öffnet seine Auswahl. Die Sprache hebt sich als Chip ab (`accent.soft` / `accent.strong`).
 - Ein geratener Zeichensatz erscheint als „Windows-1252 (geraten)“; „Gemischt“ bei gemischten Zeilenenden in `syntax.number` (orange), damit es auffällt.
@@ -479,8 +506,11 @@ Im hohen Kontrast haben auch inaktive Tabs und Knöpfe einen 1-px-Rand in `ui.bo
 | `diff.added_char` | `#B8E8C8` | `#2A5A3C` | `#005A27` |
 | `diff.removed_char` | `#F7C1C1` | `#6A2C30` | `#6B0000` |
 | `diff.changed_char` | `#FFE08A` | `#5E4C14` | `#5C4D00` |
+| `diff.added_mark` | `#2B9A55` | `#4CB874` | `#3FDB7A` |
+| `diff.removed_mark` | `#D1353F` | `#E5545C` | `#FF6B6B` |
+| `diff.changed_mark` | `#B07800` | `#D9A633` | `#FFD23F` |
 
-Hinzugefügt und entfernt unterscheiden sich zusätzlich durch ein Zeichen am Rand (`+`, `−`), nicht nur durch die Farbe.
+Hinzugefügt und entfernt unterscheiden sich zusätzlich durch ein Zeichen am Rand (`+`, `−`), nicht nur durch die Farbe. Die drei `*_mark` (M21) sind die Striche für Git-Änderungen am Rand und die Buchstaben im Dateibaum; sie sind kräftiger als die Zeichenfarben, weil ein 3 px schmaler Strich auf dem Editor-Hintergrund zu sehen sein muss. In den mitgelieferten Themes kommen sie aus Grün, Rot und Gelb des jeweiligen Themes, aufgehellt oder abgedunkelt bis 3:1 auf dem Hintergrund.
 
 ### Kontrastregeln
 
@@ -500,6 +530,7 @@ Gerechnet nach WCAG 2.x (relative Leuchtdichte), Werte vom 4. Dezember 2026 (bla
 | `accent.strong` auf `accent.soft` (Ziel ≥ 4,5, HK ≥ 7) | 6,59 | 8,05 | 11,5 |
 | `accent` auf `ui.chrome`, Logo und Fokus (Ziel ≥ 3) | 4,52 | 6,27 | 14,5 |
 | Cursor auf Hintergrund (Ziel ≥ 3) | 5,01 | 6,82 | 14,5 |
+| Git-Markierungen auf Hintergrund und `ui.chrome` (Ziel ≥ 3) | ≥ 3,23 | ≥ 4,51 | ≥ 7,57 |
 
 Die Kriterien aus dem Konzept (hoher Kontrast ≥ 7:1 für Text) sind damit erfüllt. Der Kern-Test `built_in_themes_keep_the_contrast_rules` (`crates/strax-core/tests/themes.rs`) rechnet diese Regeln aus den eingebauten Themes nach; `light_and_dark_take_their_accent_from_the_logo_blue` hält Akzent und Cursor im Farbton des Logos.
 
@@ -677,6 +708,17 @@ Menü, Kontextmenüs, Tab-Liste bei vielen Tabs, Auswahl-Popups der Statusleiste
   - Kein waagrechtes Scrollen: Bei sehr großer Schrift oder schmalem Fenster ist die ASCII-Spalte abgeschnitten.
   - Kein Tastenkürzel; ob Hex eines braucht, entscheidet Tim nach Prüfschritt 19.
   - Die Hex-Ansicht kommt nach einem Neustart nicht wieder; der Tab zeigt dann seinen Text bzw. die Karte der Binärdatei.
+- **Git** (Stand M21):
+  - Nur der aktive Tab eines Fensters hält seine Striche aktuell; ein Tab im Hintergrund holt sie nach, wenn er nach vorn kommt.
+  - Ohne sichtbaren Dateibaum merkt Strax einen Commit aus einem anderen Programm erst, wenn das Fenster den Fokus bekommt oder gespeichert wird; mit Commits aus dem eingebauten Terminal also erst beim nächsten Speichern oder Fokuswechsel.
+  - Kein Tooltip an den Buchstaben im Baum und kein Klick auf einen Strich am Rand, der den alten Stand zeigt; dafür gibt es „Compare with last commit“.
+  - Submodule zählen nur mit ihrem eigenen Commit, nicht mit Änderungen darin (`--ignore-submodules=dirty`).
+- **Dateien auf einem Server** (Stand M22):
+  - Ändert jemand die Datei auf dem Server, während sie in Strax offen ist, überschreibt Speichern seine Änderung ohne Frage; Strax vergleicht vor dem Senden nicht.
+  - Kein Passwort: Wer sich nur mit Passwort anmelden kann, braucht einen Schlüssel oder den Agent. Ein Dialog dafür müsste ein Terminal für `ssh` nachbauen.
+  - Die Kopien liegen unverschlüsselt im Datenordner, solange der Tab offen ist oder eine Kopie noch zu senden ist; bei Dateien mit Geheimnissen (etwa `.env`) bleibt dort eine Kopie, bis der Tab schließt.
+  - Unter Windows und macOS nur übersetzt, nicht mit einem echten Server geprüft (Prüfschritt 21). Unter Windows braucht es das OpenSSH der Windows-Features (`C:\Windows\System32\OpenSSH\sftp.exe`), das seit Windows 10 1809 meist installiert ist.
+  - Kein Öffnen-Dialog für den Server und kein entfernter Dateibaum; den Pfad muss man kennen.
 - **Schriften:** entschieden (3. Dezember 2026): JetBrains Mono wird mitgeliefert; die Oberfläche nutzt die Systemschrift, gefunden über feste Pfade je Plattform ohne Suche.
 
 ## Prüfschritte für Tim
@@ -702,3 +744,5 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 17. Schrift mit dem GPU-Renderer (`renderer = "gpu"`) unter Windows und macOS gegen Software (`renderer = "software"`, nur zum Vergleich): Ist sie jetzt gleich kräftig? Seit dem 4. Dezember 2026 mischt wgpu die Farben wie tiny-skia (`web-colors`, `docs/DEPENDENCIES.md`); auf Xvfb ist die Textfläche pixelgleich, auf echter Hardware ungeprüft.
 18. Terminal (Strg+J) unter Windows mit PowerShell und `cmd`, unter macOS mit zsh und unter Linux mit bash oder fish, je in Hell und Dunkel: Startet es im Ordner der Datei, ein neuer Tab im Home-Verzeichnis? Fühlt sich Tippen sofort an, auch wenn im Terminal gerade viel Ausgabe läuft? Passen die 16 Grundfarben zum Theme (`ls --color`, `git diff`, `git log --graph`)? vim, less und htop öffnen, Fenster dabei größer und kleiner ziehen und die Trennlinie verschieben. Strg+C bricht ab, Strg+R sucht im Verlauf, Esc geht an vim. Kopieren mit Strg+Umschalt+C, Einfügen mehrerer Zeilen mit Strg+Umschalt+V (bzw. Cmd+C/V): Führt die Shell das Eingefügte erst nach Enter aus? AltGr-Zeichen (`@`, `{`, `\` auf deutscher Tastatur) und ein Eingabemethoden-Zeichen (etwa ´ + e) tippen. Unter Windows: Schließt das Schließen des Tabs auch eine laufende `ping -t`? Über Remote Desktop: bleibt die Ausgabe flüssig?
 19. Hex-Ansicht (Werkzeuge › Bytes › Hex editor) unter Windows, macOS und Linux, je in Hell, Dunkel und hohem Kontrast, mit einer echten Binärdatei (ein Bild, eine `.exe`, ein ZIP) und einer großen Logdatei: Öffnet die Binärdatei mit der Karte und „Show as hex“, und ist die Karte ruhig genug? Sind Versatz, Null-Bytes, Steuerzeichen (rot, `syntax.tag`), hohe Bytes (`syntax.number`) und Tab/LF/CR (`syntax.keyword`) auf einen Blick auseinanderzuhalten, oder ist es zu bunt? Scrollen mit Rad und Touchpad, Bild auf/ab, Strg+Ende, den Griff der Scrollleiste in der großen Datei ziehen: Fühlt es sich sofort an, und ist der 6 px schmale Griff gut genug zu treffen? Eine Datei bearbeiten, dann Hex einschalten: Steht „as saving would write them“, und stimmen die Bytes nach „Save with“ in UTF-16? Bearbeiten: in einer Kopie einer Binärdatei auf der Hex-Seite ein paar Bytes überschreiben, mit Tab auf die ASCII-Seite wechseln und Text tippen, mit Einfg einfügen, mit Entf und Rücktaste löschen, ans Ende anhängen, Strg+Z/Strg+Y; ist der Cursor auf beiden Seiten gut zu sehen, und trifft ein Klick das gemeinte Byte? Strg+S, dann die Datei mit einem anderen Programm prüfen. Markieren mit Umschalt+Pfeilen und durch Ziehen, auch über den unteren Rand hinaus: Ist das Band auf beiden Seiten gut zu sehen, und stört es den Cursor? Strg+C auf der Hex- und auf der ASCII-Seite, jeweils in einen anderen Editor einfügen; Hex-Ziffern aus einem anderen Programm mit Strg+V einfügen, dann Text auf der ASCII-Seite; Text auf der Hex-Seite einfügen: Ist die Meldung im Kopf verständlich? Strg+F mit „0x“ ein und aus, F3 bis zum Umlauf, Umschalt+F3 zurück: Sagt das Feld genug, und findet die Suche in der großen Datei schnell genug? In einer Textdatei ein Byte ändern und die Ansicht schließen: steht die Änderung im Text? Ein ungültiges Byte (etwa `ff` in UTF-8) eintippen und schließen: kommt die Frage? Beenden mit geänderter Binärdatei: kommt die Frage? Braucht Hex ein Tastenkürzel? Über Remote Desktop: bleibt das Scrollen flüssig?
+20. Git (M21) in einem echten Repository, unter Windows, macOS und Linux, je in Hell, Dunkel und hohem Kontrast: eine Datei ändern, Zeilen einfügen, ändern und löschen. Sind die drei Striche am Rand (durchgehend grün, gestrichelt gelb, roter Querbalken) auf einen Blick auseinanderzuhalten, und stören sie neben den Zeilennummern? Folgen sie dem Tippen ohne Flackern? Im Dateibaum: Sind `M`, `A`, `U`, `D` und der Punkt am Ordner gut zu lesen, ohne dass der Baum unruhig wird? Im Terminal oder einem anderen Programm committen, dann zurück ins Fenster: verschwinden Striche und Buchstaben? Ansicht › Vergleichen › „Compare with last commit“: Ist die linke Seite der Stand im Commit, auch bei einer Datei in UTF-16 oder Windows-1252? Unter macOS ohne installierte Command Line Tools: keine Rückfrage zum Installieren, kein Fehler.
+21. Dateien auf einem Server (M22), unter Windows (OpenSSH aus den Windows-Features), macOS und Linux, mit einem Server aus `~/.ssh/config` und einem mit Agent: `strax ssh://server/etc/hosts`, dann in Schnell öffnen `ssh://server/~/…` tippen und über Menü › Open from server … öffnen. Steht „Fetching …“, bis die Datei da ist, und erscheint sie mit richtigem Zeichensatz und Zeilenende? Ändern, Strg+S: Kommt „Sending to …“ und verschwindet wieder, und ist die Datei auf dem Server danach geändert, mit Besitzer und Rechten wie vorher? Netzwerk trennen, speichern: Ist die Meldung verständlich, kommt beim Schließen die Frage? Wieder verbinden, speichern: geht es durch? Einen Server, dessen Host-Schlüssel noch fehlt, und einen, der nur Passwörter annimmt: Sagen die Meldungen, was zu tun ist? Mit einem Server, der nicht antwortet (15 s), Strax mit diesem Tab neu starten: Erscheint das Fenster sofort, und reagieren Dateibaum und Menü während des Wartens? Zuletzt geöffnet: Stehen die Server-Dateien mit Server und Ordner da, und öffnen sie wieder?

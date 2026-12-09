@@ -6,7 +6,7 @@ Stand: 5. Dezember 2026. Ausführliche Fassung: `docs/KONZEPT-LANG.md`.
 
 Ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aussieht und auf Windows, macOS und Linux läuft. Schlank wie Notepad++, aber zeitgemäß. Open Source (MIT), kostenlos.
 
-**Strax ist:** ein Werkzeug zum schnellen Ansehen und Bearbeiten einzelner Dateien und kleiner Ordner; schlicht und ruhig in der Optik, bedient über ein Menüband (Design: `docs/DESIGN.md`); erweiterbar durch wenige, eng begrenzte Extensions (Hex, Git, SSH).
+**Strax ist:** ein Werkzeug zum schnellen Ansehen und Bearbeiten einzelner Dateien und kleiner Ordner; schlicht und ruhig in der Optik, bedient über ein Menüband (Design: `docs/DESIGN.md`); erweiterbar durch wenige, eng begrenzte Extensions (Hex). Git und SSH sind eingebaut und nutzen `git` und `sftp` des Systems (9. Dezember 2026).
 
 **Strax wird nie:** IDE, KI-Editor, LSP-Host, Plattform mit Marktplatz.
 
@@ -36,7 +36,7 @@ Ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aussieht und 
 ## Remote und VMs
 
 1. **Strax läuft in VM / über RDP/VNC:** Erkennung emulierter GPUs (llvmpipe, WARP) und Remote-Sitzungen → Software-Renderer; nur geänderte Bereiche neu zeichnen (Damage Tracking); Remote-Modus ohne Animationen, ohne weiches Scrollen, ohne Cursor-Blinken.
-2. **Dateien auf einem Server:** optionale SSH/SFTP-Extension (`strax ssh://server/pfad`), nutzt `~/.ssh/config`. Kein Server-Agent wie bei VS Code/Zed. WSL-Pfade sind normale Pfade.
+2. **Dateien auf einem Server:** optional über SSH/SFTP (`strax ssh://server/pfad`), nutzt `~/.ssh/config`; gebaut mit dem `sftp` von OpenSSH statt als Extension. Kein Server-Agent wie bei VS Code/Zed. WSL-Pfade sind normale Pfade.
 
 ## Technik-Stack
 
@@ -56,9 +56,9 @@ Ein Texteditor, der beim Öffnen einer Datei sofort da ist, modern aussieht und 
 | Einstellungen, Themes | toml + serde |
 | Konfigordner | etcetera (nicht `dirs`: bringt MPL-2.0 mit) |
 | Dateibeobachtung | notify |
-| Git (Extension) | gix |
-| SSH (Extension) | russh |
-| Extensions | WebAssembly (Laufzeit offen: wasmtime oder wasmi) |
+| Git | `git` des Systems (geplant war gix als Extension) |
+| SSH | `sftp` von OpenSSH (geplant war russh als Extension) |
+| Extensions | WebAssembly mit wasmtime und Winch |
 
 Verworfen: Java/JavaFX (JVM-Start), Electron/Tauri (Browser im Hintergrund), GPUI (kein Software-Fallback). Risiko: iced vor 1.0 → Kern kennt iced nicht.
 
@@ -127,11 +127,12 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 - Zeilenumbruch und abschaltbare Zeilennummern (3. Dezember 2026): nicht freigegeben, entfallen
 - Schrift (3. Dezember 2026): JetBrains Mono (OFL-1.1) wird mitgeliefert; vor dem ersten Bild werden keine Systemschriften durchsucht (Patch an iced_graphics), Begründung in `docs/SPIKE-REPORT.md`
 - Terminal (5. Dezember 2026): kein Nicht-Ziel mehr; für Entwickler sinnvoll, darf keine Startzeit kosten. Umgesetzt mit M17 als Terminal je Tab, nativ (Begründung in `GOAL.md`)
+- Wasm-Laufzeit (5. Dezember 2026): wasmtime mit Winch, wie für die Grammatiken
+- Git und SSH (9. Dezember 2026): in der App mit `git` und `sftp` des Systems statt als Extensions mit gix und russh: null Bytes, die ganze SSH-Konfiguration des Nutzers, Sicherheitsupdates mit dem System. Begründung in `GOAL.md` (M21, M22) und `docs/KONZEPT-LANG.md`
 - Titelleiste (4. Dezember 2026): eigene; die Kopfzeile mit den Menüband-Reitern ist die Titelleiste, unter macOS mit der Ampel des Systems. Grenzen in `docs/DESIGN.md`, „Eigene Titelleiste“
 
 ## Offen
 
 - Startzeit und GPU-Start (DirectX 12, Metal) unter Windows und macOS: noch nicht gemessen, Anleitung in `docs/SPIKE-REPORT.md`, „Prüfanleitung für Tim“
-- Wasm-Laufzeit für Extensions (Phase 2): wasmtime ist für die Syntax-Grammatiken schon im Programm, wasmi wäre eine zweite Laufzeit
 
 Beantwortet hat der Spike (`docs/SPIKE-REPORT.md`): iced trägt die 150 ms unter Linux, eine Übergabe von CPU zu GPU entfällt, vor dem ersten Bild wird nur die Editorschrift geladen.
