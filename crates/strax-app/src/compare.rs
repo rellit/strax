@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use ropey::Rope;
 use strax_core::{
     Cancelled, DiffOptions, Document, Hunk, LineDiff, Whitespace, diff_inline, diff_lines,
+    split_lines,
 };
 
 /// How long the thread waits after a change while typing before it
@@ -409,34 +410,6 @@ impl CompareOptions {
             deadline,
         }
     }
-}
-
-/// The lines of a text without their endings (LF, CRLF or CR), as many as
-/// the rope counts.
-pub fn split_lines(text: &str) -> Vec<&str> {
-    let bytes = text.as_bytes();
-    let mut lines = Vec::new();
-    let mut start = 0;
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'\n' => {
-                lines.push(&text[start..index]);
-                start = index + 1;
-            }
-            b'\r' => {
-                lines.push(&text[start..index]);
-                if bytes.get(index + 1) == Some(&b'\n') {
-                    index += 1;
-                }
-                start = index + 1;
-            }
-            _ => {}
-        }
-        index += 1;
-    }
-    lines.push(&text[start..]);
-    lines
 }
 
 /// The changed words and characters of changed lines, in char columns,

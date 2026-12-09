@@ -10,9 +10,9 @@ use std::time::Duration;
 use ropey::Rope;
 use strax_app::compare::{
     Alignment, CompareOptions, DiffRequest, DiffWorker, Gaps, HunkKind, InlineMarks, LineKind, Row,
-    Side, TextVersion, notice, split_lines,
+    Side, TextVersion, notice,
 };
-use strax_core::{Document, Hunk, LineDiff, Loaded, Whitespace};
+use strax_core::{Document, Hunk, LineDiff, Loaded, Whitespace, split_lines};
 
 fn hunk(a: Range<usize>, b: Range<usize>) -> Hunk {
     Hunk { a, b }

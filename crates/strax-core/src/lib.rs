@@ -21,6 +21,7 @@ pub mod extension;
 mod folder;
 mod folder_search;
 mod fuzzy;
+mod git;
 mod grapheme;
 mod hex_text;
 mod history;
@@ -28,6 +29,7 @@ mod indent;
 mod invisibles;
 mod io;
 mod language;
+mod line_changes;
 mod line_ending;
 mod lines;
 mod macros;
@@ -61,6 +63,7 @@ pub use encoding::{
 pub use folder::{FileList, FolderEntry, folder_entries, list_files};
 pub use folder_search::{FileMatch, FolderSearchSummary, search_folder};
 pub use fuzzy::{FuzzyMatch, fuzzy_match, rank_matches};
+pub use git::{BatchAnswer, FileState, GitStatus};
 pub use hex_text::{HexError, format_hex, parse_hex, printable_ascii};
 pub use indent::Indentation;
 pub use invisibles::{InvisibleKind, InvisibleMarker, box_label, describe_char, invisible_markers};
@@ -68,6 +71,7 @@ pub use io::{
     SaveError, SaveSnapshot, UnmappableChar, write_file_atomically, write_file_atomically_with,
 };
 pub use language::{CommentTokens, Context, Language, Scope};
+pub use line_changes::{LineChange, LineChangeKind, line_changes, split_lines};
 pub use line_ending::{LineEnding, LineEndingStats};
 pub use lines::{Case, parse_go_to};
 pub use macros::{Macro, MacroRecorder};
