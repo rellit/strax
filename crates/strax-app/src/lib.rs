@@ -18,6 +18,7 @@ pub mod loader;
 pub mod logo;
 pub mod paths;
 pub mod persist;
+pub mod program;
 pub mod quick_open;
 pub mod random;
 pub mod recovery;

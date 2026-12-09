@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use iced::futures::channel::oneshot;
 use iced::{Task, window};
 
+use strax_app::program;
 use strax_app::update::{
     self, AUR_HELPERS, Check, Downloader, Facts, Install, Plan, Release, Source, UpdateError,
     Version,
@@ -425,7 +426,7 @@ impl App {
 fn run_aur_helper(package: &str) -> Phase {
     let Some(helper) = AUR_HELPERS
         .iter()
-        .find(|helper| update::find_program(helper).is_some())
+        .find(|helper| program::find_program(helper).is_some())
     else {
         return Phase::Failed(format!(
             "No AUR helper (paru, yay, pikaur, trizen) was found. Update {package} as you installed it."
@@ -436,7 +437,7 @@ fn run_aur_helper(package: &str) -> Phase {
     let terminals = update::terminal_candidates(std::env::var_os("TERMINAL"));
     for terminal in terminals {
         let program = terminal.split_whitespace().next().unwrap_or_default();
-        if update::find_program(program).is_none() && !std::path::Path::new(program).is_file() {
+        if program::find_program(program).is_none() && !std::path::Path::new(program).is_file() {
             continue;
         }
         let line = update::terminal_command(program, &shell);

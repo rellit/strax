@@ -18,8 +18,8 @@ use std::fmt;
 
 pub use changes::{Block, Changes, Section};
 pub use fetch::{
-    Downloader, download_checked, find_program, installer_command, open_command,
-    put_appimage_in_place, sha256, spawn,
+    Downloader, download_checked, installer_command, open_command, put_appimage_in_place, sha256,
+    spawn,
 };
 pub use install::{
     AUR_HELPERS, Facts, Install, Plan, System, appimage_target, aur_command, pacman_package_name,
