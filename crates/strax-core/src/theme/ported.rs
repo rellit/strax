@@ -378,6 +378,9 @@ impl Source {
                 added_char: background.mix(green, 0.3),
                 removed_char: background.mix(red, 0.3),
                 changed_char: background.mix(yellow, 0.3),
+                added_mark: readable(green, background, 3.0),
+                removed_mark: readable(red, background, 3.0),
+                changed_mark: readable(yellow, background, 3.0),
             },
             syntax: self.syntax,
         }

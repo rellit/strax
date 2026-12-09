@@ -174,6 +174,11 @@ pub struct DiffColors {
     pub added_char: Color,
     pub removed_char: Color,
     pub changed_char: Color,
+    /// Marks beside the line numbers and letters in the file tree for
+    /// lines and files changed since the last commit (Git).
+    pub added_mark: Color,
+    pub removed_mark: Color,
+    pub changed_mark: Color,
 }
 
 /// How one syntax category is drawn.
@@ -296,6 +301,9 @@ const LIGHT: Palette = Palette {
         added_char: Color::rgb(0xB8E8C8),
         removed_char: Color::rgb(0xF7C1C1),
         changed_char: Color::rgb(0xFFE08A),
+        added_mark: Color::rgb(0x2B9A55),
+        removed_mark: Color::rgb(0xD1353F),
+        changed_mark: Color::rgb(0xB07800),
     },
     syntax: [
         0x8E2FB8, 0x0F7B4A, 0x656B7A, 0x2B54C9, 0x0B6C82, 0xB4540A, 0xB4261A, 0x2B54C9,
@@ -338,6 +346,9 @@ const DARK: Palette = Palette {
         added_char: Color::rgb(0x2A5A3C),
         removed_char: Color::rgb(0x6A2C30),
         changed_char: Color::rgb(0x5E4C14),
+        added_mark: Color::rgb(0x4CB874),
+        removed_mark: Color::rgb(0xE5545C),
+        changed_mark: Color::rgb(0xD9A633),
     },
     syntax: [
         0xD19BFF, 0x7FD6A2, 0x8D94A5, 0x8FB3FF, 0x6FD3E8, 0xF5A962, 0xFF8A7A, 0x8FB3FF,
@@ -380,6 +391,9 @@ const HIGH_CONTRAST: Palette = Palette {
         added_char: Color::rgb(0x005A27),
         removed_char: Color::rgb(0x6B0000),
         changed_char: Color::rgb(0x5C4D00),
+        added_mark: Color::rgb(0x3FDB7A),
+        removed_mark: Color::rgb(0xFF6B6B),
+        changed_mark: Color::rgb(0xFFD23F),
     },
     syntax: [
         0xFF9EFF, 0x7CFF9B, 0xC8C8C8, 0x8FD0FF, 0x7FF5FF, 0xFFC266, 0xFF9C8A, 0x8FD0FF,
@@ -477,6 +491,9 @@ const DIFF_KEYS: &[&str] = &[
     "added_char",
     "removed_char",
     "changed_char",
+    "added_mark",
+    "removed_mark",
+    "changed_mark",
 ];
 const FONT_KEYS: &[&str] = &[
     "editor_family",
@@ -869,6 +886,9 @@ impl DiffColors {
             "added_char" => &mut self.added_char,
             "removed_char" => &mut self.removed_char,
             "changed_char" => &mut self.changed_char,
+            "added_mark" => &mut self.added_mark,
+            "removed_mark" => &mut self.removed_mark,
+            "changed_mark" => &mut self.changed_mark,
             _ => return None,
         })
     }

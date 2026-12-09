@@ -840,6 +840,9 @@ fn label(key: ColorKey) -> &'static str {
         ("diff", "added_char") => "Added characters",
         ("diff", "removed_char") => "Removed characters",
         ("diff", "changed_char") => "Changed characters",
+        ("diff", "added_mark") => "Added since commit",
+        ("diff", "removed_mark") => "Removed since commit",
+        ("diff", "changed_mark") => "Changed since commit",
         _ => key.key,
     }
 }

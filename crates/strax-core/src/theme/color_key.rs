@@ -45,7 +45,7 @@ impl ColorKey {
     /// Every colour a theme file can set, in the order of the tables in
     /// docs/DESIGN.md, "Farben". `ui.shadow` is not among them: it is more
     /// than a colour.
-    pub const ALL: [ColorKey; 37] = [
+    pub const ALL: [ColorKey; 40] = [
         key("ui", "chrome"),
         key("ui", "ribbon"),
         key("ui", "border"),
@@ -83,6 +83,9 @@ impl ColorKey {
         key("diff", "added_char"),
         key("diff", "removed_char"),
         key("diff", "changed_char"),
+        key("diff", "added_mark"),
+        key("diff", "removed_mark"),
+        key("diff", "changed_mark"),
     ];
 
     /// The key written as in a theme file, `editor.background`.

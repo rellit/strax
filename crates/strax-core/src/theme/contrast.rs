@@ -49,7 +49,8 @@ impl ContrastRule {
     }
 
     /// Every rule: those of the core test `built_in_themes_keep_the_contrast_
-    /// rules`, plus text on the ribbon and on the colours of a comparison.
+    /// rules`, plus text on the ribbon and on the colours of a comparison,
+    /// and the Git marks on the editor and the chrome.
     pub fn all() -> Vec<ContrastRule> {
         use ContrastGoal::{Shape, Text};
         let key = |path: &str| ColorKey::named(path);
@@ -93,11 +94,23 @@ impl ContrastRule {
             }
         }
         for color in diff {
-            rules.extend(key("editor.foreground").map(|foreground| ContrastRule {
-                foreground,
-                background: *color,
-                goal: Text,
-            }));
+            if color.key.ends_with("_mark") {
+                // Bars beside the line numbers and letters in the file
+                // tree, which stands on the chrome.
+                for background in ["editor.background", "ui.chrome"] {
+                    rules.extend(key(background).map(|background| ContrastRule {
+                        foreground: *color,
+                        background,
+                        goal: Shape,
+                    }));
+                }
+            } else {
+                rules.extend(key("editor.foreground").map(|foreground| ContrastRule {
+                    foreground,
+                    background: *color,
+                    goal: Text,
+                }));
+            }
         }
         rules
     }

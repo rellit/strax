@@ -454,7 +454,7 @@ fn key(path: &str) -> ColorKey {
 
 #[test]
 fn the_editable_colors_are_the_color_keys_of_the_design() {
-    assert_eq!(ColorKey::ALL.len(), 37);
+    assert_eq!(ColorKey::ALL.len(), 40);
     let paths: Vec<String> = ColorKey::ALL.iter().map(ToString::to_string).collect();
     for path in [
         "ui.chrome",
