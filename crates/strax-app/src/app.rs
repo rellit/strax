@@ -18,6 +18,7 @@ mod find_in_files;
 mod folder_bench;
 mod folder_view;
 mod frame_bench;
+mod hex;
 mod keys;
 mod list_card;
 mod look;
@@ -30,6 +31,7 @@ mod settings_dialog;
 mod status_bar;
 mod syntax;
 mod tab_bar;
+mod terminal;
 mod theme_editor;
 mod themes;
 mod update_dialog;
@@ -50,7 +52,7 @@ use iced::{Event, Size, Subscription, Task, Theme, event, mouse, window};
 use strax_app::folders::Folders;
 use strax_app::instance;
 use strax_app::keymap::Action;
-use strax_app::loader::{LoadRequest, LoadResult, new_document};
+use strax_app::loader::{LoadRequest, LoadResult, NotLoaded, new_document};
 use strax_app::recovery;
 use strax_app::remote;
 use strax_app::restore::WindowPlan;
@@ -70,11 +72,13 @@ use self::compare::CompareEvent;
 use self::folder_bench::FolderBench;
 use self::folder_view::FolderEvent;
 use self::frame_bench::FrameBench;
+use self::hex::{Extensions, HexEvent};
 use self::keys::KeyInput;
 use self::look::Look;
 use self::persistence::Persistence;
 use self::settings_dialog::SettingsEvent;
 use self::syntax::SyntaxState;
+use self::terminal::{PanelEvent, Terminals};
 use self::themes::Themes;
 use self::updates::{UpdateEvent, UpdateMessage, Updates};
 use self::window_frame::FrameEvent;
@@ -182,6 +186,10 @@ pub enum Message {
     Syntax(strax_app::syntax_thread::Report),
     /// A check for a new release or its download.
     Update(UpdateMessage),
+    /// A terminal has output to show or its shell ended.
+    Terminal(u64, strax_app::terminal::Event),
+    /// The extension thread opened a view, rendered lines or stopped one.
+    Extension(strax_app::extension_thread::Report),
 }
 
 impl Message {
@@ -211,9 +219,12 @@ impl Message {
                 | Self::ReloadTheme
                 | Self::Shift(_)
                 | Self::Syntax(_)
+                | Self::Terminal(_, strax_app::terminal::Event::Output)
+                | Self::Extension(_)
                 | Self::Window(
                     _,
                     WindowEvent::Editor(EditorEvent::VisibleLines(_))
+                        | WindowEvent::Hex(HexEvent::View(_))
                         | WindowEvent::Search(SearchEvent::Counted(_))
                         | WindowEvent::Compare(
                             CompareEvent::Report(..)
@@ -245,6 +256,10 @@ pub enum WindowEvent {
     Frame(FrameEvent),
     /// The update dialog and the header button.
     Update(UpdateEvent),
+    /// The terminal below the text.
+    Terminal(PanelEvent),
+    /// The hex view in place of the text.
+    Hex(HexEvent),
 }
 
 /// The application state.
@@ -305,6 +320,10 @@ pub struct App {
     folder_bench: Option<FolderBench>,
     /// The syntax thread, once started, and the documents open there.
     syntax: SyntaxState,
+    /// The terminals' events and the height of their panel.
+    terminals: Terminals,
+    /// The extension thread, from the first hex view on.
+    extensions: Extensions,
     /// New releases: the daily check and the installation.
     updates: Updates,
 }
@@ -357,6 +376,8 @@ impl App {
             frame_bench: FrameBench::from_env(),
             folder_bench: FolderBench::from_env(),
             syntax: SyntaxState::default(),
+            terminals: Terminals::default(),
+            extensions: Extensions::default(),
             updates: Updates::default(),
         };
         let mut tasks = vec![
@@ -478,8 +499,11 @@ impl App {
                 Task::none()
             }
             Message::Update(message) => self.on_update_message(message),
+            Message::Terminal(terminal, event) => self.on_terminal_event(terminal, event),
+            Message::Extension(report) => self.on_extension_report(report),
         };
         self.sync_syntax();
+        self.settle_terminal_focus();
         let task = Task::batch([task, self.refresh_searches(), self.sync_comparisons()]);
         if persist {
             Task::batch([task, self.schedule_persist()])
@@ -597,6 +621,8 @@ impl App {
             WindowEvent::Settings(event) => self.on_settings_event(id, event),
             WindowEvent::Frame(event) => self.on_frame_event(id, event),
             WindowEvent::Update(event) => self.on_update_event(id, event),
+            WindowEvent::Terminal(event) => self.on_panel_event(id, event),
+            WindowEvent::Hex(event) => self.on_hex_event(id, event),
         }
     }
 
@@ -667,6 +693,7 @@ impl App {
             Action::QuickOpen => self.open_quick_open(id),
             Action::ToggleFileTree => self.toggle_tree(id),
             Action::FindInFiles => self.open_find_in_files(id),
+            Action::ToggleTerminal => self.toggle_terminal(id),
             Action::NextDifference { backward } => self.jump_to_difference(id, backward),
             Action::TakeBlock { to_right } => self.take_block_at_cursor(id, to_right),
         }
@@ -844,7 +871,7 @@ impl App {
             window: id,
             tab: tab_id,
             result: Box::new(result.unwrap_or_else(|_| LoadResult {
-                document: Err("Loading stopped unexpectedly.".into()),
+                document: Err(NotLoaded::failed("Loading stopped unexpectedly.")),
                 notice: None,
                 took: Duration::ZERO,
             })),

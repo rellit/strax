@@ -21,7 +21,7 @@ impl App {
             return Task::none();
         }
         if self.windows.len() <= 1 && self.settings.restore_session {
-            return self.quit();
+            return self.request_quit();
         }
         let Some(window) = self.window_mut(id) else {
             return Task::none();
@@ -70,8 +70,13 @@ impl App {
     }
 
     /// Hot exit: keeps every unsaved tab in a recovery copy, writes the
-    /// session and quits.
+    /// session and quits. Bytes changed in a hex editor are kept as the
+    /// tab's text where they can be; [`App::request_quit`] asks about the
+    /// others first.
     pub(super) fn quit(&mut self) -> Task<Message> {
+        // Quitting without asking (the system closed the last window):
+        // what cannot become text is lost.
+        let _lost = self.hex_left_for_exit();
         self.quitting = true;
         self.persist_before_exit();
         self.stop_background();
@@ -165,6 +170,9 @@ impl App {
                 Task::none()
             }
             (Question::SaveBeforeClose, Answer::Save) => self.save(id, prompt.tab, None, true),
+            (Question::SaveHex { then }, Answer::Save | Answer::Discard) => {
+                self.answer_save_hex(id, prompt.tab, then, answer == Answer::Save)
+            }
             (Question::SaveBeforeClose, Answer::Discard) => {
                 let close = self.close_tab(id, prompt.tab);
                 Task::batch([close, self.continue_closing(id)])
@@ -187,10 +195,10 @@ impl App {
 }
 
 /// Whether closing the tab loses something: unsaved changes, loaded or
-/// waiting in a recovery copy. A tab that cannot be shown has nothing to
-/// save.
+/// waiting in a recovery copy, or bytes changed in the hex editor. A tab
+/// that cannot be shown as text has no other changes.
 fn needs_answer(tab: &Tab) -> bool {
-    tab.is_dirty() && !matches!(tab.content, Content::Unavailable(_))
+    tab.hex_dirty() || (tab.is_dirty() && !matches!(tab.content, Content::Unavailable(_)))
 }
 
 fn save_before_close(tab: Option<&Tab>, id: TabId) -> Option<Prompt> {

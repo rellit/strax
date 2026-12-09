@@ -28,7 +28,7 @@ impl App {
         let look = self.look;
         let active = window.active();
         let unavailable = active.and_then(|tab| match &tab.content {
-            Content::Unavailable(reason) => Some(reason.as_str()),
+            Content::Unavailable(reason) => Some(reason.reason.as_str()),
             _ => None,
         });
         let notice = unavailable
@@ -48,8 +48,10 @@ impl App {
             && window.settings.is_none()
             && !window.update_dialog
             && !window.chrome.takes_keys();
+        let terminal_focused = window.folder_view.focus == Focus::Terminal;
         let editor = Editor::new(active.and_then(Tab::document), view, notice, &self.theme)
             .interactive(interactive)
+            .focused(!terminal_focused)
             .probe(&window.probe)
             .invisibles(self.invisibles())
             .line_endings(self.settings.show_line_endings)
@@ -58,8 +60,16 @@ impl App {
             .find(search.and_then(SearchBar::find_marks))
             .highlights(active.and_then(|tab| tab.syntax.highlights.as_ref()))
             .top_inset(inset);
-        let content = match active.map(|tab| &tab.content) {
-            Some(Content::Compare(comparison)) => {
+        let others = active
+            .and_then(|tab| tab.notice.as_deref())
+            .or(self.notice.as_deref())
+            .or(self.settings_notice.as_deref());
+        let content = match active.map(|tab| (&tab.content, &tab.hex)) {
+            Some((_, Some(hex))) => self.hex_view(hex, others, interactive, look),
+            Some((Content::Unavailable(reason), None)) if reason.binary => {
+                self.binary_notice(&reason.reason, others, look)
+            }
+            Some((Content::Compare(comparison), None)) => {
                 self.compare_view(id, window, comparison, interactive, look)
             }
             _ => Element::from(editor).map(WindowEvent::Editor),
@@ -151,9 +161,13 @@ impl App {
             .width(Length::Fill)
             .height(1)
             .style(move |_| look.fill(look.border));
-        let text_column = column![tab_bar, line, editor]
+        let mut text_column = column![tab_bar, line, editor]
             .width(Length::Fill)
             .height(Length::Fill);
+        // Below the text, so the editor keeps its place in the tree.
+        if let Some(panel) = self.terminal_panel(window, look, interactive) {
+            text_column = text_column.push(panel);
+        }
         let tab_column = |side: TabPosition| -> Element<'_, WindowEvent> {
             if position == side && shaped {
                 self.tab_column(window, look)

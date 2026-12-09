@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/strax-core", "crates/strax-app", "crates/strax-testdata", "xtask"]
+members = [
+    "crates/strax-core",
+    "crates/strax-app",
+    "crates/strax-testdata",
+    "extensions/hex",
+    "xtask",
+]
 
 # The binary name lives in crates/strax-app/Cargo.toml ([[bin]] name), because
 # Cargo does not allow [[bin]] in a virtual workspace manifest. Everything else
@@ -68,6 +74,8 @@ rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal", 
 iced = { version = "0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "x11", "wayland", "advanced", "canvas"] }
 log = "0.4.22"
 libc = "0.2.191"
+# The terminal's emulator (src/terminal.rs in strax-app); see docs/DEPENDENCIES.md.
+vt100 = { version = "0.18.1", default-features = false, features = ["std"] }
 # macOS only: files from the Finder arrive as an Apple Event
 # (crates/strax-app/src/open_documents.rs). The versions rfd pulls in anyway.
 objc2 = "0.6.5"
@@ -83,8 +91,10 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication"] }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
     "Win32_System_ProcessStatus",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
@@ -92,6 +102,9 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 tempfile = "3.20"
+# Test modules for the extension host, written as WebAssembly text
+# (crates/strax-core/tests/extension_host.rs); see docs/DEPENDENCIES.md.
+wat = "1.264.0"
 
 # iced_graphics without the system font scan before the first frame:
 # patches/iced_graphics/STRAX-PATCH.md.
@@ -103,6 +116,12 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
+
+# Extensions (`cargo xtask build-extensions`): the release settings, small
+# rather than fast, since a view formats only a screen at a time.
+[profile.wasm-extension]
+inherits = "release"
+opt-level = "s"
 
 [profile.release]
 # Trimmed for start-up time and binary size; effect documented in docs/DEPENDENCIES.md.

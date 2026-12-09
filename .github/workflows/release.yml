@@ -24,9 +24,10 @@ env:
 
 jobs:
   prepare:
-    # The grammars are WebAssembly, the same files for every system: built
-    # once here. So are the licence texts of the dependencies.
-    name: Version, grammars and licences
+    # The grammars and the extensions are WebAssembly, the same files for
+    # every system: built once here. So are the licence texts of the
+    # dependencies.
+    name: Version, grammars, extensions and licences
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -35,6 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - name: Version and program name from Cargo.toml
         id: version
         run: |
@@ -79,6 +82,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang lld
       - name: Build the grammars
         run: cargo xtask build-grammars --out common/grammars
+      - name: Build the extensions
+        run: cargo xtask build-extensions --out common/extensions
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3

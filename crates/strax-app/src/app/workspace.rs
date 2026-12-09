@@ -5,10 +5,14 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use strax_app::loader::LoadResult;
+use strax_app::byte_editor::{ByteCursor, ByteEditor};
+use strax_app::extension_thread::ViewHandle;
+use strax_app::loader::{LoadResult, NotLoaded};
 use strax_app::paths;
 use strax_app::restore::{WindowPlan, worth_keeping};
 use strax_app::tabs::{TabId, TabList};
+use strax_app::terminal::Terminal;
+use strax_app::view_lines::ViewLines;
 use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 
 use super::chrome::Chrome;
@@ -27,8 +31,9 @@ pub enum Content {
     Waiting,
     Loading,
     Ready(Box<Document>),
-    /// The file cannot be shown; the text says why.
-    Unavailable(String),
+    /// The file cannot be shown as text; the reason says why, and whether
+    /// its bytes can be shown as hex.
+    Unavailable(NotLoaded),
     /// Two documents side by side (see [`Comparison`]); never kept in the
     /// session.
     Compare(Box<Comparison>),
@@ -55,6 +60,51 @@ pub struct Tab {
     pub notice: Option<String>,
     /// Syntax colours and the tab's document on the syntax thread.
     pub syntax: TabSyntax,
+    /// The tab's terminal, from its first use until its shell ends;
+    /// dropping it ends the shell.
+    pub terminal: Option<TabTerminal>,
+    /// The hex view shown instead of the text; dropping it closes the view
+    /// on the extension thread.
+    pub hex: Option<TabHex>,
+}
+
+/// The terminal of a tab (GOAL.md, M17).
+#[derive(Debug)]
+pub struct TabTerminal {
+    pub terminal: Terminal,
+    /// Shown below the text; a hidden terminal keeps running.
+    pub open: bool,
+}
+
+/// The hex view of a tab (GOAL.md, M18), shown instead of its text, and
+/// its bytes as they are edited (M19).
+#[derive(Debug)]
+pub struct TabHex {
+    /// The view on the extension thread.
+    pub handle: ViewHandle,
+    /// Where the bytes come from, for the header.
+    pub source: HexSource,
+    /// The file the bytes are read from; `None` for bytes in memory.
+    pub file: Option<PathBuf>,
+    /// The view's name and how many bytes it shows, once it is open.
+    pub opened: Option<(String, u64)>,
+    /// The lines on screen and those the extension sent.
+    pub lines: ViewLines,
+    /// The bytes with their edits, once an editable view is open.
+    pub editor: Option<ByteEditor>,
+    /// The cursor and the top line to go back to once the view is open:
+    /// after a save it opens again on the saved file.
+    pub resume: Option<(ByteCursor, u64)>,
+}
+
+/// Which bytes a hex view shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HexSource {
+    /// The file as it is on disk: the tab has no unsaved changes, or its
+    /// file is not shown as text.
+    Disk,
+    /// What saving the text would write.
+    Unsaved,
 }
 
 impl Tab {
@@ -69,6 +119,8 @@ impl Tab {
             changed_since: None,
             notice: None,
             syntax: TabSyntax::default(),
+            terminal: None,
+            hex: None,
             restored: state,
         }
     }
@@ -124,21 +176,45 @@ impl Tab {
         }
     }
 
-    /// Unsaved changes, also when they wait in a recovery copy.
+    /// Unsaved changes, also when they wait in a recovery copy, and bytes
+    /// changed in the hex editor.
     pub fn is_dirty(&self) -> bool {
+        if self.hex_dirty() {
+            return true;
+        }
         match &self.content {
             Content::Ready(document) => document.is_dirty(),
             _ => self.backup.is_some(),
         }
     }
 
-    /// A new, empty, unchanged tab, which a file opened next replaces.
+    /// A new, empty, unchanged tab, which a file opened next replaces;
+    /// not if a terminal runs in it.
     pub fn is_pristine(&self) -> bool {
         self.path.is_none()
             && self.backup.is_none()
+            && self.terminal.is_none()
             && self
                 .document()
                 .is_some_and(|document| !document.is_dirty() && document.len_chars() == 0)
+    }
+
+    /// Whether the tab's terminal is shown below its text.
+    pub fn terminal_open(&self) -> bool {
+        self.terminal.as_ref().is_some_and(|panel| panel.open)
+    }
+
+    /// Whether the hex view is shown instead of the text.
+    pub fn hex_shown(&self) -> bool {
+        self.hex.is_some()
+    }
+
+    /// Whether the hex editor holds bytes that are not saved.
+    pub fn hex_dirty(&self) -> bool {
+        self.hex
+            .as_ref()
+            .and_then(|hex| hex.editor.as_ref())
+            .is_some_and(ByteEditor::is_dirty)
     }
 
     /// The name on the tab and in the window title.
@@ -188,8 +264,21 @@ pub enum Question {
         path: Option<PathBuf>,
         then_close: bool,
     },
+    /// Bytes changed in the hex editor cannot become the tab's text: they
+    /// are not valid in its encoding, or the tab shows no text. Saving
+    /// them comes before `then`.
+    SaveHex { then: AfterHex },
     /// Something went wrong; the text says what. Only OK.
     Problem { title: String },
+}
+
+/// What waits for the answer about unsaved bytes of the hex editor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterHex {
+    /// Hiding the hex view (Tools › Bytes › Hex editor).
+    Hide,
+    /// Quitting, which keeps unsaved text but not unsaved bytes.
+    Quit,
 }
 
 /// The answers a question offers.
@@ -214,7 +303,7 @@ impl Prompt {
     /// The buttons, left to right.
     pub fn answers(&self) -> &'static [(&'static str, Answer)] {
         match self.question {
-            Question::SaveBeforeClose => &[
+            Question::SaveBeforeClose | Question::SaveHex { .. } => &[
                 ("Save", Answer::Save),
                 ("Don't Save", Answer::Discard),
                 ("Cancel", Answer::Cancel),

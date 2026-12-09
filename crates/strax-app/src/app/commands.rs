@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use iced::{Task, window};
 
+use strax_app::byte_editor::ByteInput;
 use strax_app::keymap::Action;
 use strax_app::restore::WindowPlan;
 use strax_app::ribbon::{RibbonTab, UiAction};
@@ -187,6 +188,8 @@ impl App {
             UiAction::OpenFolder => self.folder_dialog(id),
             UiAction::QuickOpen => self.open_quick_open(id),
             UiAction::FileTree => self.toggle_tree(id),
+            UiAction::Terminal => self.toggle_terminal(id),
+            UiAction::Hex => self.toggle_hex(id),
             UiAction::FindInFiles => self.open_find_in_files(id),
             UiAction::Save => focused.map_or_else(Task::none, |(window, tab)| {
                 self.save(window, tab, None, false)
@@ -198,7 +201,7 @@ impl App {
             UiAction::NewWindow => self.open_window(WindowPlan::default()).1,
             UiAction::Settings => self.open_settings_dialog(id),
             UiAction::Updates => self.on_update_event(id, super::updates::UpdateEvent::Open),
-            UiAction::Exit => self.quit(),
+            UiAction::Exit => self.request_quit(),
             UiAction::Paste => self.paste_from_clipboard(id),
             UiAction::Cut => self.copy_to_clipboard(id, true),
             UiAction::Copy => self.copy_to_clipboard(id, false),
@@ -290,8 +293,17 @@ impl App {
     }
 
     /// Applies a command to the active document and closes popups.
+    /// A command of the ribbon or a menu for the active document; Undo
+    /// and Redo act on the bytes while the hex editor is shown.
     fn command(&mut self, id: window::Id, command: Command) -> Task<Message> {
         self.dismiss(id);
+        if self.edits_bytes(id) {
+            return match command {
+                Command::Undo => self.on_byte_input(id, ByteInput::Undo),
+                Command::Redo => self.on_byte_input(id, ByteInput::Redo),
+                _ => Task::none(),
+            };
+        }
         self.edit(id, command);
         Task::none()
     }
@@ -331,6 +343,9 @@ impl App {
         let Some(text) = text.filter(|text| !text.is_empty()) else {
             return Task::none();
         };
+        if self.paste_into_terminal(id, &text) {
+            return Task::none();
+        }
         let (parts, whole_lines) = match &self.last_copy {
             Some(ClipboardText {
                 text: copied,

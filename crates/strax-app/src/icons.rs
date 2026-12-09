@@ -62,6 +62,10 @@ pub enum Icon {
     NewFile,
     Open,
     Folder,
+    /// A prompt in a window: the terminal of a tab.
+    Terminal,
+    /// "0x": the bytes of a tab in hexadecimal.
+    Hex,
     Window,
     Settings,
     /// A new release: an arrow down into a tray.
@@ -74,7 +78,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 57] = [
+    pub const ALL: [Icon; 59] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -125,6 +129,8 @@ impl Icon {
         Icon::NewFile,
         Icon::Open,
         Icon::Folder,
+        Icon::Terminal,
+        Icon::Hex,
         Icon::Window,
         Icon::Settings,
         Icon::Update,
@@ -227,6 +233,10 @@ impl Icon {
             Icon::Folder => {
                 "M4 5h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
             }
+            Icon::Terminal => {
+                "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M7 9l3 3-3 3 M12 15h5"
+            }
+            Icon::Hex => "M8 7a3 5 0 1 0 0 10a3 5 0 1 0 0-10z M14 11l5 6 M19 11l-5 6",
             Icon::Window => {
                 "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 8h18"
             }

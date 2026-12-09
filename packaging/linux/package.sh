@@ -5,7 +5,7 @@
 #
 #   BINARY  the release build of the program
 #   ARCH    x86_64 or aarch64
-#   COMMON  folder with grammars/ and THIRD-PARTY-LICENSES.html (the
+#   COMMON  folder with grammars/, extensions/ and THIRD-PARTY-LICENSES.html (the
 #           "prepare" job of .github/workflows/release.yml)
 #   OUT     folder the packages are written to
 #
@@ -14,10 +14,11 @@
 # repository root.
 #
 # Both packages hold the same tree, an installation prefix in which the
-# program finds its grammars (crates/strax-app/src/paths.rs):
+# program finds its grammars and extensions (crates/strax-app/src/paths.rs):
 #
 #   bin/strax
 #   share/strax/grammars/
+#   share/strax/extensions/
 #   share/applications/strax.desktop
 #   share/icons/hicolor/<size>/apps/strax.png
 #
@@ -61,8 +62,10 @@ prefix_tree() {
     local prefix=$1
     install -Dm755 "$binary" "$prefix/bin/$BIN"
     mkdir -p "$prefix/share/$BIN"
-    cp -R "$common/grammars" "$prefix/share/$BIN/grammars"
-    find "$prefix/share/$BIN/grammars" -type f -exec chmod 644 {} +
+    for resource in grammars extensions; do
+        cp -R "$common/$resource" "$prefix/share/$BIN/$resource"
+        find "$prefix/share/$BIN/$resource" -type f -exec chmod 644 {} +
+    done
     install -Dm644 "assets/linux/$BIN.desktop" "$prefix/share/applications/$BIN.desktop"
     for icon in assets/icon/hicolor/*/apps/"$BIN".*; do
         install -Dm644 "$icon" "$prefix/share/icons/${icon#assets/icon/}"
@@ -85,7 +88,8 @@ tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH
     -C "$work" -cf - "$name" | xz -9 --threads=0 > "$out/$name.tar.xz"
 
 # AppImage. AppRun is a link to the program, so the program sees its real
-# path inside the mounted image and finds ../share/strax/grammars.
+# path inside the mounted image and finds ../share/strax/grammars and
+# ../share/strax/extensions.
 appdir="$work/AppDir"
 prefix_tree "$appdir/usr"
 install -Dm644 -t "$appdir/usr/share/doc/$BIN" LICENSE "$common/THIRD-PARTY-LICENSES.html"

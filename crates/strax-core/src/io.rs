@@ -10,8 +10,10 @@ use ropey::Rope;
 
 use crate::document::{Document, Loaded};
 use crate::encoding::{self, EncodeError, EncodingInfo, EncodingOrigin, TextEncoding};
-use crate::history::{EditKind, Edits};
+use crate::history::{EditKind, Edits, Meta};
 use crate::language::Language;
+use crate::selection::{Selection, Selections};
+use crate::transaction::Change;
 
 /// Files from this size on are memory-mapped instead of read into a buffer.
 const MMAP_THRESHOLD: u64 = 1024 * 1024;
@@ -113,6 +115,45 @@ impl Document {
         Document::from_text(Rope::from_str(&decoded.text), info, decoded.had_errors)
     }
 
+    /// Replaces the whole text with `bytes` read in the document's
+    /// encoding, as one undo step: bytes edited in the hex editor become
+    /// text again. A byte order mark stays only if the bytes still start
+    /// with it. Bytes that are invalid in the encoding are refused, since
+    /// the text could not hold them: then nothing changes and the result
+    /// is `false`.
+    pub fn replace_with_bytes(&mut self, bytes: &[u8]) -> bool {
+        let info = EncodingInfo {
+            bom: self.encoding.bom && bytes.starts_with(self.encoding.encoding.bom()),
+            ..self.encoding
+        };
+        let decoded = encoding::decode(bytes, info);
+        if decoded.had_errors {
+            return false;
+        }
+        let text = decoded.text.into_owned();
+        let new_len = text.chars().count();
+        let changes = vec![Change {
+            start: 0,
+            end: self.len_chars(),
+            text,
+        }];
+        let meta = Meta {
+            encoding: info,
+            ..self.meta()
+        };
+        self.transact_with_meta(
+            EditKind::Other,
+            false,
+            changes,
+            |_, before| {
+                let position = before.primary().head.min(new_len);
+                Selections::single(Selection::cursor(position))
+            },
+            meta,
+        );
+        true
+    }
+
     fn attach_path(&mut self, path: &Path) {
         self.path = Some(path.to_path_buf());
         let first_line = self.line(0).text.into_owned();
@@ -203,32 +244,60 @@ impl Document {
 
     /// The bytes `save` would write.
     pub fn to_bytes(&self) -> Result<Vec<u8>, SaveError> {
-        let mut bytes = Vec::with_capacity(self.text.len_bytes());
-        encoding::write_encoded(&mut bytes, self.text.chunks(), self.encoding)
-            .map_err(|error| self.save_error(error))?;
-        Ok(bytes)
+        self.save_snapshot().to_bytes()
+    }
+
+    /// What saving would write, taken now and encoded later, on any
+    /// thread (see [`SaveSnapshot`]).
+    pub fn save_snapshot(&self) -> SaveSnapshot {
+        SaveSnapshot {
+            text: self.text.clone(),
+            encoding: self.encoding,
+        }
     }
 
     fn write_file(&self, path: &Path) -> Result<(), SaveError> {
         let target = resolve_symlink(path);
         write_atomically(&target, |out| {
             encoding::write_encoded(out, self.text.chunks(), self.encoding)
-                .map_err(|error| self.save_error(error))
+                .map_err(|error| save_error(error, &self.text, self.encoding))
         })
     }
+}
 
-    fn save_error(&self, error: EncodeError) -> SaveError {
-        match error {
-            EncodeError::Io(error) => SaveError::Io(error),
-            EncodeError::Unmappable { char_index, ch } => {
-                let (line, column) = self.char_to_line_col(char_index);
-                SaveError::Unmappable(UnmappableChar {
-                    line: line + 1,
-                    column: column + 1,
-                    ch,
-                    encoding: self.encoding.encoding.name(),
-                })
-            }
+/// The text of a document and its encoding at one moment: what saving
+/// would have written then. Taking it copies nothing (it shares the
+/// document's text blocks), so a large text can be encoded on another
+/// thread while the document is edited on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveSnapshot {
+    text: Rope,
+    encoding: EncodingInfo,
+}
+
+impl SaveSnapshot {
+    /// The bytes [`Document::save`] would have written when the snapshot
+    /// was taken.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, SaveError> {
+        let mut bytes = Vec::with_capacity(self.text.len_bytes());
+        encoding::write_encoded(&mut bytes, self.text.chunks(), self.encoding)
+            .map_err(|error| save_error(error, &self.text, self.encoding))?;
+        Ok(bytes)
+    }
+}
+
+fn save_error(error: EncodeError, text: &Rope, info: EncodingInfo) -> SaveError {
+    match error {
+        EncodeError::Io(error) => SaveError::Io(error),
+        EncodeError::Unmappable { char_index, ch } => {
+            let line = text.char_to_line(char_index);
+            let column = char_index - text.line_to_char(line);
+            SaveError::Unmappable(UnmappableChar {
+                line: line + 1,
+                column: column + 1,
+                ch,
+                encoding: info.encoding.name(),
+            })
         }
     }
 }
@@ -258,6 +327,20 @@ fn read<T>(path: &Path, decode: impl FnOnce(&[u8]) -> T) -> io::Result<T> {
 /// file, never a partial one (session, recovery copies, settings template).
 pub fn write_file_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_atomically(path, |out| Ok(out.write_all(bytes)?)).map_err(|error| match error {
+        SaveError::Io(error) => error,
+        other => io::Error::other(other.to_string()),
+    })
+}
+
+/// Writes what `write` produces to `path` like [`write_file_atomically`],
+/// for output too large to hold in memory, such as edited bytes of a large
+/// file. A link is followed, as when a document is saved.
+pub fn write_file_atomically_with(
+    path: &Path,
+    write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>,
+) -> io::Result<()> {
+    let target = resolve_symlink(path);
+    write_atomically(&target, |out| Ok(write(out)?)).map_err(|error| match error {
         SaveError::Io(error) => error,
         other => io::Error::other(other.to_string()),
     })

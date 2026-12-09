@@ -1,0 +1,10 @@
+# The hex view of Strax (docs/EXTENSIONS.md).
+id = "hex"
+name = "Hex"
+version = "1.0.0"
+api = 1
+
+[[view]]
+id = "hex"
+name = "Hex"
+bytes_per_line = 16

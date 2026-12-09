@@ -195,3 +195,73 @@ fn guessing_the_encoding_of_a_large_legacy_file_is_fast() {
         );
     }
 }
+
+#[test]
+fn a_save_snapshot_gives_the_bytes_saving_would_write() {
+    let mut document =
+        Document::from_bytes_with_encoding(b"caf\xe9\r\n", TextEncoding::Legacy(WINDOWS_1252));
+    document.apply(Command::InsertText("Le ".into()));
+    let snapshot = document.save_snapshot();
+    assert_eq!(snapshot.to_bytes().expect("bytes"), b"Le caf\xe9\r\n");
+    assert_eq!(
+        snapshot.to_bytes().expect("bytes"),
+        document.to_bytes().expect("bytes")
+    );
+}
+
+#[test]
+fn a_save_snapshot_keeps_the_text_of_its_moment() {
+    let mut document = Document::from_bytes_with_encoding(b"one", TextEncoding::Utf8);
+    let snapshot = document.save_snapshot();
+    document.apply(Command::InsertText("zero ".into()));
+    assert_eq!(snapshot.to_bytes().expect("bytes"), b"one");
+}
+
+#[test]
+fn a_save_snapshot_names_a_character_its_encoding_cannot_hold() {
+    let mut document =
+        Document::from_bytes_with_encoding(b"ab\ncd", TextEncoding::Legacy(WINDOWS_1252));
+    document.set_selections(vec![strax_core::Selection::cursor(4)]);
+    document.apply(Command::InsertText("\u{2713}".into()));
+    match document.save_snapshot().to_bytes() {
+        Err(SaveError::Unmappable(unmappable)) => {
+            assert_eq!((unmappable.line, unmappable.column), (2, 2));
+        }
+        other => panic!("expected an unmappable character, got {other:?}"),
+    }
+}
+
+#[test]
+fn bytes_edited_as_hex_replace_the_text_as_one_undo_step() {
+    let mut document =
+        Document::from_bytes_with_encoding(b"caf\xe9", TextEncoding::Legacy(WINDOWS_1252));
+    assert!(document.replace_with_bytes(b"Caf\xe9!"));
+    assert_eq!(document.contents(), "Café!");
+    assert!(document.is_dirty());
+    document.apply(Command::Undo);
+    assert_eq!(document.contents(), "café");
+    assert!(!document.is_dirty());
+}
+
+#[test]
+fn edited_bytes_invalid_in_the_encoding_leave_the_text_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "a.txt", b"abc");
+    let mut document = open(&path);
+    assert!(!document.replace_with_bytes(b"a\xffc"));
+    assert_eq!(document.contents(), "abc");
+    assert!(!document.is_dirty());
+}
+
+#[test]
+fn edited_bytes_keep_a_byte_order_mark_only_while_it_is_there() {
+    let mut document = Document::from_bytes_with_encoding(b"\xef\xbb\xbfhi", TextEncoding::Utf8);
+    assert!(document.encoding().bom);
+    document.replace_with_bytes(b"\xef\xbb\xbfho");
+    assert_eq!(document.contents(), "ho");
+    assert!(document.encoding().bom);
+    document.replace_with_bytes(b"ha");
+    assert_eq!(document.contents(), "ha");
+    assert!(!document.encoding().bom);
+    assert_eq!(document.to_bytes().expect("bytes"), b"ha");
+}

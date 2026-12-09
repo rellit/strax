@@ -22,6 +22,7 @@ wasmtime.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+wat.workspace = true
 strax-testdata.workspace = true
 
 # Grammars compiled into tests and benchmarks (tests/support/native_grammars.rs);

@@ -1,0 +1,16 @@
+[package]
+name = "strax-extension-hex"
+description = "Hex view of Strax: offset, 16 bytes in two groups and the ASCII column, as a WebAssembly extension (API 1)."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# A WebAssembly module for Strax (`cargo xtask build-extensions`); natively
+# only the unit tests of the formatting run.
+[lib]
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true

@@ -2,6 +2,7 @@
 //! file (or a new document), unsaved text from its recovery copy, the cursor
 //! from the session, and the settings that apply to it.
 
+use std::fmt;
 use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -25,11 +26,36 @@ pub struct LoadRequest {
 #[derive(Debug)]
 pub struct LoadResult {
     /// The document, or why it cannot be shown.
-    pub document: Result<Document, String>,
+    pub document: Result<Document, NotLoaded>,
     /// Something the user should know although loading worked.
     pub notice: Option<String>,
     /// How long it took (start-up measurement).
     pub took: Duration,
+}
+
+/// Why a file was not loaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotLoaded {
+    /// What the user reads.
+    pub reason: String,
+    /// The file looks binary; its bytes can be shown as hex.
+    pub binary: bool,
+}
+
+impl NotLoaded {
+    /// A file that could not be loaded for `reason`.
+    pub fn failed(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            binary: false,
+        }
+    }
+}
+
+impl fmt::Display for NotLoaded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.reason)
+    }
 }
 
 /// Loads a document as [`LoadRequest`] describes and applies `settings`.
@@ -98,7 +124,7 @@ pub fn apply_settings(document: &mut Document, settings: &Settings) {
     }
 }
 
-fn open(request: &LoadRequest, settings: &Settings) -> Result<Document, String> {
+fn open(request: &LoadRequest, settings: &Settings) -> Result<Document, NotLoaded> {
     let Some(path) = &request.path else {
         let mut document = Document::new();
         prepare_new(&mut document, settings);
@@ -114,16 +140,19 @@ fn open(request: &LoadRequest, settings: &Settings) -> Result<Document, String> 
     };
     match opened {
         Ok(Loaded::Text(document)) => Ok(document),
-        Ok(Loaded::Binary { len }) => Err(format!(
-            "{} looks like a binary file ({len} bytes) and was not opened.",
-            path.display()
-        )),
+        Ok(Loaded::Binary { len }) => Err(NotLoaded {
+            reason: format!(
+                "{} looks like a binary file ({len} bytes) and was not opened as text.",
+                path.display()
+            ),
+            binary: true,
+        }),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let mut document = Document::new_file(path);
             prepare_new(&mut document, settings);
             Ok(document)
         }
-        Err(error) => Err(format!("{}: {error}", path.display())),
+        Err(error) => Err(NotLoaded::failed(format!("{}: {error}", path.display()))),
     }
 }
 

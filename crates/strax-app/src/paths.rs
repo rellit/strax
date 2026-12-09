@@ -40,23 +40,34 @@ pub fn label(path: &Path) -> String {
 /// writes `target/grammars`). Missing folders cost nothing: the registry
 /// looks into them only when a document needs a grammar.
 pub fn grammar_roots(config: Option<&Path>, executable: Option<&Path>) -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = config
-        .map(|config| config.join("grammars"))
-        .into_iter()
-        .collect();
+    resource_roots("grammars", config, executable)
+}
+
+/// Folders extensions are loaded from (docs/EXTENSIONS.md): `extensions`
+/// in the same places as the grammars (see [`grammar_roots`]); `cargo
+/// xtask build-extensions` writes `target/extensions`. Read only when a
+/// view of an extension is opened.
+pub fn extension_roots(config: Option<&Path>, executable: Option<&Path>) -> Vec<PathBuf> {
+    resource_roots("extensions", config, executable)
+}
+
+/// The folder `kind` in the configuration folder, then in the places the
+/// program ships it.
+fn resource_roots(kind: &str, config: Option<&Path>, executable: Option<&Path>) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = config.map(|config| config.join(kind)).into_iter().collect();
     // A link such as /usr/local/bin/strax pointing into Strax.app must lead
     // to the bundle, and `current_exe` returns the link itself on macOS.
-    // One system call, made when the syntax thread starts after the first
-    // frame.
+    // One system call, made when the folders are first needed, after the
+    // first frame.
     let executable = executable.map(identity);
     if let Some(executable) = &executable
         && let Some(folder) = executable.parent()
     {
         let name = executable.file_stem().unwrap_or_default();
-        roots.push(folder.join("grammars"));
-        roots.push(folder.join("..").join("share").join(name).join("grammars"));
-        roots.push(folder.join("..").join("Resources").join("grammars"));
-        roots.push(folder.join("..").join("grammars"));
+        roots.push(folder.join(kind));
+        roots.push(folder.join("..").join("share").join(name).join(kind));
+        roots.push(folder.join("..").join("Resources").join(kind));
+        roots.push(folder.join("..").join(kind));
     }
     roots
 }

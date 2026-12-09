@@ -110,9 +110,22 @@ Available in 0.1:
   access, sends nothing but the request and can be switched off
   (`check_for_updates = false`).
 
-Planned (see the roadmap below): extensions in WebAssembly, Git, a hex view,
-files on SSH servers, files above 1 GB, input methods, screen readers and
-installers.
+Since 0.1, for the next release:
+
+- A terminal for each tab (Ctrl+J), below the text, starting in the folder
+  of the tab's file. It runs your shell in a pseudo console and starts
+  only when you open it, so start-up stays as fast.
+- A hex editor (Tools › Bytes › Hex editor) instead of a tab's text: the
+  file on disk, or the bytes saving would write. Change bytes as hex
+  digits or as ASCII characters, overwrite or insert, undo, and save them
+  as they are. A file that looks binary opens with a button for it. It is
+  the first extension: WebAssembly in a sandbox that reads only the one
+  file and only the lines on screen, so a 100 MB file scrolls as fast as a
+  small one; Strax itself keeps the edits. Extension API 1 is described in
+  [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md).
+
+Planned (see the roadmap below): more kinds of extensions, Git, files on SSH
+servers, files above 1 GB, input methods, screen readers and installers.
 
 ## What Strax will never be
 
@@ -138,13 +151,18 @@ clang with the WebAssembly target and wasm-ld:
   `llvm` and `lld` on your `PATH`
 - Windows: `winget install Kitware.CMake LLVM.LLVM`
 
+For the hex view you need Rust's WebAssembly target:
+`rustup target add wasm32-unknown-unknown`.
+
 ```sh
 cargo build --release
 cargo xtask build-grammars
+cargo xtask build-extensions
 ```
 
 The program is `target/release/strax` (`strax.exe` on Windows). It finds the
-grammars in `target/grammars`; without them it works, just without colours.
+grammars in `target/grammars` and the extensions in `target/extensions`;
+without them it works, just without colours and without the hex view.
 CI runs exactly these commands on Windows, macOS and Linux.
 
 Run it with a file, two files to compare, or nothing:
@@ -164,6 +182,7 @@ Ctrl stands for Cmd on macOS.
 | Ctrl+W, Ctrl+Shift+T | close tab, reopen the closed tab |
 | Ctrl+Tab, Ctrl+PageDown / PageUp | last used tab, next / previous tab |
 | Ctrl+Shift+O, Ctrl+B, Ctrl+P | open folder, file tree, quick open |
+| Ctrl+J (also Ctrl+` outside macOS) | terminal of the tab: show, focus, hide |
 | Ctrl+F, Ctrl+H, Ctrl+G, F3 | find, replace, go to line, next match |
 | Ctrl+Shift+F | find in files |
 | Ctrl+D, Ctrl+Shift+L, Alt+click | next occurrence, all occurrences, add cursor |

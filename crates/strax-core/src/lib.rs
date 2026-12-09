@@ -5,6 +5,7 @@
 
 mod autoclose;
 mod brackets;
+mod byte_edits;
 mod clipboard;
 mod command;
 mod comment;
@@ -15,6 +16,7 @@ mod diff;
 mod document;
 mod encoding;
 mod enter;
+pub mod extension;
 mod folder;
 mod folder_search;
 mod fuzzy;
@@ -41,6 +43,7 @@ mod transaction;
 mod transform;
 mod word;
 
+pub use byte_edits::{ByteEdits, ByteHistory};
 pub use command::{ClipboardText, Command, Motion, Paste};
 pub use config::{Problem, Severity};
 pub use diff::{
@@ -57,7 +60,9 @@ pub use folder_search::{FileMatch, FolderSearchSummary, search_folder};
 pub use fuzzy::{FuzzyMatch, fuzzy_match, rank_matches};
 pub use indent::Indentation;
 pub use invisibles::{InvisibleKind, InvisibleMarker, box_label, describe_char, invisible_markers};
-pub use io::{SaveError, UnmappableChar, write_file_atomically};
+pub use io::{
+    SaveError, SaveSnapshot, UnmappableChar, write_file_atomically, write_file_atomically_with,
+};
 pub use language::{CommentTokens, Context, Language, Scope};
 pub use line_ending::{LineEnding, LineEndingStats};
 pub use lines::{Case, parse_go_to};

@@ -178,7 +178,7 @@ fn a_missing_recovery_copy_shows_the_saved_file_with_a_notice() {
 }
 
 #[test]
-fn a_binary_file_is_not_shown() {
+fn a_binary_file_is_not_shown_as_text_but_marked_for_hex() {
     let folder = tempfile::tempdir().expect("temp dir");
     let file = folder.path().join("image.bin");
     fs::write(
@@ -193,7 +193,22 @@ fn a_binary_file_is_not_shown() {
     let error = load(&request, &Settings::default())
         .document
         .expect_err("binary");
-    assert!(error.contains("binary"), "{error}");
+    assert!(error.binary, "can be shown as hex");
+    assert!(error.reason.contains("binary"), "{}", error.reason);
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_not_marked_for_hex() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    // A folder cannot be read as a file.
+    let request = LoadRequest {
+        path: Some(folder.path().to_path_buf()),
+        ..LoadRequest::default()
+    };
+    let error = load(&request, &Settings::default())
+        .document
+        .expect_err("a folder");
+    assert!(!error.binary);
 }
 
 #[test]

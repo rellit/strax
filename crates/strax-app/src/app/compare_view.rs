@@ -87,7 +87,7 @@ impl App {
     ) -> Element<'a, WindowEvent> {
         let tab = self.side_tab(comparison, side);
         let notice = tab.and_then(|tab| match &tab.content {
-            Content::Unavailable(reason) => Some(reason.as_str()),
+            Content::Unavailable(reason) => Some(reason.reason.as_str()),
             _ => tab.notice.as_deref(),
         });
         let focused = comparison.focus == side;
@@ -103,7 +103,7 @@ impl App {
         .remote(self.remote())
         .shadow(look.popup_shadow())
         .highlights(tab.and_then(|tab| tab.syntax.highlights.as_ref()))
-        .focused(focused);
+        .focused(focused && window.folder_view.focus != super::folder_view::Focus::Terminal);
         if focused {
             editor = editor.find(search.and_then(SearchBar::find_marks));
         }

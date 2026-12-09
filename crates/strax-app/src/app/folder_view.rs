@@ -32,6 +32,8 @@ pub enum Focus {
     Tree,
     /// The card of find in files: its field or its result list.
     Find,
+    /// The terminal of the active tab.
+    Terminal,
 }
 
 /// The folder parts of one window.
@@ -209,7 +211,7 @@ impl App {
                 view.focus = Focus::Text;
                 true
             }
-            Focus::Find | Focus::Text => self.close_find_in_files(id),
+            Focus::Find | Focus::Text | Focus::Terminal => self.close_find_in_files(id),
         }
     }
 
@@ -230,7 +232,7 @@ impl App {
                 match view.focus {
                     Focus::Tree => self.tree_key(id, key),
                     Focus::Find => self.find_key(id, key),
-                    Focus::Text => Task::none(),
+                    Focus::Text | Focus::Terminal => Task::none(),
                 }
             });
         }

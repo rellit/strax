@@ -116,6 +116,9 @@ pub enum Action {
     ToggleFileTree,
     /// Ctrl+Shift+F: a search through the files of the folder.
     FindInFiles,
+    /// Ctrl+J and Ctrl+` (Cmd+J on macOS): the terminal of the tab shown,
+    /// focused or hidden.
+    ToggleTerminal,
     /// F7 and Shift+F7: the next or previous difference of a comparison.
     NextDifference { backward: bool },
     /// Alt+Right and Alt+Left in a comparison: the difference at the cursor
@@ -200,6 +203,48 @@ pub fn chord_action(prefix: char, press: &KeyPress<'_>) -> Option<Action> {
     }
 }
 
+/// The application's keys while the terminal has the keyboard; every other
+/// key goes to the shell, which needs Ctrl+letter for itself (Ctrl+W
+/// deletes a word, Ctrl+P is the previous command). The application keeps:
+/// - Ctrl+J and Ctrl+`, which hide the terminal again;
+/// - Ctrl+Tab and Ctrl+Page Up/Down, which switch tabs;
+/// - Ctrl+Comma and the zoom keys, which mean nothing to a shell;
+/// - Ctrl+Shift with a letter, as in the terminals of Linux desktops:
+///   Ctrl+Shift+C copies, Ctrl+Shift+V pastes, Ctrl+Shift+T and
+///   Ctrl+Shift+N work as in the text. A shell cannot tell Ctrl+Shift+X
+///   from Ctrl+X, so it misses nothing.
+///
+/// On macOS Cmd never reaches the shell; the terminal leaves Cmd keys to
+/// the application, which handles them as [`action`] does.
+pub fn terminal_action(press: &KeyPress<'_>) -> Option<Action> {
+    if let Some(action) = tab_switch(press) {
+        return Some(action);
+    }
+    let modifiers = press.modifiers;
+    if cfg!(target_os = "macos") || !modifiers.control || modifiers.alt || modifiers.logo {
+        return None;
+    }
+    let latin = press.latin?.to_ascii_lowercase();
+    if modifiers.shift {
+        return match latin {
+            'c' => Some(Action::Copy),
+            'v' => Some(Action::Paste),
+            _ => match shortcut_action(Some(latin), true)? {
+                Action::Edit(_) => None,
+                action => Some(action),
+            },
+        };
+    }
+    match shortcut_action(Some(latin), false)? {
+        action @ (Action::ToggleTerminal
+        | Action::OpenSettings
+        | Action::ZoomIn
+        | Action::ZoomOut
+        | Action::ZoomReset) => Some(action),
+        _ => None,
+    }
+}
+
 /// Keys that only mean something in a comparison, where they come before
 /// [`action`]: Alt+Right and Alt+Left take a block over, as in WinMerge.
 pub fn compare_action(press: &KeyPress<'_>) -> Option<Action> {
@@ -254,6 +299,9 @@ fn shortcut_action(latin: Option<char>, shift: bool) -> Option<Action> {
         ('f', true) => Action::FindInFiles,
         ('p', false) => Action::QuickOpen,
         ('b', false) => Action::ToggleFileTree,
+        ('j', false) => Action::ToggleTerminal,
+        // Cmd+` cycles through the windows on macOS.
+        ('`', false) if !cfg!(target_os = "macos") => Action::ToggleTerminal,
         ('h', false) => Action::Replace,
         ('g', false) => Action::GoToLine,
         ('8', true) => Action::ToggleInvisibles,

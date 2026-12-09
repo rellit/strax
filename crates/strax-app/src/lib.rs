@@ -2,9 +2,11 @@
 //! tested without a window.
 
 pub mod appearance;
+pub mod byte_editor;
 pub mod compare;
 pub mod dialog_focus;
 pub mod display;
+pub mod extension_thread;
 pub mod file_tree;
 pub mod find_in_files;
 pub mod folders;
@@ -26,4 +28,6 @@ pub mod row_window;
 pub mod settings_file;
 pub mod syntax_thread;
 pub mod tabs;
+pub mod terminal;
 pub mod update;
+pub mod view_lines;

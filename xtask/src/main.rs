@@ -1,6 +1,7 @@
 //! Development helpers for Strax. Run with `cargo xtask <command>`.
 
 mod bench;
+mod extensions;
 mod grammars;
 mod single_instance;
 mod wasm;
@@ -18,6 +19,9 @@ commands:
   build-grammars    compile the syntax grammars to WebAssembly with clang and
                     write one folder per grammar to target/grammars/
                     [--out DIR] [--only ID[,ID...]]
+  build-extensions  compile the extensions in extensions/ to WebAssembly and
+                    write one folder per extension to target/extensions/
+                    [--out DIR]
   bench-startup     start the release build repeatedly and write median and p95
                     of the start-up times to docs/measurements/results-<os>-<renderer>.md
                     [--renderer auto|gpu|software] [--runs 20] [--file PATH]
@@ -58,6 +62,7 @@ fn main() -> ExitCode {
         Some("check-core-deps") => check_core_deps(),
         Some("gen-testdata") => gen_testdata(),
         Some("build-grammars") => grammars::build_grammars(&args[1..]),
+        Some("build-extensions") => extensions::build_extensions(&args[1..]),
         Some("bench-startup") => bench::bench_startup(&args[1..]),
         Some("bench-single-instance") => single_instance::bench_single_instance(&args[1..]),
         _ => Err(USAGE.to_string()),
@@ -113,6 +118,13 @@ fn check_core_deps() -> Result<(), String> {
 }
 
 /// The workspace root (xtask lives one level below it).
+/// Where cargo builds: `CARGO_TARGET_DIR`, else `target/` in the workspace.
+fn target_dir() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|folder| !folder.is_empty())
+        .map_or_else(|| workspace_root().join("target"), PathBuf::from)
+}
+
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()

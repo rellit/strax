@@ -126,7 +126,7 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 - Menüband-Kandidaten (3. Dezember 2026): alle freigegeben (Zeilen, Kommentare, Text-Werkzeuge, Umwandeln, In Dateien suchen, Makros)
 - Zeilenumbruch und abschaltbare Zeilennummern (3. Dezember 2026): nicht freigegeben, entfallen
 - Schrift (3. Dezember 2026): JetBrains Mono (OFL-1.1) wird mitgeliefert; vor dem ersten Bild werden keine Systemschriften durchsucht (Patch an iced_graphics), Begründung in `docs/SPIKE-REPORT.md`
-- Terminal (5. Dezember 2026): kein Nicht-Ziel mehr. Eine Terminalsicht folgt als nächster Schritt; sie ist für Entwickler sinnvoll und darf keine Startzeit kosten
+- Terminal (5. Dezember 2026): kein Nicht-Ziel mehr; für Entwickler sinnvoll, darf keine Startzeit kosten. Umgesetzt mit M17 als Terminal je Tab, nativ (Begründung in `GOAL.md`)
 - Titelleiste (4. Dezember 2026): eigene; die Kopfzeile mit den Menüband-Reitern ist die Titelleiste, unter macOS mit der Ampel des Systems. Grenzen in `docs/DESIGN.md`, „Eigene Titelleiste“
 
 ## Offen

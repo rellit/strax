@@ -114,6 +114,8 @@ pub enum UiAction {
     SortLines,
     ChangeCase,
     FileTree,
+    Terminal,
+    Hex,
     Whitespace,
     LineEndingMarks,
     ZoomIn,
@@ -439,7 +441,7 @@ const HOME: &[Group] = &[
 
 const VIEW: &[Group] = &[
     Group {
-        name: "Show",
+        name: "Panels",
         items: &[
             small(
                 UiAction::FileTree,
@@ -449,6 +451,19 @@ const VIEW: &[Group] = &[
                 Some(Shortcut::command("B")),
                 "Shows the opened folder in a column beside the text; without a folder it asks for one.",
             ),
+            small(
+                UiAction::Terminal,
+                "Terminal",
+                Icon::Terminal,
+                "J",
+                Some(Shortcut::command("J")),
+                "Shows a terminal below the text of this tab, in the folder of its file.",
+            ),
+        ],
+    },
+    Group {
+        name: "Show",
+        items: &[
             small(
                 UiAction::Whitespace,
                 "Whitespace",
@@ -703,6 +718,17 @@ const TOOLS: &[Group] = &[
         ],
     },
     Group {
+        name: "Bytes",
+        items: &[large(
+            UiAction::Hex,
+            "Hex editor",
+            Icon::Hex,
+            "H",
+            None,
+            "Shows the bytes of this tab in hexadecimal instead of its text and lets you change them, in hex or as characters.",
+        )],
+    },
+    Group {
         name: "Macro",
         items: &[
             large(
@@ -893,13 +919,19 @@ mod tests {
             labels(RibbonTab::Home),
             ["Clipboard", "History", "Selection", "Find", "Lines"]
         );
-        assert_eq!(labels(RibbonTab::View), ["Show", "Font size", "Compare"]);
+        assert_eq!(
+            labels(RibbonTab::View),
+            ["Panels", "Show", "Font size", "Compare"]
+        );
         assert_eq!(
             labels(RibbonTab::Encoding),
             ["Character set", "Line ending", "Indentation"]
         );
         assert_eq!(labels(RibbonTab::Language), ["Language", "Comments"]);
-        assert_eq!(labels(RibbonTab::Tools), ["Text", "Convert", "Macro"]);
+        assert_eq!(
+            labels(RibbonTab::Tools),
+            ["Text", "Convert", "Bytes", "Macro"]
+        );
     }
 
     #[test]
