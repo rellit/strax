@@ -15,6 +15,8 @@ export interface ContactTexts {
   invalidName: string;
   invalidEmail: string;
   invalidMessage: string;
+  /** The message has fewer words than the relay wants: `{min}`. */
+  tooFewWords: string;
   /** The proof of work ran out, was wrong or was used before. */
   checkFailed: string;
   /** The mail server did not take the message. */
@@ -47,6 +49,8 @@ interface Refusal {
   limit?: number;
   /** Length of the window in seconds. */
   window?: number;
+  /** Fewest words a message needs, for `too_few_words`. */
+  minWords?: number;
 }
 
 /** Thrown when the relay refuses a request. */
@@ -184,6 +188,7 @@ async function readRefusal(response: Response): Promise<Refusal> {
       retryAfter: number(body.retry_after),
       limit: number(body.limit),
       window: number(body.window),
+      minWords: number(body.min_words),
     };
   } catch {
     return { error: "" };
@@ -198,6 +203,8 @@ function describe(refusal: Refusal, texts: ContactTexts): string {
       return texts.invalidEmail;
     case "invalid_message":
       return texts.invalidMessage;
+    case "too_few_words":
+      return texts.tooFewWords.replace("{min}", String(refusal.minWords ?? ""));
     case "altcha_expired":
     case "altcha_invalid":
     case "altcha_used":

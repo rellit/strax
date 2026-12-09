@@ -14,6 +14,8 @@ export const contactTexts: Record<Language, ContactTexts> = {
     invalidName: "The name may have at most 100 characters and no line breaks.",
     invalidEmail: "Please check the e-mail address.",
     invalidMessage: "Please write a message of at most 5000 characters.",
+  tooFewWords:
+    "Please write a little more, at least {min} words. The form is for real requests, and this keeps spam out.",
     checkFailed: "The spam check did not pass. Please send again.",
     notForwarded:
       "The message could not be delivered. Please try again later or write an e-mail.",
