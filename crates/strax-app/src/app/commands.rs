@@ -321,6 +321,9 @@ impl App {
     /// Copy, or cut: the document decides what goes on the clipboard (the
     /// selections, or whole lines without one).
     pub(super) fn copy_to_clipboard(&mut self, id: window::Id, cut: bool) -> Task<Message> {
+        if self.edits_bytes(id) {
+            return self.copy_bytes(id, cut);
+        }
         let Some(copied) = self.active_document(id).map(Document::copy) else {
             return Task::none();
         };
@@ -344,6 +347,10 @@ impl App {
             return Task::none();
         };
         if self.paste_into_terminal(id, &text) {
+            return Task::none();
+        }
+        if self.edits_bytes(id) {
+            self.paste_bytes(id, &text);
             return Task::none();
         }
         let (parts, whole_lines) = match &self.last_copy {

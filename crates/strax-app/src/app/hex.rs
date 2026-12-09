@@ -13,25 +13,33 @@
 //! and for a file that is not shown as text, Strax asks to save them
 //! first. So does quitting, which keeps unsaved text but not bytes.
 //!
+//! Selected bytes can be copied, cut and pasted (M20): as hex digits on
+//! the digits side, as characters on the other. The search bar finds hex
+//! digits or text in the bytes with their edits, on a thread of its own,
+//! so a large file keeps the window responsive.
+//!
 //! The extension runs on the extension thread, which starts with the first
 //! view; nothing of it runs before the first frame. A view that fails or
 //! stops is closed and says why in the tab's notice.
 
+use std::io;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use iced::font::Weight;
-use iced::futures::channel::mpsc;
+use iced::futures::channel::{mpsc, oneshot};
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length, Task, window};
 
-use strax_app::byte_editor::{ByteCursor, ByteEditor, ByteInput};
+use strax_app::byte_editor::{ByteCursor, ByteEditor, ByteInput, Outcome, Side};
 use strax_app::extension_thread::{Bytes, ExtensionThread, Report, ViewKey};
 use strax_app::paths;
 use strax_app::tabs::TabId;
 use strax_app::view_lines::ViewLines;
-use strax_core::Document;
 use strax_core::extension::{Limits, Source};
+use strax_core::{ByteDirection, Document, HexError, find_bytes, format_hex, parse_hex};
 
 use super::look::{self, Look};
 use super::workspace::{AfterHex, Content, HexSource, Prompt, Question, Tab, TabHex, Window};
@@ -40,8 +48,12 @@ use crate::extension_view::{ExtensionView, ViewCursor, ViewEvent};
 
 /// The view the hex extension offers (`extensions/hex/extension.toml`).
 const HEX_VIEW: &str = "hex";
-const HEADER_HEIGHT: f32 = 30.0;
+/// The header above the bytes; the search bar sits below it.
+pub(super) const HEADER_HEIGHT: f32 = 30.0;
 const CLOSE_SIZE: f32 = 24.0;
+
+/// The longest selection the search bar takes as its text.
+const MAX_FIND_PREFILL: u64 = 64;
 
 /// What the hex view and the notice of a binary file report.
 #[derive(Debug, Clone)]
@@ -51,6 +63,53 @@ pub enum HexEvent {
     Close,
     /// The button of a binary file's notice.
     Show,
+    /// The search thread is through.
+    Found(Found),
+}
+
+/// Where the search for bytes of a hex editor stands.
+#[derive(Debug, Default)]
+pub struct ByteFind {
+    /// What the search bar shows instead of a count.
+    status: String,
+    /// The number of the newest search; older ones stop, and their
+    /// results are dropped. Changed bytes count up too.
+    latest: Arc<AtomicU64>,
+}
+
+impl ByteFind {
+    /// What the search bar shows: where the last match is, or why there is
+    /// none.
+    pub fn status(&self) -> &str {
+        &self.status
+    }
+
+    /// Stops a running search and forgets the last result.
+    fn forget(&mut self) {
+        self.latest.fetch_add(1, Ordering::Relaxed);
+        self.status.clear();
+    }
+}
+
+/// The result of a search for bytes.
+#[derive(Debug, Clone)]
+pub struct Found {
+    key: ViewKey,
+    /// The search's number in [`ByteFind::latest`].
+    search: u64,
+    result: FindResult,
+}
+
+#[derive(Debug, Clone)]
+enum FindResult {
+    /// The bytes at `range`; `wrapped` when the search went on at the
+    /// other end.
+    At {
+        range: Range<u64>,
+        wrapped: bool,
+    },
+    Missing,
+    Failed(String),
 }
 
 /// The extension thread, from the first view on.
@@ -136,6 +195,7 @@ impl App {
                 lines: ViewLines::default(),
                 editor: None,
                 resume,
+                find: ByteFind::default(),
             });
         }
         listen
@@ -315,18 +375,235 @@ impl App {
             return Task::none();
         };
         match editor.apply(input) {
-            Ok(outcome) => {
-                if outcome.bytes {
-                    // A stopped thread reports that it failed.
-                    hex.handle.edits(editor.edits().clone());
-                    hex.lines.invalidate();
-                }
-                hex.lines.scroll_to(editor.cursor_line());
-                request_lines(hex);
-            }
+            Ok(outcome) => after_input(hex, outcome),
             Err(error) => tab.notice = Some(format!("The bytes could not be read: {error}")),
         }
         Task::none()
+    }
+
+    /// Copy and Cut in the hex editor: the selected bytes as the side the
+    /// cursor is on shows them.
+    pub(super) fn copy_bytes(&mut self, id: window::Id, cut: bool) -> Task<Message> {
+        let Some(tab) = self
+            .window_mut(id)
+            .and_then(|window| window.tabs.active_mut())
+        else {
+            return Task::none();
+        };
+        let Some(hex) = tab.hex.as_mut() else {
+            return Task::none();
+        };
+        let Some(editor) = hex.editor.as_mut() else {
+            return Task::none();
+        };
+        let copied = if cut {
+            editor.cut().map(|cut| {
+                cut.map(|(text, outcome)| {
+                    after_input(hex, outcome);
+                    text
+                })
+            })
+        } else {
+            editor.copy()
+        };
+        match copied {
+            Ok(Some(text)) => {
+                // What Paste in the text knows of the last copy is stale.
+                self.last_copy = None;
+                iced::clipboard::write(text)
+            }
+            Ok(None) => Task::none(),
+            Err(error) => {
+                tab.notice = Some(format!("Not copied: {error}"));
+                Task::none()
+            }
+        }
+    }
+
+    /// Paste in the hex editor: hex digits on the digits side, text on the
+    /// characters side; anything else says why in the header.
+    pub(super) fn paste_bytes(&mut self, id: window::Id, text: &str) {
+        let Some(tab) = self
+            .window_mut(id)
+            .and_then(|window| window.tabs.active_mut())
+        else {
+            return;
+        };
+        let Some(hex) = tab.hex.as_mut() else {
+            return;
+        };
+        let Some(editor) = hex.editor.as_mut() else {
+            return;
+        };
+        match editor.paste(text) {
+            Ok(outcome) => {
+                after_input(hex, outcome);
+                tab.notice = None;
+            }
+            Err(error) => {
+                tab.notice = Some(format!(
+                    "Not pasted: {error}. The hex side takes hex digits such as 48 65; Tab goes to the characters side, which takes text."
+                ));
+            }
+        }
+    }
+
+    /// The search bar opens over the hex editor: the text it starts with
+    /// (a short selection, as hex digits unless it is printable text on
+    /// the characters side) and whether it is hex digits (on the digits
+    /// side). Forgets the last search.
+    pub(super) fn byte_find_start(&mut self, id: window::Id) -> (Option<String>, bool) {
+        let Some(hex) = self
+            .window_mut(id)
+            .and_then(|window| window.tabs.active_mut())
+            .and_then(|tab| tab.hex.as_mut())
+        else {
+            return (None, true);
+        };
+        hex.find.forget();
+        let Some(editor) = hex.editor.as_mut() else {
+            return (None, true);
+        };
+        let digits = editor.cursor().side == Side::Digits;
+        let short = editor
+            .selection()
+            .is_some_and(|range| range.end - range.start <= MAX_FIND_PREFILL);
+        let bytes = short
+            .then(|| editor.selected_bytes().ok().flatten())
+            .flatten();
+        let Some(bytes) = bytes else {
+            return (None, digits);
+        };
+        let printable = bytes.iter().all(|byte| (0x20..=0x7e).contains(byte));
+        if digits || !printable {
+            (Some(format_hex(&bytes)), true)
+        } else {
+            // Printable ASCII is UTF-8 as it is.
+            (Some(String::from_utf8_lossy(&bytes).into_owned()), false)
+        }
+    }
+
+    /// The search text changed: the last result no longer fits it.
+    pub(super) fn forget_byte_find(&mut self, id: window::Id) {
+        if let Some(hex) = self
+            .window_mut(id)
+            .and_then(|window| window.tabs.active_mut())
+            .and_then(|tab| tab.hex.as_mut())
+        {
+            hex.find.forget();
+        }
+    }
+
+    /// Finds `pattern` (hex digits with `hex_digits`, else text as UTF-8)
+    /// in the bytes of the active tab's hex editor, after the selection or
+    /// the cursor, or before them `backward`; at the end it goes on at the
+    /// other end.
+    pub(super) fn find_in_bytes(
+        &mut self,
+        id: window::Id,
+        pattern: &str,
+        hex_digits: bool,
+        backward: bool,
+    ) -> Task<Message> {
+        let Some(hex) = self
+            .window_mut(id)
+            .and_then(|window| window.tabs.active_mut())
+            .and_then(|tab| tab.hex.as_mut())
+        else {
+            return Task::none();
+        };
+        hex.find.forget();
+        let Some(editor) = hex.editor.as_ref() else {
+            return Task::none();
+        };
+        let needle = if hex_digits {
+            match parse_hex(pattern) {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    hex.find.status = match error {
+                        HexError::NotADigit { .. } => "Not hex".into(),
+                        HexError::HalfByte { .. } => "Half a byte".into(),
+                    };
+                    return Task::none();
+                }
+            }
+        } else {
+            pattern.as_bytes().to_vec()
+        };
+        if needle.is_empty() {
+            return Task::none();
+        }
+        // From the byte after the start of a selected match on, or up to
+        // the byte before its end, so the same match is not found again.
+        let start = match (editor.selection(), backward) {
+            (Some(range), false) => range.start + 1,
+            (Some(range), true) => range.end - 1,
+            (None, _) => editor.cursor().offset,
+        };
+        let reader = match editor.reader() {
+            Ok(reader) => reader,
+            Err(error) => {
+                hex.find.status = "Not readable".into();
+                log::warn!("hex search: {error}");
+                return Task::none();
+            }
+        };
+        let request = FindRequest {
+            key: hex.handle.key(),
+            reader,
+            needle,
+            start,
+            backward,
+            latest: Arc::clone(&hex.find.latest),
+        };
+        match find_in_background(id, request) {
+            Ok(task) => {
+                hex.find.status = "Searching …".into();
+                task
+            }
+            Err(error) => {
+                hex.find.status = "Not searched".into();
+                log::warn!("hex search: no thread: {error}");
+                Task::none()
+            }
+        }
+    }
+
+    /// The search thread is through: the match is selected and shown.
+    fn on_found(&mut self, found: Found) {
+        let Some(tab) = self.tab_with_view(found.key) else {
+            return;
+        };
+        let Some(hex) = tab.hex.as_mut() else {
+            return;
+        };
+        if hex.find.latest.load(Ordering::Relaxed) != found.search {
+            // A newer search, or the bytes changed meanwhile.
+            return;
+        }
+        let Some(editor) = hex.editor.as_mut() else {
+            return;
+        };
+        hex.find.status = match found.result {
+            FindResult::At { range, wrapped } => {
+                let at = format!("{:#x}", range.start);
+                let first_line = range.start / editor.bytes_per_line();
+                editor.select(range);
+                hex.lines.scroll_to(first_line);
+                hex.lines.scroll_to(editor.cursor_line());
+                request_lines(hex);
+                if wrapped {
+                    format!("at {at}, wrapped")
+                } else {
+                    format!("at {at}")
+                }
+            }
+            FindResult::Missing => "Not found".into(),
+            FindResult::Failed(error) => {
+                log::warn!("hex search: {error}");
+                "Not readable".into()
+            }
+        };
     }
 
     /// Whether the active tab shows a hex editor whose bytes can change.
@@ -447,7 +724,16 @@ impl App {
     pub(super) fn on_hex_event(&mut self, id: window::Id, event: HexEvent) -> Task<Message> {
         match event {
             HexEvent::View(ViewEvent::Action(action)) => self.on_action(id, action),
-            HexEvent::View(ViewEvent::Input(input)) => self.on_byte_input(id, input),
+            HexEvent::View(ViewEvent::Input(input)) => {
+                if matches!(input, ByteInput::Click { .. }) {
+                    self.search_lost_focus(id);
+                }
+                self.on_byte_input(id, input)
+            }
+            HexEvent::Found(found) => {
+                self.on_found(found);
+                Task::none()
+            }
             HexEvent::Close => self.toggle_hex(id),
             HexEvent::Show => self.toggle_hex(id),
             HexEvent::View(event) => {
@@ -533,6 +819,8 @@ impl App {
                 active,
                 other,
                 insert: editor.inserts(),
+                selection: editor.selection().map(|range| (range.start, range.end)),
+                bytes_per_line: editor.bytes_per_line(),
             }
         });
         let view = ExtensionView::new(hex.handle.key(), &hex.lines, &self.theme)
@@ -588,6 +876,108 @@ impl App {
     }
 }
 
+/// After a key, a click, Cut or Paste: changed bytes go to the extension,
+/// which draws them, and stop a search on the old ones; the cursor stays
+/// on screen.
+fn after_input(hex: &mut TabHex, outcome: Outcome) {
+    let Some(editor) = hex.editor.as_ref() else {
+        return;
+    };
+    if outcome.bytes {
+        // A stopped thread reports that it failed.
+        hex.handle.edits(editor.edits().clone());
+        hex.lines.invalidate();
+        hex.find.forget();
+    }
+    hex.lines.scroll_to(editor.cursor_line());
+    request_lines(hex);
+}
+
+/// A search for bytes, for its thread.
+struct FindRequest {
+    key: ViewKey,
+    reader: Source,
+    needle: Vec<u8>,
+    start: u64,
+    backward: bool,
+    latest: Arc<AtomicU64>,
+}
+
+/// Searches on a thread of its own; a newer search of the same hex editor,
+/// or a change of its bytes, stops it.
+fn find_in_background(id: window::Id, request: FindRequest) -> io::Result<Task<Message>> {
+    let search = request.latest.load(Ordering::Relaxed);
+    let (sender, receiver) = oneshot::channel();
+    std::thread::Builder::new()
+        .name("strax-find-bytes".into())
+        .spawn(move || {
+            let key = request.key;
+            if let Some(result) = search_bytes(request, search) {
+                // The window may be gone meanwhile.
+                let _ = sender.send(Found {
+                    key,
+                    search,
+                    result,
+                });
+            }
+        })?;
+    Ok(Task::perform(receiver, Result::ok).and_then(move |found| {
+        Task::done(Message::Window(
+            id,
+            WindowEvent::Hex(HexEvent::Found(found)),
+        ))
+    }))
+}
+
+/// The search itself: from the start to the end, then from the other end
+/// on. `None` when it was stopped.
+fn search_bytes(request: FindRequest, search: u64) -> Option<FindResult> {
+    let FindRequest {
+        mut reader,
+        needle,
+        start,
+        backward,
+        latest,
+        ..
+    } = request;
+    let len = reader.len();
+    let stop = || latest.load(Ordering::Relaxed) != search;
+    let direction = if backward {
+        ByteDirection::Backward
+    } else {
+        ByteDirection::Forward
+    };
+    let mut find = |from: u64| {
+        find_bytes(
+            &needle,
+            len,
+            from,
+            direction,
+            |offset, buffer: &mut [u8]| reader.read_at(offset, buffer),
+            stop,
+        )
+    };
+    let covered_all = if backward { start >= len } else { start == 0 };
+    let found = match find(start) {
+        Ok(None) if stop() => return None,
+        // Nothing from the start on: from the other end.
+        Ok(None) if !covered_all => {
+            let other_end = if backward { len } else { 0 };
+            find(other_end).map(|at| at.map(|at| (at, true)))
+        }
+        found => found.map(|at| at.map(|at| (at, false))),
+    };
+    Some(match found {
+        Ok(Some((at, wrapped))) => FindResult::At {
+            range: at..at + needle.len() as u64,
+            wrapped,
+        },
+        Ok(None) if stop() => return None,
+        Ok(None) => FindResult::Missing,
+        Err(error) => FindResult::Failed(error.to_string()),
+    })
+}
+
 /// Asks for the lines the screen needs, if it lacks any.
 fn request_lines(hex: &mut TabHex) {
     if let Some((first, count)) = hex.lines.wanted() {
@@ -607,14 +997,22 @@ fn describe(len: u64, source: HexSource, changed: bool) -> String {
     }
 }
 
-/// Where the cursor is and what typing does: `Offset 0x1a · Overwrite`.
+/// Where the cursor is, how many bytes are selected and what typing
+/// does: `Offset 0x1a · 4 selected · Overwrite`.
 fn position(editor: &ByteEditor) -> String {
     let mode = if editor.inserts() {
         "Insert"
     } else {
         "Overwrite"
     };
-    format!("Offset {:#x} · {mode}", editor.cursor().offset)
+    let offset = editor.cursor().offset;
+    match editor.selection() {
+        Some(range) => format!(
+            "Offset {offset:#x} · {} selected · {mode}",
+            group_thousands(range.end - range.start)
+        ),
+        None => format!("Offset {offset:#x} · {mode}"),
+    }
 }
 
 /// The bytes a hex editor changes: the same the view was opened on, read

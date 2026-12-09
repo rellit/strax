@@ -13,7 +13,10 @@
 //! box on the side that is typed on and a frame on the other side. Then
 //! the keys that move and edit, and clicks on a byte, go to the
 //! application as [`ByteInput`]; the wheel and the scroll bar still only
-//! move the view.
+//! move the view. Selected bytes (M20) lie on a band in the selection
+//! colour on both sides; Shift with the keys or a click, or dragging with
+//! the mouse, selects. Copy, Cut, Paste and the keys of the search go to
+//! the application, which acts on the bytes.
 
 use std::cell::Cell as SharedCell;
 
@@ -76,6 +79,10 @@ pub struct ViewCursor {
     pub other: Place,
     /// Typing inserts: a bar before the character instead of a box on it.
     pub insert: bool,
+    /// The selected bytes, from the first to after the last.
+    pub selection: Option<(u64, u64)>,
+    /// How many bytes a line shows.
+    pub bytes_per_line: u64,
 }
 
 /// See the module documentation.
@@ -132,6 +139,8 @@ struct State {
     /// The scroll bar is dragged; the thumb was grabbed this far below its
     /// top.
     grab: Option<f32>,
+    /// The mouse selects bytes: it was pressed on one and is held.
+    selecting: bool,
 }
 
 impl State {
@@ -141,6 +150,7 @@ impl State {
             self.reported = None;
             self.wheel = 0.0;
             self.grab = None;
+            self.selecting = false;
         }
     }
 
@@ -279,6 +289,7 @@ impl Widget<ViewEvent, Theme, iced::Renderer> for ExtensionView<'_> {
         let area = Area::new(layout.bounds(), metrics, self.theme);
         fill(renderer, area.bounds, self.theme.background, 0.0);
         if let Some(cursor) = self.cursor {
+            self.draw_selection(renderer, cursor, area);
             self.draw_cursor(renderer, cursor, area);
         }
         let painter = Painter {
@@ -324,6 +335,35 @@ impl Widget<ViewEvent, Theme, iced::Renderer> for ExtensionView<'_> {
 }
 
 impl ExtensionView<'_> {
+    /// The selected bytes of the lines on screen below their characters:
+    /// one band per run, the spaces between selected digits included.
+    fn draw_selection(&self, renderer: &mut iced::Renderer, cursor: ViewCursor, area: Area) {
+        let Some((start, end)) = cursor.selection else {
+            return;
+        };
+        let per_line = cursor.bytes_per_line.max(1);
+        for (row, index) in self.lines.visible().enumerate() {
+            let first = index.saturating_mul(per_line);
+            if first >= end || first.saturating_add(per_line) <= start {
+                continue;
+            }
+            let Some(line) = self.lines.line(index) else {
+                continue;
+            };
+            let selected = |byte: u16| (start..end).contains(&(first + u64::from(byte)));
+            let y = area.origin.y + row as f32 * area.cell.height;
+            for (from, to) in selected_runs(&line.places, selected) {
+                let band = Rectangle {
+                    x: area.origin.x + from as f32 * area.cell.width,
+                    y,
+                    width: (to - from) as f32 * area.cell.width,
+                    height: area.cell.height,
+                };
+                fill(renderer, band, self.theme.selection, 0.0);
+            }
+        }
+    }
+
     /// The cursor below the characters of its line, if that line is on
     /// screen and has come: a box on the active character, or a bar before
     /// it when typing inserts, and a frame around the byte on the other
@@ -340,9 +380,13 @@ impl ExtensionView<'_> {
             width: width as f32 * area.cell.width,
             height: area.cell.height,
         };
+        // With a selection the band shows the bytes on both sides; the
+        // cursor is a bar at the edge where it grows, since a box would
+        // look like one more selected byte.
+        let selecting = cursor.selection.is_some();
         if let Some(column) = self.lines.column_of(cursor.line, cursor.active) {
             let active = cell(column, 1);
-            if cursor.insert {
+            if cursor.insert || selecting {
                 fill(
                     renderer,
                     Rectangle {
@@ -363,6 +407,9 @@ impl ExtensionView<'_> {
             }
         }
         // The other side shows the whole byte: both digits or the character.
+        if selecting {
+            return;
+        }
         if let Some(column) = self.lines.column_of(cursor.line, cursor.other) {
             let width = if cursor.other.part == Part::Character {
                 1
@@ -386,12 +433,26 @@ impl ExtensionView<'_> {
     /// other keys of the application go on unless they would edit.
     fn key(&self, event: &Event, shell: &mut Shell<'_, ViewEvent>) {
         let page = self.lines.rows().saturating_sub(1).max(1) as usize;
-        if self.cursor.is_some()
-            && let Some(input) = byte_input(event, page)
-        {
-            shell.publish(ViewEvent::Input(input));
-            shell.capture_event();
-            return;
+        if self.cursor.is_some() {
+            if let Some(input) = byte_input(event, page) {
+                shell.publish(ViewEvent::Input(input));
+                shell.capture_event();
+                return;
+            }
+            // The clipboard and the search act on the bytes.
+            if let Some(
+                action @ (Action::Copy
+                | Action::Cut
+                | Action::Paste
+                | Action::Find
+                | Action::FindNext
+                | Action::FindPrevious),
+            ) = key_event::action(event, page)
+            {
+                shell.publish(ViewEvent::Action(action));
+                shell.capture_event();
+                return;
+            }
         }
         match key_event::action(event, page) {
             Some(Action::Edit(Command::Move { motion, .. })) => {
@@ -431,7 +492,7 @@ impl ExtensionView<'_> {
                 };
                 let bar = area.bar(self.lines).filter(|_| area.on_bar(point));
                 let Some((_, thumb)) = bar else {
-                    self.click(point, area, shell);
+                    self.press(state, point, area, shell);
                     return;
                 };
                 // A press on the thumb holds it where it was grabbed; one
@@ -449,6 +510,9 @@ impl ExtensionView<'_> {
                 if let Some(grab) = state.grab {
                     self.drag(position.y - grab, area, shell);
                     shell.capture_event();
+                } else if state.selecting {
+                    self.select_to(position, area, shell);
+                    shell.capture_event();
                 }
             }
             mouse::Event::ButtonReleased(mouse::Button::Left) if state.grab.is_some() => {
@@ -456,24 +520,58 @@ impl ExtensionView<'_> {
                 shell.request_redraw();
                 shell.capture_event();
             }
+            mouse::Event::ButtonReleased(mouse::Button::Left) => state.selecting = false,
             _ => {}
         }
     }
 
-    /// A click in an editable view: the cursor to the byte nearest to it
-    /// on the line it hits, on the side it hits.
-    fn click(&self, point: Point, area: Area, shell: &mut Shell<'_, ViewEvent>) {
-        let visible = self.lines.visible();
-        if self.cursor.is_none() || visible.is_empty() || point.y < area.origin.y {
+    /// A press in an editable view: the cursor to the byte nearest to it
+    /// on the line it hits, on the side it hits; with Shift the bytes from
+    /// the cursor to there are selected. Holding the button selects on.
+    fn press(&self, state: &mut State, point: Point, area: Area, shell: &mut Shell<'_, ViewEvent>) {
+        if self.cursor.is_none() || point.y < area.origin.y {
             return;
         }
-        let row = ((point.y - area.origin.y) / area.cell.height) as u64;
-        let line = (visible.start + row).min(visible.end - 1);
-        let column = ((point.x - area.origin.x).max(0.0) / area.cell.width) as usize;
-        if let Some(place) = self.lines.place_near(line, column) {
-            shell.publish(ViewEvent::Input(ByteInput::Click { line, place }));
+        if let Some((line, place)) = self.place_at(point, area) {
+            let extend = state.modifiers.shift();
+            shell.publish(ViewEvent::Input(ByteInput::Click {
+                line,
+                place,
+                extend,
+            }));
+            state.selecting = true;
             shell.capture_event();
         }
+    }
+
+    /// The mouse moved with the button held: the bytes from where it was
+    /// pressed to the one under it are selected. Above or below the rows
+    /// the view scrolls a line, so a selection can grow past the screen.
+    fn select_to(&self, point: Point, area: Area, shell: &mut Shell<'_, ViewEvent>) {
+        let top = self.lines.top();
+        let bottom = area.origin.y + self.lines.rows() as f32 * area.cell.height;
+        if point.y < area.origin.y && top > 0 {
+            shell.publish(ViewEvent::Top(top - 1));
+        } else if point.y >= bottom && self.lines.visible().end < self.lines.total() {
+            shell.publish(ViewEvent::Top(top + 1));
+        }
+        if let Some((line, place)) = self.place_at(point, area) {
+            shell.publish(ViewEvent::Input(ByteInput::Drag { line, place }));
+        }
+    }
+
+    /// The line on screen at `point`, the first or the last one above or
+    /// below them, and the place nearest to it on that line.
+    fn place_at(&self, point: Point, area: Area) -> Option<(u64, Place)> {
+        let visible = self.lines.visible();
+        if visible.is_empty() {
+            return None;
+        }
+        let row = ((point.y - area.origin.y).max(0.0) / area.cell.height) as u64;
+        let line = (visible.start + row).min(visible.end - 1);
+        let column = ((point.x - area.origin.x).max(0.0) / area.cell.width) as usize;
+        let place = self.lines.place_near(line, column)?;
+        Some((line, place))
     }
 
     fn wheel(
@@ -515,9 +613,10 @@ impl ExtensionView<'_> {
 }
 
 /// What a key does to the bytes of an editable view: the keys that move
-/// the cursor in the text move it over the bytes, typing, Delete,
-/// Backspace, Undo and Redo edit them, Tab goes to the other side and
-/// Insert switches between overwriting and inserting.
+/// the cursor in the text move it over the bytes (with Shift they
+/// select), typing, Delete, Backspace, Undo and Redo edit them, Tab goes
+/// to the other side, Insert switches between overwriting and inserting,
+/// Ctrl+A selects all, and Esc ends a selection.
 fn byte_input(event: &Event, page: usize) -> Option<ByteInput> {
     if let Event::Keyboard(keyboard::Event::KeyPressed {
         key: keyboard::Key::Named(keyboard::key::Named::Insert),
@@ -532,7 +631,11 @@ fn byte_input(event: &Event, page: usize) -> Option<ByteInput> {
         return None;
     };
     Some(match command {
-        Command::Move { motion, .. } => ByteInput::Move(motion),
+        Command::Move { motion, extend } => ByteInput::Move { motion, extend },
+        Command::SelectAll => ByteInput::SelectAll,
+        // The application gets Esc as well, whoever takes it, and closes
+        // the search bar.
+        Command::SingleCursor => ByteInput::ClearSelection,
         Command::InsertText(text) => ByteInput::Type(text),
         Command::Backspace => ByteInput::Backspace,
         Command::Delete => ByteInput::Delete,
@@ -541,6 +644,45 @@ fn byte_input(event: &Event, page: usize) -> Option<ByteInput> {
         Command::Redo => ByteInput::Redo,
         _ => return None,
     })
+}
+
+/// The columns `[from, to)` of a line to show as selected: every
+/// character of a byte `selected` says is selected, and the characters of
+/// no byte between two selected hex digits, so the digits of selected
+/// bytes form one band.
+fn selected_runs(places: &[Option<Place>], selected: impl Fn(u16) -> bool) -> Vec<(usize, usize)> {
+    let is_digit = |place: &Place| place.part != Part::Character;
+    let marked = |place: &Option<Place>| place.is_some_and(|place| selected(place.index));
+    // For each column: whether the nearest place before it is a selected
+    // digit, and the same after it.
+    let mut digit_before = vec![false; places.len()];
+    let mut last = false;
+    for (column, place) in places.iter().enumerate() {
+        digit_before[column] = last;
+        if let Some(place) = place {
+            last = is_digit(place) && selected(place.index);
+        }
+    }
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    let mut next = false;
+    let mut shown = vec![false; places.len()];
+    for (column, place) in places.iter().enumerate().rev() {
+        shown[column] = match place {
+            Some(_) => marked(place),
+            None => digit_before[column] && next,
+        };
+        if let Some(place) = place {
+            next = is_digit(place) && selected(place.index);
+        }
+    }
+    for (column, &on) in shown.iter().enumerate() {
+        match runs.last_mut() {
+            Some((_, to)) if on && *to == column => *to += 1,
+            _ if on => runs.push((column, column + 1)),
+            _ => {}
+        }
+    }
+    runs
 }
 
 /// Ctrl+wheel: a zoom step per notch, as in the editor.
@@ -701,5 +843,48 @@ fn fill(renderer: &mut iced::Renderer, bounds: Rectangle, color: Color, radius: 
 impl<'a> From<ExtensionView<'a>> for Element<'a, ViewEvent, Theme, iced::Renderer> {
     fn from(view: ExtensionView<'a>) -> Self {
         Element::new(view)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The places of "00  61 62  ab": the offset, two bytes as digits, the
+    /// same two as characters.
+    fn places() -> Vec<Option<Place>> {
+        let digit = |index, part| Some(Place { index, part });
+        vec![
+            None,
+            None,
+            None,
+            None,
+            digit(0, Part::HighNibble),
+            digit(0, Part::LowNibble),
+            None,
+            digit(1, Part::HighNibble),
+            digit(1, Part::LowNibble),
+            None,
+            None,
+            digit(0, Part::Character),
+            digit(1, Part::Character),
+        ]
+    }
+
+    #[test]
+    fn selected_digits_form_one_band_with_the_space_between() {
+        let runs = selected_runs(&places(), |_| true);
+        assert_eq!(runs, vec![(4, 9), (11, 13)]);
+    }
+
+    #[test]
+    fn a_single_selected_byte_has_no_space_beside_it() {
+        let runs = selected_runs(&places(), |byte| byte == 1);
+        assert_eq!(runs, vec![(7, 9), (12, 13)]);
+    }
+
+    #[test]
+    fn nothing_selected_shows_nothing() {
+        assert!(selected_runs(&places(), |_| false).is_empty());
     }
 }

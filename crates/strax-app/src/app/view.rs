@@ -11,6 +11,7 @@ use strax_core::TabPosition;
 use super::compare_view;
 use super::find_in_files::FindView;
 use super::folder_view::{Focus, FolderEvent};
+use super::hex;
 use super::look::{self, Look};
 use super::window_frame;
 use super::workspace::{Content, Tab};
@@ -86,10 +87,12 @@ impl App {
         // The editor stays the first child whether or not the bar is open,
         // so its state survives.
         let mut editor = Stack::new().push(content);
-        // Cards sit below the header of a comparison, which keeps its
-        // controls.
+        // Cards sit below the header of a comparison or the hex editor,
+        // which keeps its controls.
         let below = if window.comparison().is_some() {
             compare_view::HEADER_HEIGHT + 1.0
+        } else if active.is_some_and(|tab| tab.hex.is_some()) {
+            hex::HEADER_HEIGHT + 1.0
         } else {
             0.0
         };
@@ -104,7 +107,12 @@ impl App {
                         font: look.font,
                         shadow: look.popup_shadow(),
                     };
-                    bar.view(bar_look).map(WindowEvent::Search)
+                    // Over the hex editor the bar finds bytes.
+                    let bytes = active
+                        .and_then(|tab| tab.hex.as_ref())
+                        .filter(|hex| hex.editor.is_some())
+                        .map(|hex| hex.find.status());
+                    bar.view(bar_look, bytes).map(WindowEvent::Search)
                 });
                 (bar, true)
             }

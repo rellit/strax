@@ -1,6 +1,7 @@
 //! The search bar of a window: opening and closing it, searching and
 //! replacing in the active document, going to a line, and counting the
-//! matches on another thread.
+//! matches on another thread. Over the hex editor it finds bytes
+//! (`hex.rs`).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -27,6 +28,9 @@ impl App {
     pub(super) fn open_search(&mut self, id: window::Id, mode: Mode) -> Task<Message> {
         // Both sit at the top right of the text.
         self.close_find_in_files(id);
+        if self.edits_bytes(id) {
+            return self.open_byte_search(id);
+        }
         let selected = self.focused_document(id).and_then(selected_text);
         let bar = self
             .searches
@@ -50,12 +54,41 @@ impl App {
         Task::batch([operation::focus(field), operation::select_all(field)])
     }
 
+    /// The bar over the hex editor finds bytes; neither replacing nor going
+    /// to a line applies there.
+    fn open_byte_search(&mut self, id: window::Id) -> Task<Message> {
+        let (selected, hex_digits) = self.byte_find_start(id);
+        let bar = self
+            .searches
+            .entry(id)
+            .or_insert_with(|| SearchBar::new(Mode::Find));
+        if bar.mode == Mode::GoToLine {
+            bar.mode = Mode::Find;
+        }
+        bar.focused = true;
+        bar.hex_digits = hex_digits;
+        if let Some(text) = selected {
+            bar.set_pattern(text);
+        }
+        Task::batch([
+            operation::focus(FIND_FIELD),
+            operation::select_all(FIND_FIELD),
+        ])
+    }
+
     /// Escape: closes the bar of a window; returns whether one was open.
     pub(super) fn close_search(&mut self, id: window::Id) -> bool {
         self.searches.remove(&id).is_some()
     }
 
     pub(super) fn on_search_event(&mut self, id: window::Id, event: SearchEvent) -> Task<Message> {
+        if matches!(
+            event,
+            SearchEvent::Pattern(_) | SearchEvent::ToggleHexDigits
+        ) && self.edits_bytes(id)
+        {
+            self.forget_byte_find(id);
+        }
         let Some(bar) = self.searches.get_mut(&id) else {
             return Task::none();
         };
@@ -73,6 +106,7 @@ impl App {
                 bar.line = line;
             }
             SearchEvent::Toggle(option) => bar.toggle(option),
+            SearchEvent::ToggleHexDigits => bar.hex_digits = !bar.hex_digits,
             SearchEvent::ToggleReplace => {
                 if bar.mode == Mode::Replace {
                     bar.mode = Mode::Find;
@@ -89,9 +123,9 @@ impl App {
             SearchEvent::Close => {
                 self.searches.remove(&id);
             }
-            SearchEvent::Next => self.find_step(id, false),
-            SearchEvent::Previous => self.find_step(id, true),
-            SearchEvent::Submit => self.find_step(id, self.shift_held),
+            SearchEvent::Next => return self.find_step(id, false),
+            SearchEvent::Previous => return self.find_step(id, true),
+            SearchEvent::Submit => return self.find_step(id, self.shift_held),
             SearchEvent::ReplaceNext => self.replace(id, false),
             SearchEvent::ReplaceAll => self.replace(id, true),
             SearchEvent::GoToLine => self.go_to_line(id),
@@ -102,15 +136,18 @@ impl App {
     /// F3 and Shift+F3: the next or previous match; without a search text
     /// the bar opens.
     pub(super) fn find_from_keys(&mut self, id: window::Id, backward: bool) -> Task<Message> {
-        let ready = self
-            .searches
-            .get(&id)
-            .is_some_and(|bar| bar.matcher().is_some());
+        let bytes = self.edits_bytes(id);
+        let ready = self.searches.get(&id).is_some_and(|bar| {
+            if bytes {
+                !bar.query.pattern.is_empty()
+            } else {
+                bar.matcher().is_some()
+            }
+        });
         if !ready {
             return self.open_search(id, Mode::Find);
         }
-        self.find_step(id, backward);
-        Task::none()
+        self.find_step(id, backward)
     }
 
     /// Whether the bar has the keyboard although Tab reached the editor:
@@ -137,9 +174,16 @@ impl App {
         }
     }
 
-    fn find_step(&mut self, id: window::Id, backward: bool) {
+    fn find_step(&mut self, id: window::Id, backward: bool) -> Task<Message> {
+        if self.edits_bytes(id) {
+            let Some(bar) = self.searches.get(&id) else {
+                return Task::none();
+            };
+            let (pattern, hex_digits) = (bar.query.pattern.clone(), bar.hex_digits);
+            return self.find_in_bytes(id, &pattern, hex_digits, backward);
+        }
         let Some(bar) = self.searches.get(&id).filter(|bar| bar.matcher().is_some()) else {
-            return;
+            return Task::none();
         };
         let query = bar.query.clone();
         let command = if backward {
@@ -148,6 +192,7 @@ impl App {
             Command::FindNext(query)
         };
         self.edit(id, command);
+        Task::none()
     }
 
     fn replace(&mut self, id: window::Id, all: bool) {
@@ -191,6 +236,12 @@ impl App {
             let Some(bar) = self.searches.get_mut(id) else {
                 continue;
             };
+            // The hex editor shows where its search stands instead.
+            if window.active().is_some_and(|tab| tab.hex.is_some()) {
+                bar.count = None;
+                bar.counting = None;
+                continue;
+            }
             // In a comparison the focused side.
             let (Some(tab), Some(document)) = (
                 window.focused_id(),

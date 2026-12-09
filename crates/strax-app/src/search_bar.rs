@@ -1,7 +1,8 @@
 //! The search bar (docs/DESIGN.md, "Suchleiste"): a card floating at the top
 //! right of the editor with the search field and its match counter, the
 //! options, an optional replace row, and the same card asking for a line
-//! number (Go to line).
+//! number (Go to line). Over the hex editor it finds bytes (GOAL.md, M20):
+//! hex digits or text, and where the search stands instead of a count.
 //!
 //! The bar holds the query; the application applies the core's search
 //! commands to the document and counts matches on another thread, so a
@@ -74,6 +75,8 @@ pub enum SearchEvent {
     ReplaceAll,
     /// Shows or hides the replace row.
     ToggleReplace,
+    /// In the hex editor: the search text is hex digits, or text.
+    ToggleHexDigits,
     Close,
     /// A count from the counting thread.
     Counted(Count),
@@ -128,6 +131,8 @@ pub struct SearchBar {
     /// The bar has the keyboard, though perhaps none of its fields (after
     /// a click on an option): Tab in the text then goes back to the bar.
     pub focused: bool,
+    /// In the hex editor the search text is hex digits rather than text.
+    pub hex_digits: bool,
 }
 
 /// Counts the matches in `text` and finds the 1-based number of the one
@@ -179,6 +184,7 @@ impl SearchBar {
             counting: None,
             latest_count: Arc::default(),
             focused: true,
+            hex_digits: true,
         }
     }
 
@@ -247,12 +253,15 @@ impl SearchBar {
         }
     }
 
-    /// The bar at the top right of an area of the editor's size.
-    pub fn view(&self, look: Look) -> Element<'_, SearchEvent> {
-        let rows = match self.mode {
-            Mode::GoToLine => column![self.line_row(look)],
-            Mode::Find => column![self.find_row(look)],
-            Mode::Replace => column![self.find_row(look), self.replace_row(look)],
+    /// The bar at the top right of an area of the editor's size; over the
+    /// hex editor `bytes` says where its search stands, and the bar finds
+    /// bytes.
+    pub fn view<'a>(&'a self, look: Look, bytes: Option<&'a str>) -> Element<'a, SearchEvent> {
+        let rows = match (self.mode, bytes) {
+            (_, Some(status)) => column![self.bytes_row(look, status)],
+            (Mode::GoToLine, None) => column![self.line_row(look)],
+            (Mode::Find, None) => column![self.find_row(look)],
+            (Mode::Replace, None) => column![self.find_row(look), self.replace_row(look)],
         }
         .spacing(SPACING);
         let card = container(rows)
@@ -296,6 +305,31 @@ impl SearchBar {
             word,
             regex,
             icon_button(toggle_replace, SearchEvent::ToggleReplace, replace_on, look),
+            icon_button("×", SearchEvent::Close, false, look),
+        ]
+        .spacing(SPACING)
+        .align_y(alignment::Vertical::Center)
+        .into()
+    }
+
+    /// Find in the hex editor: the field, the way back and forward, and
+    /// whether the text is hex digits.
+    fn bytes_row<'a>(&'a self, look: Look, status: &'a str) -> Element<'a, SearchEvent> {
+        let placeholder = if self.hex_digits {
+            "Hex digits, such as 48 65"
+        } else {
+            "Text"
+        };
+        let input = text_input(placeholder, &self.query.pattern)
+            .id(Id::new(FIND_FIELD))
+            .on_input(SearchEvent::Pattern)
+            .on_submit(SearchEvent::Submit);
+        let counter = (!status.is_empty()).then(|| status.to_owned());
+        row![
+            field(input, counter, look),
+            icon_button("↑", SearchEvent::Previous, false, look),
+            icon_button("↓", SearchEvent::Next, false, look),
+            icon_button("0x", SearchEvent::ToggleHexDigits, self.hex_digits, look),
             icon_button("×", SearchEvent::Close, false, look),
         ]
         .spacing(SPACING)

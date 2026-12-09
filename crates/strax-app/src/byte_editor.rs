@@ -10,12 +10,26 @@
 //! Typing overwrites, or inserts in insert mode (the Insert key); a hex
 //! digit sets half a byte, so two make one. Delete and Backspace remove
 //! bytes. At the end, typing appends.
+//!
+//! A selection (M20) runs from an anchor to the cursor; typing, Delete,
+//! Backspace and pasting replace it. Copying gives the selected bytes as
+//! the side the cursor is on shows them: hex digits, which keep every
+//! byte, or printable characters. Pasting reads hex digits on the digits
+//! side and takes the text's UTF-8 bytes on the other.
 
+use std::cmp::Ordering;
 use std::io;
+use std::ops::Range;
 use std::path::Path;
 
 use strax_core::extension::{Part, Place, Source};
-use strax_core::{ByteEdits, ByteHistory, Motion};
+use strax_core::{
+    ByteEdits, ByteHistory, HexError, Motion, format_hex, parse_hex, printable_ascii,
+};
+
+/// The most bytes copied at once: their hex digits take three times as
+/// much on the clipboard.
+pub const MAX_COPY_BYTES: u64 = 16 << 20;
 
 /// Which side of the view the cursor is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +55,11 @@ pub struct ByteCursor {
 pub enum ByteInput {
     /// Typed text: hex digits on the digits side, characters on the other.
     Type(String),
-    Move(Motion),
+    /// A cursor key; with `extend` (Shift) the selection grows or shrinks.
+    Move {
+        motion: Motion,
+        extend: bool,
+    },
     /// Removes the byte at the cursor.
     Delete,
     /// Removes the byte before the cursor.
@@ -52,11 +70,22 @@ pub enum ByteInput {
     SwitchSide,
     Undo,
     Redo,
-    /// A click on the character at `place` of line `line`.
+    /// A click on the character at `place` of line `line`; with `extend`
+    /// (Shift) it selects from the cursor to there.
     Click {
         line: u64,
         place: Place,
+        extend: bool,
     },
+    /// The mouse moved with the button held after a click: the bytes from
+    /// the clicked one to the one at `place` are selected.
+    Drag {
+        line: u64,
+        place: Place,
+    },
+    SelectAll,
+    /// Esc: no selection.
+    ClearSelection,
 }
 
 /// What an input changed.
@@ -74,6 +103,10 @@ pub struct ByteEditor {
     source: Source,
     history: ByteHistory,
     cursor: ByteCursor,
+    /// Where the selection starts; it ends at the cursor.
+    anchor: Option<u64>,
+    /// The byte a drag with the mouse started on.
+    drag_from: Option<u64>,
     insert: bool,
     bytes_per_line: u64,
 }
@@ -91,9 +124,31 @@ impl ByteEditor {
                 side: Side::Digits,
                 low: false,
             },
+            anchor: None,
+            drag_from: None,
             insert: false,
             bytes_per_line: u64::from(bytes_per_line.max(1)),
         }
+    }
+
+    /// How many bytes a line of the view shows.
+    pub fn bytes_per_line(&self) -> u64 {
+        self.bytes_per_line
+    }
+
+    /// The selected bytes, if any.
+    pub fn selection(&self) -> Option<Range<u64>> {
+        let anchor = self.anchor?;
+        let offset = self.cursor.offset;
+        (anchor != offset).then(|| anchor.min(offset)..anchor.max(offset))
+    }
+
+    /// Selects `range` (a match of the search), the cursor at its end.
+    pub fn select(&mut self, range: Range<u64>) {
+        let len = self.len();
+        self.anchor = Some(range.start.min(len));
+        self.cursor.offset = range.end.min(len);
+        self.cursor.low = false;
     }
 
     pub fn cursor(&self) -> ByteCursor {
@@ -106,6 +161,7 @@ impl ByteEditor {
             offset: cursor.offset.min(self.len()),
             ..cursor
         };
+        self.anchor = None;
     }
 
     /// How many bytes there are, edits included.
@@ -173,7 +229,7 @@ impl ByteEditor {
     /// Applies `input`. Reading a byte that is overwritten can fail; then
     /// nothing changes.
     pub fn apply(&mut self, input: ByteInput) -> io::Result<Outcome> {
-        let before = (self.cursor, self.insert);
+        let before = (self.cursor, self.insert, self.selection());
         let mut bytes = false;
         match input {
             ByteInput::Type(text) => {
@@ -181,7 +237,13 @@ impl ByteEditor {
                     bytes |= self.type_char(character)?;
                 }
             }
-            ByteInput::Move(motion) => self.move_cursor(motion),
+            ByteInput::Move { motion, extend } => {
+                self.extend_or_clear(extend);
+                self.move_cursor(motion);
+            }
+            ByteInput::Delete | ByteInput::Backspace if self.selection().is_some() => {
+                bytes = self.replace_selection(&[]);
+            }
             ByteInput::Delete => {
                 bytes = self.cursor.offset < self.len();
                 self.remove(self.cursor.offset);
@@ -209,19 +271,165 @@ impl ByteEditor {
                 let at = self.history.redo();
                 bytes = self.back_to(at);
             }
-            ByteInput::Click { line, place } => self.click(line, place),
+            ByteInput::Click {
+                line,
+                place,
+                extend,
+            } => {
+                self.extend_or_clear(extend);
+                self.click(line, place);
+                self.drag_from = (!extend).then_some(self.cursor.offset);
+            }
+            ByteInput::Drag { line, place } => self.drag(line, place),
+            ByteInput::SelectAll => {
+                self.anchor = Some(0);
+                self.cursor.offset = self.len();
+                self.cursor.low = false;
+            }
+            ByteInput::ClearSelection => self.anchor = None,
         }
         if bytes {
             self.source.set_edits(self.history.edits().clone());
         }
         Ok(Outcome {
             bytes,
-            cursor: before != (self.cursor, self.insert),
+            cursor: before != (self.cursor, self.insert, self.selection()),
         })
+    }
+
+    /// The selected bytes as the side the cursor is on shows them: hex
+    /// digits or printable characters. `None` without a selection; more
+    /// than [`MAX_COPY_BYTES`] is an error.
+    pub fn copy(&mut self) -> io::Result<Option<String>> {
+        let Some(bytes) = self.selected_bytes()? else {
+            return Ok(None);
+        };
+        Ok(Some(match self.cursor.side {
+            Side::Digits => format_hex(&bytes),
+            Side::Characters => printable_ascii(&bytes),
+        }))
+    }
+
+    /// The selected bytes; `None` without a selection, more than
+    /// [`MAX_COPY_BYTES`] is an error.
+    pub fn selected_bytes(&mut self) -> io::Result<Option<Vec<u8>>> {
+        let Some(range) = self.selection() else {
+            return Ok(None);
+        };
+        if range.end - range.start > MAX_COPY_BYTES {
+            return Err(io::Error::other(format!(
+                "at most {} MiB can be copied at once",
+                MAX_COPY_BYTES >> 20
+            )));
+        }
+        // At most MAX_COPY_BYTES, which fits a usize.
+        let mut bytes = vec![0; (range.end - range.start) as usize];
+        let read = self.source.read_at(range.start, &mut bytes)?;
+        bytes.truncate(read);
+        Ok(Some(bytes))
+    }
+
+    /// Copies the selection and removes it, as one step to undo.
+    pub fn cut(&mut self) -> io::Result<Option<(String, Outcome)>> {
+        let Some(text) = self.copy()? else {
+            return Ok(None);
+        };
+        let bytes = self.replace_selection(&[]);
+        self.source.set_edits(self.history.edits().clone());
+        Ok(Some((
+            text,
+            Outcome {
+                bytes,
+                cursor: true,
+            },
+        )))
+    }
+
+    /// Pastes `text` at the cursor, or over the selection: on the digits
+    /// side the bytes its hex digits spell, on the characters side its
+    /// UTF-8 bytes. Without a selection it overwrites as many bytes as it
+    /// brings, or inserts them in insert mode, as typing does.
+    pub fn paste(&mut self, text: &str) -> Result<Outcome, HexError> {
+        let bytes = match self.cursor.side {
+            Side::Digits => parse_hex(text)?,
+            Side::Characters => text.as_bytes().to_vec(),
+        };
+        if bytes.is_empty() {
+            return Ok(Outcome::default());
+        }
+        let changed = if self.selection().is_some() {
+            self.replace_selection(&bytes)
+        } else {
+            let offset = self.cursor.offset;
+            let end = if self.insert {
+                offset
+            } else {
+                offset.saturating_add(bytes.len() as u64).min(self.len())
+            };
+            self.history.replace(offset..end, &bytes);
+            self.cursor.offset = offset + bytes.len() as u64;
+            true
+        };
+        self.anchor = None;
+        self.cursor.low = false;
+        self.source.set_edits(self.history.edits().clone());
+        Ok(Outcome {
+            bytes: changed,
+            cursor: true,
+        })
+    }
+
+    /// The bytes with their edits as a source of their own, for a search
+    /// on another thread.
+    pub fn reader(&self) -> io::Result<Source> {
+        let mut source = self.source.reopen()?;
+        source.set_edits(self.history.edits().clone());
+        Ok(source)
+    }
+
+    /// With `extend` the selection starts where the cursor is now, unless
+    /// it has started already; without, there is none.
+    fn extend_or_clear(&mut self, extend: bool) {
+        if extend {
+            self.anchor.get_or_insert(self.cursor.offset);
+        } else {
+            self.anchor = None;
+        }
+    }
+
+    /// Replaces the selected bytes with `bytes`, the cursor after them;
+    /// returns whether bytes changed.
+    fn replace_selection(&mut self, bytes: &[u8]) -> bool {
+        let Some(range) = self.selection() else {
+            return false;
+        };
+        let start = range.start;
+        self.history.replace(range, bytes);
+        self.anchor = None;
+        self.cursor.offset = start + bytes.len() as u64;
+        self.cursor.low = false;
+        true
     }
 
     /// Types one character at the cursor; returns whether a byte changed.
     fn type_char(&mut self, character: char) -> io::Result<bool> {
+        if let Some(range) = self.selection() {
+            // The selection gives way to the new byte: a hex digit starts
+            // it, a character is it.
+            let byte = match self.cursor.side {
+                Side::Digits => character.to_digit(16).map(|digit| (digit as u8) << 4),
+                Side::Characters => (' '..='~').contains(&character).then_some(character as u8),
+            };
+            let Some(byte) = byte else {
+                return Ok(false);
+            };
+            self.replace_selection(&[byte]);
+            if self.cursor.side == Side::Digits {
+                self.cursor.offset = range.start;
+                self.cursor.low = true;
+            }
+            return Ok(true);
+        }
         let offset = self.cursor.offset;
         match self.cursor.side {
             Side::Digits => {
@@ -286,6 +494,7 @@ impl ByteEditor {
         };
         self.cursor.offset = at.min(self.len());
         self.cursor.low = false;
+        self.anchor = None;
         true
     }
 
@@ -319,15 +528,46 @@ impl ByteEditor {
     }
 
     fn click(&mut self, line: u64, place: Place) {
-        let offset = line * self.bytes_per_line + u64::from(place.index);
+        let offset = self.offset_of(line, place);
         self.cursor = ByteCursor {
-            offset: offset.min(self.len()),
-            side: match place.part {
-                Part::Character => Side::Characters,
-                Part::HighNibble | Part::LowNibble => Side::Digits,
-            },
-            low: place.part == Part::LowNibble && offset < self.len(),
+            offset,
+            side: side_of(place),
+            low: place.part == Part::LowNibble && self.anchor.is_none() && offset < self.len(),
         };
+    }
+
+    /// The bytes from the one the drag started on to the one at `place`,
+    /// both included; nothing while the mouse stays on the first.
+    fn drag(&mut self, line: u64, place: Place) {
+        let Some(from) = self.drag_from else {
+            return;
+        };
+        let to = self.offset_of(line, place);
+        let len = self.len();
+        let (anchor, offset) = match to.cmp(&from) {
+            Ordering::Equal => {
+                // Back on the first byte, or never off it: the cursor as
+                // the click put it, on the digit it hit.
+                self.anchor = None;
+                self.cursor.offset = from;
+                return;
+            }
+            Ordering::Greater => (from, (to + 1).min(len)),
+            Ordering::Less => ((from + 1).min(len), to),
+        };
+        self.anchor = Some(anchor);
+        self.cursor = ByteCursor {
+            offset,
+            side: side_of(place),
+            low: false,
+        };
+    }
+
+    /// The offset of the byte at `place` of line `line`, within the bytes.
+    fn offset_of(&self, line: u64, place: Place) -> u64 {
+        line.saturating_mul(self.bytes_per_line)
+            .saturating_add(u64::from(place.index))
+            .min(self.len())
     }
 
     /// Writes the bytes, edits included, to `path` (which may be the file
@@ -349,6 +589,14 @@ impl ByteEditor {
     }
 }
 
+/// The side a character of the view belongs to.
+fn side_of(place: Place) -> Side {
+    match place.part {
+        Part::Character => Side::Characters,
+        Part::HighNibble | Part::LowNibble => Side::Digits,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,6 +607,20 @@ mod tests {
 
     fn apply(editor: &mut ByteEditor, input: ByteInput) -> Outcome {
         editor.apply(input).expect("no error")
+    }
+
+    fn mv(motion: Motion) -> ByteInput {
+        ByteInput::Move {
+            motion,
+            extend: false,
+        }
+    }
+
+    fn shift(motion: Motion) -> ByteInput {
+        ByteInput::Move {
+            motion,
+            extend: true,
+        }
     }
 
     fn typed(editor: &mut ByteEditor, text: &str) {
@@ -416,7 +678,13 @@ mod tests {
     #[test]
     fn typing_at_the_end_appends() {
         let mut editor = editor(b"ab");
-        apply(&mut editor, ByteInput::Move(Motion::DocumentEnd));
+        apply(
+            &mut editor,
+            ByteInput::Move {
+                motion: Motion::DocumentEnd,
+                extend: false,
+            },
+        );
         typed(&mut editor, "4");
         typed(&mut editor, "1");
         apply(&mut editor, ByteInput::SwitchSide);
@@ -438,7 +706,7 @@ mod tests {
     #[test]
     fn delete_and_backspace_remove_bytes() {
         let mut editor = editor(b"abcd");
-        apply(&mut editor, ByteInput::Move(Motion::Right));
+        apply(&mut editor, mv(Motion::Right));
         apply(&mut editor, ByteInput::Delete);
         assert_eq!(bytes(&mut editor), b"acd");
         apply(&mut editor, ByteInput::Backspace);
@@ -451,9 +719,15 @@ mod tests {
     #[test]
     fn undo_and_redo_put_the_cursor_where_the_change_was() {
         let mut editor = editor(b"abcd");
-        apply(&mut editor, ByteInput::Move(Motion::DocumentEnd));
+        apply(
+            &mut editor,
+            ByteInput::Move {
+                motion: Motion::DocumentEnd,
+                extend: false,
+            },
+        );
         apply(&mut editor, ByteInput::Backspace);
-        apply(&mut editor, ByteInput::Move(Motion::DocumentStart));
+        apply(&mut editor, mv(Motion::DocumentStart));
         assert!(apply(&mut editor, ByteInput::Undo).bytes);
         assert_eq!(bytes(&mut editor), b"abcd");
         assert_eq!(editor.cursor().offset, 3);
@@ -468,7 +742,7 @@ mod tests {
         // Four bytes a line: 0123 / 4567 / 89
         let mut editor = editor(b"0123456789");
         let mut moved = |motion| {
-            apply(&mut editor, ByteInput::Move(motion));
+            apply(&mut editor, mv(motion));
             editor.cursor().offset
         };
         assert_eq!(moved(Motion::Down), 4);
@@ -489,7 +763,7 @@ mod tests {
     fn left_after_the_first_digit_goes_back_to_it() {
         let mut editor = editor(b"\x00\x00");
         typed(&mut editor, "f");
-        apply(&mut editor, ByteInput::Move(Motion::Left));
+        apply(&mut editor, mv(Motion::Left));
         assert_eq!(editor.cursor(), at(0, Side::Digits));
     }
 
@@ -502,6 +776,7 @@ mod tests {
                 ByteInput::Click {
                     line,
                     place: Place { index, part },
+                    extend: false,
                 },
             );
             editor.cursor()
@@ -522,8 +797,8 @@ mod tests {
     #[test]
     fn the_cursor_is_drawn_on_both_sides() {
         let mut editor = editor(b"0123456789");
-        apply(&mut editor, ByteInput::Move(Motion::Down));
-        apply(&mut editor, ByteInput::Move(Motion::Right));
+        apply(&mut editor, mv(Motion::Down));
+        apply(&mut editor, mv(Motion::Right));
         let (line, active, other) = editor.cursor_places();
         assert_eq!(line, 1);
         assert_eq!((active.index, active.part), (1, Part::HighNibble));
@@ -543,5 +818,218 @@ mod tests {
         typed(&mut editor, "ff");
         editor.save(&path).expect("saved");
         assert_eq!(std::fs::read(&path).expect("read"), b"\xff\x02");
+    }
+
+    #[test]
+    fn shift_with_arrows_selects_bytes() {
+        let mut editor = editor(b"abcdef");
+        apply(&mut editor, mv(Motion::Right));
+        apply(&mut editor, shift(Motion::Right));
+        apply(&mut editor, shift(Motion::Right));
+        assert_eq!(editor.selection(), Some(1..3));
+        apply(&mut editor, shift(Motion::Left));
+        assert_eq!(editor.selection(), Some(1..2));
+        apply(&mut editor, mv(Motion::Right));
+        assert_eq!(editor.selection(), None);
+    }
+
+    #[test]
+    fn typing_replaces_the_selection_on_both_sides() {
+        let mut editor = editor(b"abcdef");
+        apply(&mut editor, shift(Motion::Right));
+        apply(&mut editor, shift(Motion::Right));
+        typed(&mut editor, "41");
+        assert_eq!(bytes(&mut editor), b"Acdef");
+        assert_eq!(editor.cursor(), at(1, Side::Digits));
+        apply(&mut editor, ByteInput::SwitchSide);
+        apply(&mut editor, shift(Motion::LineEnd));
+        typed(&mut editor, "!");
+        assert_eq!(bytes(&mut editor), b"A!ef");
+    }
+
+    #[test]
+    fn delete_and_backspace_remove_the_selection() {
+        let mut editor = editor(b"abcdef");
+        apply(&mut editor, shift(Motion::Right));
+        apply(&mut editor, ByteInput::Delete);
+        assert_eq!(bytes(&mut editor), b"bcdef");
+        apply(&mut editor, mv(Motion::DocumentEnd));
+        apply(&mut editor, shift(Motion::Left));
+        apply(&mut editor, shift(Motion::Left));
+        apply(&mut editor, ByteInput::Backspace);
+        assert_eq!(bytes(&mut editor), b"bcd");
+        assert_eq!(editor.cursor().offset, 3);
+    }
+
+    #[test]
+    fn copying_gives_hex_digits_or_the_characters_the_side_shows() {
+        let mut editor = editor(b"Hi\n\xff");
+        assert_eq!(editor.copy().expect("read"), None, "nothing selected");
+        apply(&mut editor, ByteInput::SelectAll);
+        assert_eq!(editor.copy().expect("read").as_deref(), Some("48 69 0a ff"));
+        apply(&mut editor, ByteInput::SwitchSide);
+        assert_eq!(editor.copy().expect("read").as_deref(), Some("Hi.."));
+    }
+
+    #[test]
+    fn cutting_removes_what_it_copies_as_one_step() {
+        let mut editor = editor(b"abcdef");
+        apply(&mut editor, ByteInput::SwitchSide);
+        apply(&mut editor, mv(Motion::Right));
+        apply(&mut editor, shift(Motion::Right));
+        apply(&mut editor, shift(Motion::Right));
+        let (text, outcome) = editor.cut().expect("read").expect("a selection");
+        assert_eq!(text, "bc");
+        assert!(outcome.bytes);
+        assert_eq!(bytes(&mut editor), b"adef");
+        apply(&mut editor, ByteInput::Undo);
+        assert_eq!(bytes(&mut editor), b"abcdef");
+    }
+
+    #[test]
+    fn pasting_hex_overwrites_as_typing_does() {
+        let mut editor = editor(b"abcdef");
+        let outcome = editor.paste("41 42").expect("hex");
+        assert!(outcome.bytes);
+        assert_eq!(bytes(&mut editor), b"ABcdef");
+        assert_eq!(editor.cursor().offset, 2);
+        apply(&mut editor, mv(Motion::DocumentEnd));
+        editor.paste("0x2e2E").expect("hex");
+        assert_eq!(bytes(&mut editor), b"ABcdef..", "appends at the end");
+    }
+
+    #[test]
+    fn pasted_text_brings_its_utf8_bytes_on_the_characters_side() {
+        let mut editor = editor(b"ab");
+        apply(&mut editor, ByteInput::SwitchSide);
+        apply(&mut editor, ByteInput::ToggleInsert);
+        apply(&mut editor, mv(Motion::Right));
+        editor.paste("ä").expect("text");
+        assert_eq!(bytes(&mut editor), b"a\xc3\xa4b");
+    }
+
+    #[test]
+    fn pasting_replaces_the_selection() {
+        let mut editor = editor(b"abcdef");
+        apply(&mut editor, ByteInput::SelectAll);
+        editor.paste("00").expect("hex");
+        assert_eq!(bytes(&mut editor), b"\0");
+        assert_eq!(editor.selection(), None);
+    }
+
+    #[test]
+    fn text_that_is_no_hex_is_not_pasted_on_the_digits_side() {
+        let mut editor = editor(b"abc");
+        let error = editor.paste("hello").expect_err("not hex");
+        assert!(error.to_string().contains("'h'"), "{error}");
+        assert_eq!(bytes(&mut editor), b"abc");
+        assert!(!editor.can_undo());
+    }
+
+    #[test]
+    fn dragging_selects_from_the_first_byte_to_the_one_under_the_mouse() {
+        // Four bytes a line: 0123 / 4567 / 89
+        let mut editor = editor(b"0123456789");
+        let place = |index| Place {
+            index,
+            part: Part::HighNibble,
+        };
+        apply(
+            &mut editor,
+            ByteInput::Click {
+                line: 0,
+                place: place(2),
+                extend: false,
+            },
+        );
+        apply(
+            &mut editor,
+            ByteInput::Drag {
+                line: 0,
+                place: place(2),
+            },
+        );
+        assert_eq!(editor.selection(), None, "still on the first byte");
+        assert_eq!(editor.cursor().offset, 2);
+        apply(
+            &mut editor,
+            ByteInput::Drag {
+                line: 1,
+                place: place(1),
+            },
+        );
+        assert_eq!(editor.selection(), Some(2..6));
+        apply(
+            &mut editor,
+            ByteInput::Drag {
+                line: 0,
+                place: place(0),
+            },
+        );
+        assert_eq!(editor.selection(), Some(0..3));
+    }
+
+    #[test]
+    fn shift_with_a_click_selects_from_the_cursor() {
+        let mut editor = editor(b"0123456789");
+        apply(&mut editor, mv(Motion::Right));
+        apply(
+            &mut editor,
+            ByteInput::Click {
+                line: 1,
+                place: Place {
+                    index: 0,
+                    part: Part::Character,
+                },
+                extend: true,
+            },
+        );
+        assert_eq!(editor.selection(), Some(1..4));
+        apply(&mut editor, ByteInput::ClearSelection);
+        assert_eq!(editor.selection(), None);
+    }
+
+    #[test]
+    fn copying_more_than_the_limit_is_refused() {
+        let len = MAX_COPY_BYTES as usize + 1;
+        let mut editor = ByteEditor::new(Source::from_bytes(vec![0; len]), 16);
+        apply(&mut editor, ByteInput::SelectAll);
+        assert!(editor.copy().is_err());
+    }
+
+    #[test]
+    fn a_reader_sees_the_edits() {
+        let mut editor = editor(b"abc");
+        typed(&mut editor, "58");
+        let mut reader = editor.reader().expect("reader");
+        let mut buffer = [0; 3];
+        reader.read_at(0, &mut buffer).expect("read");
+        assert_eq!(&buffer, b"Xbc");
+    }
+
+    #[test]
+    fn moving_the_mouse_within_the_clicked_byte_keeps_the_digit_it_hit() {
+        let mut editor = editor(b"0123");
+        let low = Place {
+            index: 1,
+            part: Part::LowNibble,
+        };
+        apply(
+            &mut editor,
+            ByteInput::Click {
+                line: 0,
+                place: low,
+                extend: false,
+            },
+        );
+        apply(
+            &mut editor,
+            ByteInput::Drag {
+                line: 0,
+                place: low,
+            },
+        );
+        assert!(editor.cursor().low);
+        assert_eq!(editor.selection(), None);
     }
 }

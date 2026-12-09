@@ -18,6 +18,7 @@ use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 use super::chrome::Chrome;
 use super::compare::Comparison;
 use super::folder_view::FolderView;
+use super::hex::ByteFind;
 use super::settings_dialog::SettingsDialog;
 use super::syntax::TabSyntax;
 use super::window_frame::WindowFrame;
@@ -95,6 +96,8 @@ pub struct TabHex {
     /// The cursor and the top line to go back to once the view is open:
     /// after a save it opens again on the saved file.
     pub resume: Option<(ByteCursor, u64)>,
+    /// Where the search for bytes stands.
+    pub find: ByteFind,
 }
 
 /// Which bytes a hex view shows.
