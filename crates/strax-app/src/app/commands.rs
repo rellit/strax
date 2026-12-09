@@ -186,6 +186,7 @@ impl App {
             UiAction::New => self.new_tab(id),
             UiAction::Open => self.open_dialog(id),
             UiAction::OpenFolder => self.folder_dialog(id),
+            UiAction::OpenFromServer => self.open_from_server(id),
             UiAction::QuickOpen => self.open_quick_open(id),
             UiAction::FileTree => self.toggle_tree(id),
             UiAction::Terminal => self.toggle_terminal(id),

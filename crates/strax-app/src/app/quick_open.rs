@@ -20,7 +20,7 @@ use iced::{Alignment, Element, Length, Padding, Task, window};
 use strax_app::quick_open::{
     CHOICE_LIMIT, Choice, FILE_LIMIT, QuickOpen, choices, indices_of, paths_below,
 };
-use strax_core::list_files;
+use strax_core::{SshPath, list_files};
 
 use super::folder_view::{self, Focus, FolderEvent, ListKey, on_thread};
 use super::list_card::{self, ROW_HEIGHT, RowLook};
@@ -159,14 +159,36 @@ fn list_folder(id: window::Id, root: PathBuf, cancel: Arc<AtomicBool>) -> Task<M
 impl App {
     /// Ctrl+P: opens quick open, or puts the keyboard back into its field.
     pub(super) fn open_quick_open(&mut self, id: window::Id) -> Task<Message> {
+        self.open_quick_open_with(id, None)
+    }
+
+    /// "Open from server …": quick open with `ssh://` typed, the cursor
+    /// after it (GOAL.md, M22).
+    pub(super) fn open_from_server(&mut self, id: window::Id) -> Task<Message> {
+        self.open_quick_open_with(id, Some("ssh://".into()))
+    }
+
+    /// Opens quick open, with `query` typed into the field if given.
+    fn open_quick_open_with(&mut self, id: window::Id, query: Option<String>) -> Task<Message> {
         let recent = self.session.recent_files.clone();
         self.search_lost_focus(id);
-        let focus_field = Task::batch([operation::focus(FIELD), operation::select_all(FIELD)]);
+        let focus_field = match &query {
+            Some(_) => Task::batch([
+                operation::focus(FIELD),
+                operation::move_cursor_to_end(FIELD),
+            ]),
+            None => Task::batch([operation::focus(FIELD), operation::select_all(FIELD)]),
+        };
+        let copies = self.remote_folders.clone();
         let Some(window) = self.window_mut(id) else {
             return Task::none();
         };
         window.chrome.dismiss();
-        if window.folder_view.quick_open.is_some() {
+        if let Some(view) = window.folder_view.quick_open.as_mut() {
+            if let Some(query) = query {
+                view.state.set_query(query);
+                return Task::batch([focus_field, self.rank_quick_open(id)]);
+            }
             return focus_field;
         }
         let folder = window.folder.clone();
@@ -185,9 +207,18 @@ impl App {
                 (Source::Folder(root), known, preferred, truncated, list)
             }
             None => {
+                // A copy of a server file shows as the file's name.
                 let candidates = recent
                     .iter()
-                    .map(|path| path.to_string_lossy().into_owned())
+                    .map(|path| {
+                        copies
+                            .as_ref()
+                            .and_then(|copies| copies.file_of(path))
+                            .map_or_else(
+                                || path.to_string_lossy().into_owned(),
+                                |file| file.to_string(),
+                            )
+                    })
                     .collect();
                 (
                     Source::Recent(recent),
@@ -198,8 +229,12 @@ impl App {
                 )
             }
         };
+        let mut state = QuickOpen::default();
+        if let Some(query) = query {
+            state.set_query(query);
+        }
         window.folder_view.quick_open = Some(QuickOpenView {
-            state: QuickOpen::default(),
+            state,
             listing: files.running.is_some(),
             source,
             candidates,
@@ -358,6 +393,9 @@ impl App {
             return Task::none();
         };
         window.folder_view.focus = Focus::Text;
+        if let Ok(file) = SshPath::parse(view.state.query()) {
+            return self.open_remote(id, &file);
+        }
         let Some(choice) = view.state.selected_choice() else {
             return Task::none();
         };
@@ -397,8 +435,8 @@ impl App {
         let view = window.folder_view.quick_open.as_ref()?;
         let field_look = list_card::field_look(look, self.theme.source.ui);
         let placeholder = match view.source {
-            Source::Folder(_) => "Go to a file of the folder",
-            Source::Recent(_) => "Go to a recent file",
+            Source::Folder(_) => "Go to a file of the folder, or ssh://server/path",
+            Source::Recent(_) => "Go to a recent file, or ssh://server/path",
         };
         let card = responsive(move |size| {
             // Room for the field, the note and the margins below the card.
@@ -495,6 +533,18 @@ fn choice_list(view: &QuickOpenView, fit: usize, look: Look) -> Option<Element<'
 
 /// What to say below the choices, if anything.
 fn quick_open_note(view: &QuickOpenView) -> Option<String> {
+    let query = view.state.query().trim();
+    let lower = query.to_ascii_lowercase();
+    if lower.starts_with("ssh://") || lower.starts_with("sftp://") {
+        return Some(match SshPath::parse(query) {
+            Ok(file) => format!(
+                "Enter fetches {} from {} with sftp, using your SSH keys or agent.",
+                file.file_name(),
+                file.host()
+            ),
+            Err(error) => format!("Type ssh://[user@]server/path/to/file: {error}."),
+        });
+    }
     let empty = view.state.choices().is_empty();
     let typed = !view.state.query().trim().is_empty();
     match (&view.source, empty) {

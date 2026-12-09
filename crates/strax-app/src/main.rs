@@ -36,11 +36,11 @@ use std::time::{Duration, Instant};
 
 use strax_app::folders::Folders;
 use strax_app::instance::{self, Handoff, Timeouts};
-use strax_app::loader::LoadRequest;
+use strax_app::loader::{LoadRequest, RemoteRequest};
 use strax_app::restore::{self, WindowPlan};
 use strax_app::settings_file::{self, SettingsRead};
 use strax_app::{paths, recovery};
-use strax_core::{RendererChoice, Session, Settings, Severity, TabState};
+use strax_core::{RendererChoice, Session, Settings, Severity, SshPath, SshPathError, TabState};
 
 use crate::app::{App, Boot, DiffStart, SystemOpens};
 use crate::measure::Clock;
@@ -55,7 +55,9 @@ Usage: {bin} [OPTIONS] [FILE...]
 
 Opens each FILE in a tab, or an empty document without one. With --diff,
 LEFT and RIGHT open side by side in a comparison. When {bin} is already
-running, the files open there.
+running, the files open there. A FILE ssh://[user@]host[:port]/path is
+fetched with sftp, using your SSH keys or agent, and sent back on saving;
+ssh://host/~/path is below the home folder.
 
 Options:
       --diff <LEFT> <RIGHT>  Compare two files side by side
@@ -101,16 +103,17 @@ fn main() -> iced::Result {
     }
     let folders = Folders::locate(&app_name());
     let read = read_settings(folders.as_ref());
-    let diff = args
-        .diff
-        .as_ref()
-        .map(|files| files.each_ref().map(|file| paths::identity(file)));
+    let diff = args.diff.as_ref().map(|files| {
+        files.each_ref().map(|file| {
+            resolve_file(file, folders.as_ref()).unwrap_or_else(|| paths::identity(file))
+        })
+    });
     let files: Vec<PathBuf> = match &diff {
         Some(sides) => sides.to_vec(),
         None => args
             .files
             .iter()
-            .map(|file| paths::identity(file))
+            .filter_map(|file| resolve_file(file, folders.as_ref()))
             .collect(),
     };
     let request = diff
@@ -373,6 +376,30 @@ fn read_session(folders: Option<&Folders>) -> SessionRead {
     }
 }
 
+/// A file from the command line as the path of its tab: a file on a server
+/// (`ssh://…`) as its copy (GOAL.md, M22), any other as an identity.
+/// `None`, with the reason on the terminal, for a server name Strax does
+/// not accept.
+fn resolve_file(file: &Path, folders: Option<&Folders>) -> Option<PathBuf> {
+    let Some(text) = file.to_str() else {
+        return Some(paths::identity(file));
+    };
+    match SshPath::parse(text) {
+        Ok(remote) => match folders {
+            Some(folders) => Some(folders.remote_folders().copy_of(&remote)),
+            None => {
+                eprintln!("{BIN_NAME}: {text}: files on a server need a data folder");
+                None
+            }
+        },
+        Err(SshPathError::NotSsh) => Some(paths::identity(file)),
+        Err(error) => {
+            eprintln!("{BIN_NAME}: {text}: {error}");
+            None
+        }
+    }
+}
+
 /// The active tab of each window, loaded before the first frame.
 fn startup_requests(plans: &[WindowPlan], folders: Option<&Folders>) -> Vec<LoadRequest> {
     plans
@@ -389,6 +416,15 @@ fn load_request(tab: &TabState, folders: Option<&Folders>) -> LoadRequest {
             folders.and_then(|folders| recovery::path_of(&folders.recovery_dir(), name))
         }),
         cursor: tab.cursor,
+        remote: folders.and_then(|folders| {
+            let folders = folders.remote_folders();
+            let file = folders.file_of(tab.path.as_ref()?)?;
+            Some(RemoteRequest {
+                folders,
+                file,
+                later: true,
+            })
+        }),
     }
 }
 

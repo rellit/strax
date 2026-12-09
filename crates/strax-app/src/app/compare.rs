@@ -907,6 +907,8 @@ impl App {
             encoding,
             backup: None,
             cursor: (0, 0),
+            // The copy as saved here, not the server's file.
+            remote: None,
         };
         let receiver = startup::load_later(request, self.settings.clone());
         Task::perform(receiver, move |result| Message::Loaded {
@@ -916,6 +918,7 @@ impl App {
                 document: Err(NotLoaded::failed("Loading stopped unexpectedly.")),
                 notice: None,
                 took: Duration::ZERO,
+                later: false,
             })),
         })
     }

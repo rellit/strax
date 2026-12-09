@@ -21,6 +21,7 @@ use super::folder_view::FolderView;
 use super::git::TabGit;
 use super::hex::ByteFind;
 use super::settings_dialog::SettingsDialog;
+use super::sftp::Sending;
 use super::syntax::TabSyntax;
 use super::window_frame::WindowFrame;
 use crate::editor::ViewState;
@@ -70,6 +71,8 @@ pub struct Tab {
     pub hex: Option<TabHex>,
     /// The file in the last commit and the lines changed since (Git).
     pub git: TabGit,
+    /// For the copy of a file on a server: whether it still has to go back.
+    pub sending: Sending,
 }
 
 /// The terminal of a tab (GOAL.md, M17).
@@ -128,6 +131,7 @@ impl Tab {
             terminal: None,
             hex: None,
             git: TabGit::default(),
+            sending: Sending::Idle,
             restored: state,
         }
     }
@@ -183,10 +187,11 @@ impl Tab {
         }
     }
 
-    /// Unsaved changes, also when they wait in a recovery copy, and bytes
-    /// changed in the hex editor.
+    /// Unsaved changes, also when they wait in a recovery copy, bytes
+    /// changed in the hex editor, and a copy of a server file that did not
+    /// get back to the server.
     pub fn is_dirty(&self) -> bool {
-        if self.hex_dirty() {
+        if self.hex_dirty() || self.sending == Sending::Failed {
             return true;
         }
         match &self.content {

@@ -87,6 +87,7 @@ pub enum UiAction {
     Open,
     OpenRecent,
     OpenFolder,
+    OpenFromServer,
     QuickOpen,
     Save,
     SaveAs,
@@ -793,6 +794,14 @@ pub const MENU: &[Option<Item>] = &[
         "D",
         Some(Shortcut::command_shift("O")),
         "Opens a folder for this window.",
+    )),
+    Some(small(
+        UiAction::OpenFromServer,
+        "Open from server …",
+        Icon::Server,
+        "V",
+        None,
+        "Opens a file on a server over SSH (sftp), as ssh://server/path.",
     )),
     Some(small(
         UiAction::QuickOpen,

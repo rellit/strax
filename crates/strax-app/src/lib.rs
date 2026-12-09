@@ -28,6 +28,7 @@ pub mod restore;
 pub mod ribbon;
 pub mod row_window;
 pub mod settings_file;
+pub mod sftp;
 pub mod syntax_thread;
 pub mod tabs;
 pub mod terminal;

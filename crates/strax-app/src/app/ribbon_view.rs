@@ -226,12 +226,9 @@ impl App {
             left = left.push(key_tip(pill.into(), tips.map(|_| tab.key_tip()), look));
         }
         let title = window.active().map(|tab| {
-            let folder = tab
-                .path
-                .as_deref()
-                .and_then(|path| path.parent())
-                .and_then(|folder| folder.file_name())
-                .map(|name| format!("  ·  {}", name.to_string_lossy()))
+            let folder = self
+                .folder_label(tab)
+                .map(|name| format!("  ·  {name}"))
                 .unwrap_or_default();
             text(format!("{}{folder}", tab.label()))
                 .font(look.font)

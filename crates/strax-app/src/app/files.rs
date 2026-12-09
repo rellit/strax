@@ -88,6 +88,7 @@ impl App {
 
     /// A tab was saved to the file `path` (an identity).
     pub(super) fn saved_to(&mut self, id: window::Id, tab: TabId, path: Option<PathBuf>) {
+        self.queue_send(id, tab, path.as_ref());
         let settings_file = self.folders.as_ref().map(|folders| folders.settings_file());
         let Some(tab) = self.tab_mut(id, tab) else {
             return;
@@ -302,6 +303,8 @@ impl App {
                     .and_then(|folder| recovery::path_of(folder, name))
             }),
             cursor: tab.restored.cursor,
+            // Right here, on the thread of the window: no network.
+            remote: None,
         };
         tab.content = Content::Loading;
         tab.accept(load(&request, &settings));

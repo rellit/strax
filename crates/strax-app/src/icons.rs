@@ -64,6 +64,8 @@ pub enum Icon {
     NewFile,
     Open,
     Folder,
+    /// Two stacked server units.
+    Server,
     /// A prompt in a window: the terminal of a tab.
     Terminal,
     /// "0x": the bytes of a tab in hexadecimal.
@@ -236,6 +238,7 @@ impl Icon {
             Icon::Folder => {
                 "M4 5h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
             }
+            Icon::Server => "M4 4h16v6H4z M4 14h16v6H4z M7.5 7h2 M7.5 17h2",
             Icon::Terminal => {
                 "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M7 9l3 3-3 3 M12 15h5"
             }

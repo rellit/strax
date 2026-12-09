@@ -9,7 +9,8 @@ use std::path::PathBuf;
 
 use etcetera::app_strategy::{AppStrategy, AppStrategyArgs};
 
-use crate::recovery;
+use crate::sftp::RemoteFolders;
+use crate::{paths, recovery};
 
 /// Replaces the configuration folder.
 pub const CONFIG_VARIABLE: &str = "STRAX_CONFIG_DIR";
@@ -81,6 +82,13 @@ impl Folders {
     /// `session.toml` in the data folder.
     pub fn session_file(&self) -> PathBuf {
         self.data.join("session.toml")
+    }
+
+    /// Where copies of files on a server lie, and the marks of copies not
+    /// sent yet (GOAL.md, M22). The data folder as an identity, so the
+    /// copies of open tabs are found below it.
+    pub fn remote_folders(&self) -> RemoteFolders {
+        RemoteFolders::below(&paths::identity(&self.data))
     }
 
     /// The folder with the recovery copies of unsaved tabs.

@@ -78,12 +78,9 @@ impl App {
         // In a comparison the focused side.
         let tab = self.focused_tab_in(window);
         let file = tab.map(|tab| {
-            let folder = tab
-                .path
-                .as_deref()
-                .and_then(|path| path.parent())
-                .and_then(|folder| folder.file_name())
-                .map(|name| format!("{} / ", name.to_string_lossy()))
+            let folder = self
+                .folder_label(tab)
+                .map(|name| format!("{name} / "))
                 .unwrap_or_default();
             row![
                 text(folder)

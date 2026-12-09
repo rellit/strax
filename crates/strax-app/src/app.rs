@@ -29,6 +29,7 @@ mod quick_open;
 mod ribbon_view;
 mod search;
 mod settings_dialog;
+mod sftp;
 mod status_bar;
 mod syntax;
 mod tab_bar;
@@ -53,10 +54,11 @@ use iced::{Event, Size, Subscription, Task, Theme, event, mouse, window};
 use strax_app::folders::Folders;
 use strax_app::instance;
 use strax_app::keymap::Action;
-use strax_app::loader::{LoadRequest, LoadResult, NotLoaded, new_document};
+use strax_app::loader::{LoadRequest, LoadResult, NotLoaded, RemoteRequest, new_document};
 use strax_app::recovery;
 use strax_app::remote;
 use strax_app::restore::WindowPlan;
+use strax_app::sftp::RemoteFolders;
 use strax_app::tabs::TabId;
 use strax_core::{Command, Invisibles, Macro, MacroRecorder, Session, Settings};
 
@@ -193,6 +195,8 @@ pub enum Message {
     Extension(strax_app::extension_thread::Report),
     /// `git` read a committed file or a status, or lines were compared.
     Git(git::GitReport),
+    /// The copy of a file on a server was sent, or not.
+    Sent(sftp::Sent),
 }
 
 impl Message {
@@ -269,6 +273,8 @@ pub enum WindowEvent {
 /// The application state.
 pub struct App {
     folders: Option<Folders>,
+    /// Where copies of server files lie, worked out once (GOAL.md, M22).
+    remote_folders: Option<RemoteFolders>,
     settings: Settings,
     /// Problems with settings.toml or the session, until the file changes.
     settings_notice: Option<String>,
@@ -347,6 +353,7 @@ impl App {
                 boot.session_damaged,
                 bench,
             ),
+            remote_folders: boot.folders.as_ref().map(Folders::remote_folders),
             folders: boot.folders,
             settings: boot.settings,
             settings_notice: boot.notice,
@@ -507,6 +514,7 @@ impl App {
             Message::Terminal(terminal, event) => self.on_terminal_event(terminal, event),
             Message::Extension(report) => self.on_extension_report(report),
             Message::Git(report) => self.on_git_report(report),
+            Message::Sent(sent) => self.on_sent(sent),
         };
         self.sync_syntax();
         self.settle_terminal_focus();
@@ -515,6 +523,7 @@ impl App {
             self.refresh_searches(),
             self.sync_comparisons(),
             self.sync_git(),
+            self.sync_sends(),
         ]);
         if persist {
             Task::batch([task, self.schedule_persist()])
@@ -600,6 +609,7 @@ impl App {
         self.startup.fonts = Some((opened.fonts.finished, opened.fonts.duration));
         self.startup.documents = Some(opened.finished);
         self.startup.open = opened.loads.first().map(|load| load.took);
+        let mut later = Vec::new();
         for ((window, tab), result) in targets.into_iter().zip(opened.loads) {
             if self.startup.bench
                 && let Err(reason) = &result.document
@@ -607,9 +617,17 @@ impl App {
                 eprintln!("{BIN_NAME}: cannot measure: {reason}");
                 std::process::exit(1);
             }
+            if result.later {
+                // A file on a server: fetched now that the window is there.
+                if let Some(tab) = self.tab_mut(window, tab) {
+                    tab.content = Content::Waiting;
+                }
+                later.push(self.load_tab(window, tab));
+                continue;
+            }
             self.apply_load(window, tab, result);
         }
-        Task::none()
+        Task::batch(later)
     }
 
     fn on_window_event(&mut self, id: window::Id, event: WindowEvent) -> Task<Message> {
@@ -855,6 +873,7 @@ impl App {
     /// thread.
     fn load_tab(&mut self, id: window::Id, tab_id: TabId) -> Task<Message> {
         let recovery_dir = self.folders.as_ref().map(Folders::recovery_dir);
+        let remote_folders = self.remote_folders.clone();
         let settings = self.settings.clone();
         let Some(tab) = self.tab_mut(id, tab_id) else {
             return Task::none();
@@ -867,6 +886,14 @@ impl App {
             return Task::none();
         }
         tab.content = Content::Loading;
+        let remote = remote_folders.and_then(|folders| {
+            let file = folders.file_of(tab.path.as_ref()?)?;
+            Some(RemoteRequest {
+                folders,
+                file,
+                later: false,
+            })
+        });
         let request = LoadRequest {
             path: tab.path.clone(),
             encoding: tab.restored.encoding.clone(),
@@ -876,6 +903,7 @@ impl App {
                     .and_then(|folder| recovery::path_of(folder, name))
             }),
             cursor: tab.restored.cursor,
+            remote,
         };
         let receiver = startup::load_later(request, settings);
         Task::perform(receiver, move |result| Message::Loaded {
@@ -885,6 +913,7 @@ impl App {
                 document: Err(NotLoaded::failed("Loading stopped unexpectedly.")),
                 notice: None,
                 took: Duration::ZERO,
+                later: false,
             })),
         })
     }

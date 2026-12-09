@@ -7,7 +7,9 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use strax_core::{Command, Document, Indentation, Loaded, Settings, TextEncoding};
+use strax_core::{Command, Document, Indentation, Loaded, Settings, SshPath, TextEncoding};
+
+use crate::sftp::{RemoteFolders, Sftp};
 
 /// What to load.
 #[derive(Debug, Clone, Default)]
@@ -20,6 +22,18 @@ pub struct LoadRequest {
     pub backup: Option<PathBuf>,
     /// Where the cursor goes (line, character column); clamped to the text.
     pub cursor: (usize, usize),
+    /// `path` is the copy of a file on a server, fetched first.
+    pub remote: Option<RemoteRequest>,
+}
+
+/// A file on a server whose copy is loaded (GOAL.md, M22).
+#[derive(Debug, Clone)]
+pub struct RemoteRequest {
+    pub folders: RemoteFolders,
+    pub file: SshPath,
+    /// Not before the first frame: the result says to load it later, so a
+    /// slow server does not hold up the start.
+    pub later: bool,
 }
 
 /// What loading gave.
@@ -31,6 +45,9 @@ pub struct LoadResult {
     pub notice: Option<String>,
     /// How long it took (start-up measurement).
     pub took: Duration,
+    /// Nothing was loaded: a file on a server waits until the window is
+    /// there ([`RemoteRequest::later`]).
+    pub later: bool,
 }
 
 /// Why a file was not loaded.
@@ -62,6 +79,27 @@ impl fmt::Display for NotLoaded {
 pub fn load(request: &LoadRequest, settings: &Settings) -> LoadResult {
     let start = Instant::now();
     let mut notice = None;
+    if let Some(remote) = &request.remote {
+        if remote.later {
+            return LoadResult {
+                document: Err(NotLoaded::failed("Waiting for the window.")),
+                notice: None,
+                took: start.elapsed(),
+                later: true,
+            };
+        }
+        match fetch(remote) {
+            Ok(fetched) => notice = fetched,
+            Err(reason) => {
+                return LoadResult {
+                    document: Err(NotLoaded::failed(reason)),
+                    notice: None,
+                    took: start.elapsed(),
+                    later: false,
+                };
+            }
+        }
+    }
     let document = open(request, settings).map(|mut document| {
         if let Some(backup) = &request.backup {
             match std::fs::read_to_string(backup) {
@@ -90,6 +128,30 @@ pub fn load(request: &LoadRequest, settings: &Settings) -> LoadResult {
         document,
         notice,
         took: start.elapsed(),
+        later: false,
+    }
+}
+
+/// Fetches a file on a server into its copy. `Ok` with a notice when the
+/// copy there is shown instead: one saved but not sent yet (it must not be
+/// fetched over), or the last one when the server cannot be reached.
+fn fetch(remote: &RemoteRequest) -> Result<Option<String>, String> {
+    let RemoteRequest { folders, file, .. } = remote;
+    let copy = folders.copy_of(file);
+    if folders.is_unsent(file) {
+        return Ok(Some(format!(
+            "This copy was saved but has not reached {} yet. Save again to send it.",
+            file.host()
+        )));
+    }
+    let fetched = Sftp::find().and_then(|sftp| sftp.fetch(file, &copy));
+    match fetched {
+        Ok(()) => Ok(None),
+        Err(reason) if copy.exists() => Ok(Some(format!(
+            "Not fetched from {}: {reason} This is the copy from the last time.",
+            file.host()
+        ))),
+        Err(reason) => Err(format!("Not fetched from {}: {reason}", file.host())),
     }
 }
 

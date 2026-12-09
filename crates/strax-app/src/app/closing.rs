@@ -108,7 +108,7 @@ impl App {
         let Some(window) = self.window_mut(id) else {
             return Task::none();
         };
-        let Some((index, closed)) = window.tabs.remove(tab) else {
+        let Some((index, mut closed)) = window.tabs.remove(tab) else {
             return Task::none();
         };
         let mut state = closed.state();
@@ -123,10 +123,12 @@ impl App {
             window.tabs.activate(new);
         }
         let active = window.tabs.active_id();
+        let send = self.closing_remote_tab(id, tab, &mut closed);
         if let Some(name) = closed.backup {
             self.remove_backup(name);
         }
-        active.map_or_else(Task::none, |active| self.load_tab(id, active))
+        let load = active.map_or_else(Task::none, |active| self.load_tab(id, active));
+        Task::batch([send, load])
     }
 
     /// Ctrl+Shift+T: the most recently closed tab, where it was, with its
