@@ -40,6 +40,7 @@ mod search;
 mod selection;
 mod session;
 mod settings;
+mod ssh_path;
 mod syntax;
 mod text_changes;
 mod theme;
@@ -83,6 +84,7 @@ pub use settings::{
     DefaultEol, EffectiveSettings, Invisibles, LanguageSettings, RemoteMode, RendererChoice,
     SETTINGS_TEMPLATE, Settings, TabPosition, set_setting,
 };
+pub use ssh_path::{SshPath, SshPathError, sftp_argument, sftp_failure};
 pub use syntax::{
     GrammarError, Grammars, Highlight, HighlightSpan, NativeGrammar, Syntax, SyntaxError,
     SyntaxParser, SyntaxTree, TextChange,
