@@ -11,6 +11,7 @@ publish.workspace = true
 chardetng.workspace = true
 encoding_rs.workspace = true
 ignore.workspace = true
+memchr.workspace = true
 memmap2.workspace = true
 regex.workspace = true
 ropey.workspace = true

@@ -6,6 +6,7 @@
 mod autoclose;
 mod brackets;
 mod byte_edits;
+mod byte_search;
 mod clipboard;
 mod command;
 mod comment;
@@ -21,6 +22,7 @@ mod folder;
 mod folder_search;
 mod fuzzy;
 mod grapheme;
+mod hex_text;
 mod history;
 mod indent;
 mod invisibles;
@@ -44,6 +46,7 @@ mod transform;
 mod word;
 
 pub use byte_edits::{ByteEdits, ByteHistory};
+pub use byte_search::{ByteDirection, find_bytes};
 pub use command::{ClipboardText, Command, Motion, Paste};
 pub use config::{Problem, Severity};
 pub use diff::{
@@ -58,6 +61,7 @@ pub use encoding::{
 pub use folder::{FileList, FolderEntry, folder_entries, list_files};
 pub use folder_search::{FileMatch, FolderSearchSummary, search_folder};
 pub use fuzzy::{FuzzyMatch, fuzzy_match, rank_matches};
+pub use hex_text::{HexError, format_hex, parse_hex, printable_ascii};
 pub use indent::Indentation;
 pub use invisibles::{InvisibleKind, InvisibleMarker, box_label, describe_char, invisible_markers};
 pub use io::{
