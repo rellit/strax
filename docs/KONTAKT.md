@@ -27,6 +27,7 @@ rellit.de ist auf dem Server eine Alias-Domain von timhaller.de; alle Nachrichte
 | `busy` | 503 | Grenze für alle Absender erreicht (Aufgaben je Minute oder Nachrichten je Tag) |
 | `invalid_request` | 400 | kein gültiges JSON |
 | `invalid_name`, `invalid_email`, `invalid_message` | 400 | Feld zu lang, leer oder mit Steuerzeichen |
+| `too_few_words` | 400 | Nachricht mit weniger als `min_words` Wörtern; die Antwort nennt `min_words` |
 | `altcha_expired`, `altcha_invalid`, `altcha_used` | 403 | Lösung abgelaufen, falsch oder schon benutzt |
 | `mail_failed` | 502 | Mailserver hat die Nachricht nicht angenommen |
 
@@ -50,6 +51,14 @@ Wie es funktioniert:
 - Ein Test (`the_library_derives_keys_like_altcha_lib`) prüft, dass die Rust-Bibliothek denselben Schlüssel ableitet wie die JavaScript-Referenz altcha-lib 2.10.0.
 
 **Aufwand:** mit den Vorgaben (`cost = 1000`, Zähler 5000 bis 10000) am 5. Dezember 2026 0,8 bis 1,4 s je Aufgabe (zwölf Läufe, Chromium 158 ohne Fenster, vier Kerne); am 6. Dezember 2026 gegen den Server 0,96 und 1,37 s (zwei Läufe, Node.js mit demselben Löser auf einem Kern). Auf Telefonen dauert es länger.
+
+### Mindestzahl an Wörtern
+
+Am 8. und 9. Dezember 2026 kamen drei Nachrichten über timhaller.de, jede ein einziges Wort aus Zufallsbuchstaben („kkzgwAMcelCTgwfuDrfhH“), dazu ein Name aus Zufallsbuchstaben und eine Gmail-Adresse mit vielen Punkten. Die Logs zeigen einen Bot, der einen echten Chrome steuert: Er lädt Startseite und Kontaktseite, das Skript der Seite holt die Aufgabe und löst sie, nach drei bis vier Sekunden ist die Nachricht abgeschickt. Jeder Versuch kam von einem anderen Tor-Ausgang, die Grenzen je Absender greifen deshalb nicht. ALTCHA hat dabei richtig gearbeitet: Rechenarbeit macht Masse teuer, gegen wenige Nachrichten aus einem Browser hilft sie nicht.
+
+Seitdem braucht eine Nachricht mindestens `min_words` Wörter (Vorgabe 5, Abschnitt `[message]`). Ein Wort ist, was zwischen Leerraum steht und mindestens einen Buchstaben oder eine Ziffer enthält; Satzzeichen allein zählen nicht. „Gibt es Strax für Linux?“ hat fünf. Das Formular ist für echte Anfragen da; wer zu kurz schreibt, liest auf der Seite, wie viele Wörter es braucht. Die Prüfung läuft mit den übrigen Feldern vor der Lösung und verbraucht keine Nachricht.
+
+Passt sich der Bot an, wäre die nächste Stufe eine Zeitsperre: Der Bot schickt in derselben Sekunde ab, in der die Seite geladen ist. Tor-Ausgänge zu sperren hieße, auch Menschen auszusperren, die bewusst anonym schreiben.
 
 ### Grenzen
 
