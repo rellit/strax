@@ -146,6 +146,10 @@ impl App {
     /// commit may have, the changed lines when the text changed, and the
     /// status of a shown tree.
     pub(super) fn sync_git(&mut self) -> Task<Message> {
+        // No `git` before the first frame: it would compete with the start.
+        if !self.started {
+            return Task::none();
+        }
         let mut tasks = Vec::new();
         for (id, window) in &mut self.windows {
             let id = *id;
