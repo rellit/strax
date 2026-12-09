@@ -8,6 +8,14 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- A hex editor (Tools › Bytes › Hex editor) shows the bytes of a tab
+  instead of its text: the file on disk, or the bytes saving would write.
+  Change them as hex digits or as ASCII characters, overwrite or insert,
+  select, copy, cut and paste them, find hex digits or text, undo, and
+  save them as they are. A file that looks binary opens with a button for
+  it. The view is the first extension, WebAssembly in a sandbox that reads
+  only the one file and only the lines on screen.
+
 - Strax looks for a new release once a day, a moment after the window
   appears, and offers it with a button in the header. The dialog lists
   the changes of every version since the running one. Menu › Check for
