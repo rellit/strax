@@ -79,7 +79,7 @@ impl App {
         let tab = self.focused_tab_in(window);
         let file = tab.map(|tab| {
             let folder = self
-                .folder_label(tab)
+                .folder_label(tab, false)
                 .map(|name| format!("{name} / "))
                 .unwrap_or_default();
             row![

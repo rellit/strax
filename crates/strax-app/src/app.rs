@@ -275,6 +275,8 @@ pub struct App {
     folders: Option<Folders>,
     /// Where copies of server files lie, worked out once (GOAL.md, M22).
     remote_folders: Option<RemoteFolders>,
+    /// Tabs of server files from the start, fetched after the first frame.
+    remote_waiting: Vec<(window::Id, TabId)>,
     settings: Settings,
     /// Problems with settings.toml or the session, until the file changes.
     settings_notice: Option<String>,
@@ -354,6 +356,7 @@ impl App {
                 bench,
             ),
             remote_folders: boot.folders.as_ref().map(Folders::remote_folders),
+            remote_waiting: Vec::new(),
             folders: boot.folders,
             settings: boot.settings,
             settings_notice: boot.notice,
@@ -609,7 +612,6 @@ impl App {
         self.startup.fonts = Some((opened.fonts.finished, opened.fonts.duration));
         self.startup.documents = Some(opened.finished);
         self.startup.open = opened.loads.first().map(|load| load.took);
-        let mut later = Vec::new();
         for ((window, tab), result) in targets.into_iter().zip(opened.loads) {
             if self.startup.bench
                 && let Err(reason) = &result.document
@@ -618,16 +620,14 @@ impl App {
                 std::process::exit(1);
             }
             if result.later {
-                // A file on a server: fetched now that the window is there.
-                if let Some(tab) = self.tab_mut(window, tab) {
-                    tab.content = Content::Waiting;
-                }
-                later.push(self.load_tab(window, tab));
+                // A file on a server: fetched after the first frame, which
+                // says so meanwhile. No network before the first frame.
+                self.wait_for_server(window, tab);
                 continue;
             }
             self.apply_load(window, tab, result);
         }
-        Task::batch(later)
+        Task::none()
     }
 
     fn on_window_event(&mut self, id: window::Id, event: WindowEvent) -> Task<Message> {
@@ -841,6 +841,7 @@ impl App {
             self.start_theme_watch(),
             self.start_folders(),
             self.start_update_checks(),
+            self.fetch_waiting_remote(),
             bench,
             folder_bench,
         ])
@@ -894,6 +895,10 @@ impl App {
                 later: false,
             })
         });
+        if let Some(remote) = &remote {
+            // Up to the connection timeout; the tab says why it is empty.
+            tab.notice = Some(sftp::fetching_notice(&remote.file));
+        }
         let request = LoadRequest {
             path: tab.path.clone(),
             encoding: tab.restored.encoding.clone(),

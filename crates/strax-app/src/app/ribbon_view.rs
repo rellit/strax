@@ -227,7 +227,7 @@ impl App {
         }
         let title = window.active().map(|tab| {
             let folder = self
-                .folder_label(tab)
+                .folder_label(tab, true)
                 .map(|name| format!("  ·  {name}"))
                 .unwrap_or_default();
             text(format!("{}{folder}", tab.label()))

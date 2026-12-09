@@ -15,7 +15,7 @@ use strax_app::sftp::{RemoteFolders, Sftp};
 use strax_app::tabs::TabId;
 use strax_core::SshPath;
 
-use super::workspace::Tab;
+use super::workspace::{Content, Tab};
 use super::{App, Message};
 
 /// Where a tab's copy of a server file stands.
@@ -48,18 +48,47 @@ impl App {
     }
 
     /// The folder a tab's file is in, as the header and the status bar name
-    /// it: the folder's name, or server and folder for a server file.
-    pub(super) fn folder_label(&self, tab: &Tab) -> Option<String> {
+    /// it: the folder's name, or server and folder for a server file, in
+    /// the header (`short`) with only the last folder.
+    pub(super) fn folder_label(&self, tab: &Tab, short: bool) -> Option<String> {
         let path = tab.path.as_deref()?;
         if let Some(file) = self
             .remote_folders
             .as_ref()
             .and_then(|folders| folders.file_of(path))
         {
-            return Some(file.folder_label());
+            return Some(if short {
+                file.short_folder_label()
+            } else {
+                file.folder_label()
+            });
         }
         let name = path.parent()?.file_name()?;
         Some(name.to_string_lossy().into_owned())
+    }
+
+    /// A tab of a server file from the start: it waits for the first frame
+    /// and says meanwhile what it waits for.
+    pub(super) fn wait_for_server(&mut self, id: window::Id, tab_id: TabId) {
+        let folders = self.remote_folders.clone();
+        let Some(tab) = self.tab_mut(id, tab_id) else {
+            return;
+        };
+        tab.content = Content::Waiting;
+        if let Some(file) = folders.and_then(|folders| folders.file_of(tab.path.as_ref()?)) {
+            tab.notice = Some(fetching_notice(&file));
+        }
+        self.remote_waiting.push((id, tab_id));
+    }
+
+    /// After the first frame: fetches the server files of the start.
+    pub(super) fn fetch_waiting_remote(&mut self) -> Task<Message> {
+        let waiting = std::mem::take(&mut self.remote_waiting);
+        Task::batch(
+            waiting
+                .into_iter()
+                .map(|(id, tab_id)| self.load_tab(id, tab_id)),
+        )
     }
 
     /// Opens a file on a server by its name, as a tab of its copy.
@@ -174,6 +203,11 @@ impl App {
         }
         Task::none()
     }
+}
+
+/// What a tab shows while its file comes from the server.
+pub(super) fn fetching_notice(file: &SshPath) -> String {
+    format!("Fetching {} from {} …", file.file_name(), file.host())
 }
 
 /// Sends a tab's copy on a thread of its own.

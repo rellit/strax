@@ -169,7 +169,10 @@ impl Tab {
                 self.content = Content::Ready(Box::new(document));
                 self.notice = result.notice;
             }
-            Err(reason) => self.content = Content::Unavailable(reason),
+            Err(reason) => {
+                self.content = Content::Unavailable(reason);
+                self.notice = None;
+            }
         }
     }
 

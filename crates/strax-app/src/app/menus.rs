@@ -245,10 +245,18 @@ impl App {
         let entries = files
             .iter()
             .map(|path| {
-                let folder = path
-                    .parent()
-                    .map(|folder| paths::label(folder).to_string())
-                    .unwrap_or_default();
+                // A copy of a server file is named by server and folder.
+                let server = self
+                    .remote_folders
+                    .as_ref()
+                    .and_then(|folders| folders.file_of(path));
+                let folder = match server {
+                    Some(file) => file.short_folder_label(),
+                    None => path
+                        .parent()
+                        .map(|folder| paths::label(folder).to_string())
+                        .unwrap_or_default(),
+                };
                 Entry::new(paths::label(path), ui(UiEvent::OpenRecent(path.clone())))
                     .hint(folder)
                     .view(look)
