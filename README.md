@@ -115,11 +115,13 @@ Since 0.1, for the next release:
 - A terminal for each tab (Ctrl+J), below the text, starting in the folder
   of the tab's file. It runs your shell in a pseudo console and starts
   only when you open it, so start-up stays as fast.
-- A hex view (Tools › Bytes › Hex editor) instead of a tab's text: the
-  file on disk, or the bytes saving would write. A file that looks binary opens with a
-  button for it. It is the first extension: WebAssembly in a sandbox that
-  reads only the one file and only the lines on screen, so a 100 MB file
-  scrolls as fast as a small one. Extension API 1 is described in
+- A hex editor (Tools › Bytes › Hex editor) instead of a tab's text: the
+  file on disk, or the bytes saving would write. Change bytes as hex
+  digits or as ASCII characters, overwrite or insert, undo, and save them
+  as they are. A file that looks binary opens with a button for it. It is
+  the first extension: WebAssembly in a sandbox that reads only the one
+  file and only the lines on screen, so a 100 MB file scrolls as fast as a
+  small one; Strax itself keeps the edits. Extension API 1 is described in
   [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md).
 
 Planned (see the roadmap below): more kinds of extensions, Git, files on SSH
