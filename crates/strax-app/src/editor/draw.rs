@@ -48,6 +48,10 @@ impl Editor<'_> {
         let Some(document) = self.document else {
             if let Some(notice) = self.notice {
                 draw_notice(renderer, theme, bounds, notice);
+                // A file that cannot be shown (unreadable, a server that does
+                // not answer): this is the final picture, so what waits for
+                // the first frame with text starts too.
+                self.note_first_draw(renderer);
             }
             return;
         };
@@ -55,6 +59,12 @@ impl Editor<'_> {
         if let Some(notice) = self.notice {
             draw_notice(renderer, theme, bounds, notice);
         }
+        self.note_first_draw(renderer);
+    }
+
+    /// Notes the first frame with text for the probe (start-up
+    /// measurement, single-instance answer, work after the first frame).
+    fn note_first_draw(&self, renderer: &iced::Renderer) {
         if let Some(probe) = self.probe
             && probe.first_text_draw.get().is_none()
         {

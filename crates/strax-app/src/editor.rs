@@ -267,6 +267,21 @@ impl State {
 }
 
 impl Editor<'_> {
+    /// Reports when the first frame with text, or with the reason a file
+    /// cannot be shown, has been presented.
+    fn run_probe(&self, shell: &mut Shell<'_, EditorEvent>) {
+        if let Some(probe) = self.probe {
+            if probe.first_text_draw.get().is_none() {
+                // This frame shows text; one more frame tells when it has
+                // been presented.
+                shell.request_redraw();
+            } else if probe.presented.get().is_none() {
+                probe.presented.set(Some(Instant::now()));
+                shell.publish(EditorEvent::Presented);
+            }
+        }
+    }
+
     /// Where things are for this frame, with the rows of a comparison.
     fn geometry(&self, state: &State, bounds: Rectangle, document: &Document) -> Geometry {
         state
@@ -296,16 +311,7 @@ impl Editor<'_> {
             view.clamp(document, geometry);
         }
         self.publish_visible(document, geometry, shell);
-        if let Some(probe) = self.probe {
-            if probe.first_text_draw.get().is_none() {
-                // This frame shows text; one more frame tells when it has
-                // been presented.
-                shell.request_redraw();
-            } else if probe.presented.get().is_none() {
-                probe.presented.set(Some(Instant::now()));
-                shell.publish(EditorEvent::Presented);
-            }
-        }
+        self.run_probe(shell);
         self.schedule_blink(state, document, now, shell);
         if let Some(hover) = &state.hover
             && !hover.shown(now)
@@ -447,6 +453,12 @@ impl Widget<EditorEvent, Theme, iced::Renderer> for Editor<'_> {
             _ => {}
         }
         let Some(document) = self.document else {
+            if self.notice.is_some()
+                && let Event::Window(window::Event::RedrawRequested(_)) = event
+            {
+                // The file cannot be shown; its reason is the first frame.
+                self.run_probe(shell);
+            }
             // Still loading or not shown: shortcuts work, typing does not.
             if self.interactive
                 && let Some(action) = key_event::action(event, 1)
