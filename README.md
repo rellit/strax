@@ -10,7 +10,7 @@ in under 150 ms.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Early stage.** Strax 0.1 is its first version. It has only been used
+> **Early stage.** Strax 0.2 is its second version. It has only been used
 > and measured on Linux so far; Windows and macOS are built and tested by
 > CI, but nobody has tried them yet. Packages are on the
 > [releases page](https://github.com/rellit/strax/releases). Expect rough
@@ -26,8 +26,8 @@ files and small folders, looks calm and modern, and gets out of the way:
 the window shows the text of the file you double-clicked before you notice
 it starting. Everything is measured against that promise. Strax has a
 ribbon instead of a menu bar, tabs at the top or on either side, syntax
-colours for 20 languages, multiple cursors like VS Code and a side-by-side
-comparison of two files. It is written in Rust with
+colours for 20 languages, multiple cursors like VS Code, a side-by-side
+comparison of two files, Git marks and files on SSH servers. It is written in Rust with
 [iced](https://github.com/iced-rs/iced) and draws either on the GPU or, where
 that is slow to start or not available, in software.
 
@@ -104,14 +104,25 @@ Available in 0.1:
 - Its own title bar: the header with the ribbon tabs is the title bar.
 - Several windows, one running instance, crash recovery for unsaved text.
 - Remote mode without animations and shadows for remote desktop and VMs.
+
+New in 0.2:
+
+- Git: marks beside the line numbers for lines added, changed and removed
+  since the last commit, updated as you type; letters for changed files
+  in the file tree; *Compare with last commit* in the comparison view.
+  Strax runs the `git` of your system in the background and never writes
+  to the repository.
+- Files on SSH servers: `strax ssh://server/etc/nginx/nginx.conf`, the same
+  name in quick open, or *Open from server …* in the menu. Strax fetches
+  the file with your system's `sftp`, so `~/.ssh/config`, keys, agent and
+  jump hosts work as in a terminal, and sends it back on every save. A
+  saved copy that has not reached the server is kept and never
+  overwritten.
 - Looks for a new release once a day and shows what changed; the update
   starts the way Strax was installed (MSI installer, disk image, AppImage,
-  AUR helper, or the release page). The check is Strax's only network
-  access, sends nothing but the request and can be switched off
-  (`check_for_updates = false`).
-
-Since 0.1, for the next release:
-
+  AUR helper, or the release page). It sends nothing but the request and
+  can be switched off (`check_for_updates = false`). Apart from this check
+  and the servers you open files from, Strax does not use the network.
 - A terminal for each tab (Ctrl+J), below the text, starting in the folder
   of the tab's file. It runs your shell in a pseudo console and starts
   only when you open it, so start-up stays as fast.
@@ -125,8 +136,8 @@ Since 0.1, for the next release:
   one; Strax itself keeps the edits. Extension API 1 is described in
   [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md).
 
-Planned (see the roadmap below): more kinds of extensions, Git, files on SSH
-servers, files above 1 GB, input methods, screen readers and installers.
+Planned (see the roadmap below): more kinds of extensions, files above
+1 GB, input methods, screen readers and signed installers.
 
 ## What Strax will never be
 
@@ -202,8 +213,9 @@ table, per system, is in
 
 - **0.1** (4 December 2026): the features above, measured on Linux, with
   packages for Windows, macOS and Linux.
-- **0.2:** extension API in WebAssembly, Git (using the comparison view),
-  hex view, SSH/SFTP.
+- **0.2** (9 December 2026): extension API in WebAssembly with the hex
+  editor, Git (using the comparison view), files on SSH servers, a
+  terminal for each tab and the update check.
 - **1.0:** files above 1 GB, input methods, accessibility, signed
   installers, winget, Homebrew and Flatpak.
 

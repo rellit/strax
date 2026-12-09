@@ -6,8 +6,33 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+Phase 2 of the concept: Git, files on SSH servers and the hex editor as
+the first extension, plus a terminal and the update check. Like 0.1, it
+has been used and measured on Linux only; Windows and macOS are built and
+tested by CI.
+
 ### Added
 
+- Git: marks beside the line numbers show the lines added, changed and
+  removed since the last commit and follow your typing. The file tree
+  marks changed files with a letter (M, A, U, D, R) and folders with
+  changes with a dot. View › Compare › Compare with last commit shows the
+  committed version beside the tab. Strax uses the `git` installed on your
+  computer and runs it only in the background, after the window appears;
+  without it, nothing changes.
+- Files on a server: open `ssh://server/path/to/file` (or `sftp://`, with
+  `/~/` for the home folder) on the command line, in quick open or with
+  Menu › Open from server …. Strax fetches the file with the `sftp` of
+  OpenSSH, using your `~/.ssh/config`, keys and agent, and sends it back
+  in the background on every save. If the server cannot be reached, the
+  copy from the last time opens with a notice; a saved copy that has not
+  reached the server is never overwritten, and closing its tab asks.
+  Strax never asks for passwords; it says what to do instead.
+- A terminal for each tab (View › Panels › Terminal, Ctrl+J) below the
+  text, starting in the folder of the tab's file. It runs your shell in a
+  pseudo console (ConPTY on Windows) with 256 and true colours, the
+  second screen of vim, less and htop, 2000 rows of scrollback, mouse
+  selection, copy and paste. Nothing of it starts before you open it.
 - A hex editor (Tools › Bytes › Hex editor) shows the bytes of a tab
   instead of its text: the file on disk, or the bytes saving would write.
   Change them as hex digits or as ASCII characters, overwrite or insert,
@@ -27,10 +52,19 @@ All notable changes are listed here. The format follows
   packages and source builds get the release page. Downloads are checked
   against `SHA256SUMS` before anything is replaced.
 
+### Changed
+
+- The file tree moved from View › Show to View › Panels, beside the
+  terminal; View › Show is about characters (whitespace, line endings).
+- Strax now connects to the network for the update check and for the
+  servers you open files from, and for nothing else.
+
 ### Fixed
 
 - The GPU renderer drew text thinner and paler than the software renderer;
   both now blend colours the same way.
+- A window whose active file could not be opened at start-up never loaded
+  its file tree, the system fonts or the update check.
 
 ## [0.1.0] - 2026-12-04
 
