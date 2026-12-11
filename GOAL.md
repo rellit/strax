@@ -251,7 +251,7 @@ Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles
 
 ### M27 – Zeilenumbruch
 
-- [ ] Ansicht › Anzeigen › Zeilenumbruch, an der Breite des Fensters und an Wortgrenzen. Am 3. Dezember 2026 war er nicht freigegeben; Tim hat ihn mit M23 beauftragt. Pfeil hoch und runter gehen durch die umbrochenen Zeilen, die Zeilennummer steht nur in der ersten. Umbrochen wird nur der sichtbare Ausschnitt, große Dateien bleiben schnell.
+- [x] Ansicht › Anzeigen › Zeilenumbruch, an der Breite des Fensters und an Wortgrenzen. Am 3. Dezember 2026 war er nicht freigegeben; Tim hat ihn mit M23 beauftragt. Pfeil hoch und runter gehen durch die umbrochenen Zeilen, die Zeilennummer steht nur in der ersten. Umbrochen wird nur der sichtbare Ausschnitt, große Dateien bleiben schnell.
 
 ### M28 – Codefaltung
 
@@ -296,6 +296,8 @@ Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles
 **M25 (11. Dezember 2026):** Kern: `bookmarks.rs` mit Zeilenmenge im Dokument, die `splice` nachführt (nur wenn es Lesezeichen gibt und sich die Zeilenzahl oder ein Bereich über Zeilen ändert; Tippen in einer Zeile kostet nichts), Befehle zum Setzen, Springen, Markieren der Trefferzeilen, Umkehren, Entfernen und Löschen der markierten oder anderen Zeilen; Sitzung `bookmarks = [...]` (19 Tests in `tests/bookmarks.rs`, Sitzungs-Rundlauf). App: Strg+F2/F2/Umschalt+F2 im Keymap (Test in `tests/keys.rs`), Punkt am Rand, Klick am Rand, Auswahl Start › Suchen › Lesezeichen.
 
 **M26 (11. Dezember 2026):** Kern: `completion.rs` mit `Document::word_completion` (Wörter mit dem getippten Anfang, ohne Rücksicht auf Groß- und Kleinschreibung, von der Cursorzeile nach außen, höchstens 12 und 200 000 gelesene Zeichen) und `Command::CompleteWord` (11 Tests in `tests/completion.rs`), Einstellung `word_completion`. App: `app/completion.rs` (Liste je Tab, gilt nur für die Revision, für die sie gemacht wurde), Strg+Leertaste im Keymap (Test in `tests/keys.rs`), Liste im Editor unter dem Cursor.
+
+**M27 (11. Dezember 2026):** Kern: `Command::SetHeads` setzt jeden Cursor an eine Zeile und Spalte, die die Ansicht ausrechnet (4 Tests in `tests/set_heads.rs`); Einstellung `word_wrap`. App: `display::row_starts` (gieriger Umbruch nach Zellen, nach dem letzten Leerzeichen, sonst im Wort; breite Zeichen zählen zwei) und `column_in_row` (9 Tests), `editor/geometry.rs` mit `Wrap` (nur die Zeilen auf dem Schirm), `WrapCache` (Reihenanfänge je Zeile, verworfen bei jeder Textänderung) und Scrollen nach Reihen (Position bleibt Zeile plus Anteil ihrer Reihen, so übersteht sie Breite und Zoom), `editor/rows.rs` für Pfeil und Bild hoch/runter mit gehaltener Spalte (6 Tests), Zeichnen und Klicks reihenweise (3 Tests in `editor/tests.rs`). Gemessen: Eine Zeile von 11 MB umbrechen dauert 54 ms (Release, `row_starts` allein, Zeitmessung im Test); das zahlt nur eine Änderung in so einer Zeile, Scrollen nimmt die Reihen aus dem Cache. Auf Xvfb geprüft: Umbruch an Wortgrenzen, Zeilennummer nur in der ersten Reihe, Klick und Tippen in einer Folgereihe, Pfeil runter mit gehaltener Spalte, Auswahl über Reihen, schmaleres Fenster, Strg+Ende, Mausrad, Bild hoch, Suchtreffer, Zoom, Vervollständigungsliste unter der Reihe. Prüfschritt 22.
 
 ## Blocker
 

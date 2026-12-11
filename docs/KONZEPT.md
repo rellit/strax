@@ -124,7 +124,7 @@ Die Oberfläche fragt den Kern nur nach dem sichtbaren Ausschnitt.
 - Umfang des nächsten Ziels (3. Dezember 2026): Phase 1 (v0.1) komplett, Plan in `GOAL.md`
 - Dateibaum (3. Dezember 2026): eigene Spalte, standardmäßig geschlossen, getrennt von der Tab-Spalte
 - Menüband-Kandidaten (3. Dezember 2026): alle freigegeben (Zeilen, Kommentare, Text-Werkzeuge, Umwandeln, In Dateien suchen, Makros)
-- Zeilenumbruch und abschaltbare Zeilennummern (3. Dezember 2026): nicht freigegeben, entfallen
+- Zeilenumbruch und abschaltbare Zeilennummern (3. Dezember 2026): nicht freigegeben, entfallen; den Zeilenumbruch hat Tim am 11. Dezember 2026 doch beauftragt (M27)
 - Schrift (3. Dezember 2026): JetBrains Mono (OFL-1.1) wird mitgeliefert; vor dem ersten Bild werden keine Systemschriften durchsucht (Patch an iced_graphics), Begründung in `docs/SPIKE-REPORT.md`
 - Terminal (5. Dezember 2026): kein Nicht-Ziel mehr; für Entwickler sinnvoll, darf keine Startzeit kosten. Umgesetzt mit M17 als Terminal je Tab, nativ (Begründung in `GOAL.md`)
 - Wasm-Laufzeit (5. Dezember 2026): wasmtime mit Winch, wie für die Grammatiken

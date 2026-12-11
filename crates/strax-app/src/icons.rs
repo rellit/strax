@@ -29,6 +29,7 @@ pub enum Icon {
     Case,
     Whitespace,
     LineEndings,
+    Wrap,
     ZoomIn,
     ZoomOut,
     ZoomReset,
@@ -94,7 +95,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 65] = [
+    pub const ALL: [Icon; 66] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -112,6 +113,7 @@ impl Icon {
         Icon::Case,
         Icon::Whitespace,
         Icon::LineEndings,
+        Icon::Wrap,
         Icon::ZoomIn,
         Icon::ZoomOut,
         Icon::ZoomReset,
@@ -194,6 +196,7 @@ impl Icon {
             }
             Icon::Whitespace => "M18 4h-7.5a4 4 0 0 0 0 8H12 M12 4v16 M16 4v16",
             Icon::LineEndings => "M20 5v7a3 3 0 0 1-3 3H5 M9 11l-4 4 4 4",
+            Icon::Wrap => "M4 6h16 M4 12h13a3 3 0 0 1 0 6h-4 M15 16l-2 2 2 2 M4 18h5",
             Icon::ZoomIn => {
                 "M18 11a7 7 0 1 1-14 0a7 7 0 1 1 14 0z M20.5 20.5L16 16 M8 11h6 M11 8v6"
             }

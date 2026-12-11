@@ -87,6 +87,7 @@ impl App {
                 | UiAction::Exit
                 | UiAction::Whitespace
                 | UiAction::LineEndingMarks
+                | UiAction::WordWrap
                 | UiAction::ToggleRibbon
                 | UiAction::SaveAll
                 | UiAction::ZoomIn
@@ -115,6 +116,7 @@ impl App {
                 state.on = settings.show_invisibles == strax_core::Invisibles::All;
             }
             UiAction::LineEndingMarks => state.on = settings.show_line_endings,
+            UiAction::WordWrap => state.on = settings.word_wrap,
             UiAction::ReadOnly => state.on = document.is_some_and(Document::is_read_only),
             UiAction::Follow => {
                 let tab = self.focused_tab_in(window);
@@ -586,6 +588,7 @@ fn is_toggle(action: UiAction) -> bool {
             | UiAction::Hex
             | UiAction::Whitespace
             | UiAction::LineEndingMarks
+            | UiAction::WordWrap
             | UiAction::RecordMacro
             | UiAction::ReadOnly
             | UiAction::Follow

@@ -110,6 +110,9 @@ pub struct Settings {
     /// Draw `LF`, `CRLF` or `CR` at the end of every line, whatever
     /// `show_invisibles` says (View › Show › Line endings).
     pub show_line_endings: bool,
+    /// Wrap long lines at the width of the window (View › Show › Wrap
+    /// lines, GOAL.md, M27).
+    pub word_wrap: bool,
     pub auto_close: bool,
     pub auto_close_tags: bool,
     /// Offer words of the document while typing (GOAL.md, M26).
@@ -149,6 +152,7 @@ impl Default for Settings {
             tab_position: TabPosition::Top,
             show_invisibles: Invisibles::Selection,
             show_line_endings: false,
+            word_wrap: false,
             auto_close: true,
             auto_close_tags: true,
             word_completion: true,
@@ -177,6 +181,7 @@ const KEYS: &[&str] = &[
     "tab_position",
     "show_invisibles",
     "show_line_endings",
+    "word_wrap",
     "auto_close",
     "auto_close_tags",
     "word_completion",
@@ -226,6 +231,9 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 
 # Show LF, CRLF or CR at the end of every line.
 # show_line_endings = false
+
+# Wrap long lines at the width of the window, at spaces.
+# word_wrap = false
 
 # Close brackets, quotes and tags automatically.
 # auto_close = true
@@ -335,6 +343,7 @@ impl Settings {
             self.show_invisibles = value;
         }
         read_bool(table, "show_line_endings", &mut self.show_line_endings);
+        read_bool(table, "word_wrap", &mut self.word_wrap);
         read_bool(table, "auto_close", &mut self.auto_close);
         read_bool(table, "auto_close_tags", &mut self.auto_close_tags);
         read_bool(table, "word_completion", &mut self.word_completion);

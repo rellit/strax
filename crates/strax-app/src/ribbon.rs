@@ -1,8 +1,8 @@
 //! What the ribbon and the menu offer (docs/DESIGN.md, "Menüband" and
 //! "Das Menü"), as fixed data: tabs, groups, buttons with icon, key
 //! tip, shortcut and a sentence of explanation. Only groups that are
-//! decided ("beschlossen") or approved ("freigegeben") are here; line
-//! wrapping and hiding line numbers are not approved and therefore absent.
+//! decided ("beschlossen") or approved ("freigegeben") are here; hiding
+//! line numbers is not approved and therefore absent.
 //!
 //! The window draws this data; nothing here knows the window toolkit.
 
@@ -120,6 +120,7 @@ pub enum UiAction {
     Hex,
     Whitespace,
     LineEndingMarks,
+    WordWrap,
     Follow,
     ZoomIn,
     ZoomOut,
@@ -527,6 +528,14 @@ const VIEW: &[Group] = &[
                 "E",
                 None,
                 "Shows LF, CRLF or CR at the end of every line.",
+            ),
+            small(
+                UiAction::WordWrap,
+                "Wrap lines",
+                Icon::Wrap,
+                "R",
+                None,
+                "Wraps long lines at the width of the window, at spaces. Up and Down go through the rows.",
             ),
         ],
     },
@@ -1031,14 +1040,11 @@ mod tests {
     }
 
     #[test]
-    fn line_wrapping_and_hiding_line_numbers_are_not_offered() {
+    fn hiding_line_numbers_is_not_offered() {
         for tab in RibbonTab::ALL {
             for item in tab.items() {
                 let label = item.label.to_lowercase();
-                assert!(
-                    !label.contains("wrap") && !label.contains("line number"),
-                    "{label}"
-                );
+                assert!(!label.contains("line number"), "{label}");
             }
         }
     }

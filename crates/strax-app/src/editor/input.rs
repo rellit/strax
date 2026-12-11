@@ -91,7 +91,7 @@ impl Editor<'_> {
         shell: &mut Shell<'_, EditorEvent>,
     ) -> Option<(f64, f64)> {
         match event {
-            Event::Keyboard(event) => self.key(state, event, geometry, shell),
+            Event::Keyboard(event) => self.key(state, event, document, geometry, shell),
             Event::InputMethod(event) => {
                 self.input_method(state, event, shell);
                 None
@@ -105,6 +105,7 @@ impl Editor<'_> {
         &self,
         state: &mut State,
         event: &keyboard::Event,
+        document: &Document,
         geometry: &Geometry,
         shell: &mut Shell<'_, EditorEvent>,
     ) -> Option<(f64, f64)> {
@@ -154,6 +155,9 @@ impl Editor<'_> {
             }) => -page,
             _ => 0.0,
         };
+        let action = self
+            .by_rows(state, &action, document, geometry)
+            .unwrap_or(action);
         act(shell, action);
         Some((0.0, page_scroll))
     }
@@ -389,7 +393,12 @@ impl Editor<'_> {
         let line = geometry.line_at(point.y, scroll_y, document.len_lines());
         let cache = state.cache.borrow();
         let shaped = cache.lines.get(&line)?;
-        let x = point.x - geometry.text_origin(&shaped.display, self.view.scroll_x());
+        let x = match geometry.row_at(point.y) {
+            Some((_, start, _)) => {
+                point.x - geometry.text_clip.x + shaped.x_of_column(start.column)
+            }
+            None => point.x - geometry.text_origin(&shaped.display, self.view.scroll_x()),
+        };
         let column = shaped.column_under(x, geometry.line_height)?;
         let ch = document.char_at(document.line_to_char(line) + column)?;
         describe_char(ch).map(|text| (line, column, text))
@@ -447,13 +456,23 @@ impl Editor<'_> {
         let shaped = match cache.lines.get(&line) {
             Some(shaped) => shaped,
             None => {
-                let window = geometry.cell_window(scroll_x);
+                let window = geometry.window_of(line, scroll_x);
                 fresh = ShapedLine::plain(document, line, window, self.theme);
                 &fresh
             }
         };
-        let x = point.x - geometry.text_origin(&shaped.display, scroll_x);
-        (line, shaped.column_at(x, geometry.line_height))
+        let Some((_, start, end)) = geometry.row_at(point.y) else {
+            let x = point.x - geometry.text_origin(&shaped.display, scroll_x);
+            return (line, shaped.column_at(x, geometry.line_height));
+        };
+        // A click past the end of a row that goes on in the next one
+        // stays in it: before the column where the next row starts.
+        let x = point.x - geometry.text_clip.x + shaped.x_of_column(start.column);
+        let column = shaped.column_at(x, geometry.line_height).max(start.column);
+        let column = end.map_or(column, |end| {
+            column.min(end.saturating_sub(1).max(start.column))
+        });
+        (line, column)
     }
 
     /// Line and cell (visual column) under a point, for column selection;
@@ -466,7 +485,10 @@ impl Editor<'_> {
     ) -> (usize, usize) {
         let scroll_y = self.view.y(geometry.line_height);
         let line = geometry.line_at(point.y, scroll_y, document.len_lines());
-        (line, geometry.cell_at(point.x, self.view.scroll_x()))
+        match geometry.row_at(point.y) {
+            Some((_, start, _)) => (line, start.cell + geometry.cell_at(point.x, 0.0)),
+            None => (line, geometry.cell_at(point.x, self.view.scroll_x())),
+        }
     }
 }
 

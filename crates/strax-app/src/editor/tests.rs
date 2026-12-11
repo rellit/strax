@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 use iced::{Font, Point, Rectangle, Size};
 use strax_core::{Document, Invisibles, LineEnding, Loaded};
 
-use super::State;
 use super::draw::bracket_pair;
+use super::geometry::{Geometry, Wrap, WrapCache};
 use super::shaping::LineSource;
+use super::{State, ViewState};
 use crate::theme::EditorTheme;
 
 fn percentile(times: &mut [Duration], p: f64) -> Duration {
@@ -50,7 +51,7 @@ fn scroll(document: &Document, invisibles: Invisibles) -> (Duration, Duration) {
     for step in 0..2000 {
         let visible = geometry.visible_lines(step as f64 * line_height, len);
         let start = Instant::now();
-        cache.shape_visible(source, &theme, visible, window.clone());
+        cache.shape_visible(source, &theme, visible, |_| window.clone());
         by_line.push(start.elapsed());
     }
     let mut jumps = Vec::new();
@@ -58,7 +59,7 @@ fn scroll(document: &Document, invisibles: Invisibles) -> (Duration, Duration) {
         let line = step.wrapping_mul(7919) % len;
         let visible = geometry.visible_lines(line as f64 * line_height, len);
         let start = Instant::now();
-        cache.shape_visible(source, &theme, visible, window.clone());
+        cache.shape_visible(source, &theme, visible, |_| window.clone());
         jumps.push(start.elapsed());
     }
     let (line_median, line_p95) = (
@@ -126,7 +127,7 @@ fn shape_frame(state: &State, document: &Document, invisibles: Invisibles, line_
         source,
         &theme,
         geometry.visible_lines(0.0, document.len_lines()),
-        geometry.cell_window(0.0),
+        |_| geometry.cell_window(0.0),
     );
 }
 
@@ -179,4 +180,72 @@ fn line_endings_are_named_when_invisibles_show_them_too() {
         drawn_ending("one\ntwo\n", Invisibles::All, true),
         Some(LineEnding::Lf)
     );
+}
+
+/// The geometry of a 1200 × 800 editor with wrapped lines for `view`.
+fn wrapped_geometry(state: &State, view: &ViewState, document: &Document) -> Geometry {
+    let theme = EditorTheme::dark(Font::MONOSPACE);
+    let bounds = Rectangle::new(Point::ORIGIN, Size::new(1200.0, 800.0));
+    let geometry = state.geometry(bounds, &theme, document, 0.0);
+    let wrap = Wrap::layout(view, document, &geometry, &mut state.wraps.borrow_mut());
+    geometry.with_wrap(Some(wrap))
+}
+
+/// A first line of three rows at any width up to 1000 cells, then short
+/// lines.
+fn three_rows_then_short_lines(width: usize) -> Document {
+    let row = "x".repeat(width.min(1000) - 1);
+    let first = [row.as_str(); 3].join(" ");
+    text_document(&format!("{first}\nb\nc\nd\n"))
+}
+
+#[test]
+fn the_rows_of_a_wrapped_line_lie_below_each_other() {
+    let state = State::default();
+    let view = ViewState::default();
+    let empty = text_document("");
+    let width = wrapped_geometry(&state, &view, &empty).wrap_width();
+    let document = three_rows_then_short_lines(width);
+    let geometry = wrapped_geometry(&state, &view, &document);
+    let wrap = geometry.wrap.as_ref().expect("wraps");
+    assert_eq!(wrap.lines[0].rows(), 3);
+    let line_height = geometry.line_height;
+    assert_eq!(wrap.lines[1].top, wrap.lines[0].top + 3.0 * line_height);
+    assert_eq!(geometry.line_top(1, 0.0), wrap.lines[1].top);
+}
+
+#[test]
+fn scrolling_by_rows_goes_through_a_wrapped_line_before_the_next() {
+    let state = State::default();
+    let view = ViewState::default();
+    let empty = text_document("");
+    let width = wrapped_geometry(&state, &view, &empty).wrap_width();
+    let document = three_rows_then_short_lines(width);
+    let mut wraps = WrapCache::default();
+    let mut rows = |line| wraps.starts(&document, line, width).len();
+    view.scroll_wrapped(2.0, document.len_lines(), &mut rows);
+    let (line, row) = view.wrapped_top(document.len_lines(), &mut rows);
+    assert_eq!((line, row.round()), (0, 2.0));
+    view.scroll_wrapped(1.0, document.len_lines(), &mut rows);
+    let (line, row) = view.wrapped_top(document.len_lines(), &mut rows);
+    assert_eq!((line, row.round()), (1, 0.0));
+}
+
+#[test]
+fn scrolling_by_rows_stops_with_the_last_line_at_the_top() {
+    let state = State::default();
+    let view = ViewState::default();
+    let empty = text_document("");
+    let width = wrapped_geometry(&state, &view, &empty).wrap_width();
+    let document = three_rows_then_short_lines(width);
+    let mut wraps = WrapCache::default();
+    let mut rows = |line| wraps.starts(&document, line, width).len();
+    view.scroll_wrapped(100.0, document.len_lines(), &mut rows);
+    let last = document.len_lines() - 1;
+    assert_eq!(
+        view.wrapped_top(document.len_lines(), &mut rows),
+        (last, 0.0)
+    );
+    view.scroll_wrapped(-100.0, document.len_lines(), &mut rows);
+    assert_eq!(view.wrapped_top(document.len_lines(), &mut rows), (0, 0.0));
 }

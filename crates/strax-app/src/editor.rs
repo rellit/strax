@@ -11,6 +11,7 @@ mod compare;
 mod draw;
 mod geometry;
 mod input;
+mod rows;
 mod shaping;
 
 use std::cell::{Cell, RefCell};
@@ -33,8 +34,8 @@ use crate::measure::FrameProbe;
 use crate::theme::EditorTheme;
 
 pub use self::compare::CompareMarks;
-use self::geometry::Geometry;
 pub use self::geometry::ViewState;
+use self::geometry::{Geometry, Wrap, WrapCache};
 use self::input::{Drag, Hover};
 use self::shaping::{Cache, DocumentRevision};
 
@@ -107,6 +108,9 @@ pub struct Editor<'a> {
     /// Lines changed since the last commit, marked beside the line numbers.
     line_changes: &'a [LineChange],
     completion: Option<CompletionMarks<'a>>,
+    /// Long lines wrap at the width of the editor (GOAL.md, M27); never in
+    /// a comparison.
+    wrap: bool,
 }
 
 impl<'a> Editor<'a> {
@@ -136,6 +140,7 @@ impl<'a> Editor<'a> {
             focused: true,
             line_changes: &[],
             completion: None,
+            wrap: false,
         }
     }
 
@@ -220,6 +225,12 @@ impl<'a> Editor<'a> {
         self
     }
 
+    /// Whether long lines wrap at the width of the editor.
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
     /// Words to complete the word at the cursor, in a list below it.
     pub fn completion(mut self, completion: Option<CompletionMarks<'a>>) -> Self {
         self.completion = completion;
@@ -244,6 +255,10 @@ struct State {
     blink: Blink,
     /// Filled while drawing, which only gets `&State`.
     cache: RefCell<Cache>,
+    /// Where the rows of wrapped lines start.
+    wraps: RefCell<WrapCache>,
+    /// Where in their rows the cursors were before moving by rows.
+    row_goal: Option<rows::RowGoal>,
 }
 
 impl Default for State {
@@ -258,6 +273,8 @@ impl Default for State {
             hover: None,
             blink: Blink::default(),
             cache: RefCell::default(),
+            wraps: RefCell::default(),
+            row_goal: None,
         }
     }
 }
@@ -303,9 +320,34 @@ impl Editor<'_> {
 
     /// Where things are for this frame, with the rows of a comparison.
     fn geometry(&self, state: &State, bounds: Rectangle, document: &Document) -> Geometry {
-        state
+        let geometry = state
             .geometry(bounds, self.theme, document, self.top_inset)
-            .with_gaps(self.compare.as_ref().map(CompareMarks::gaps))
+            .with_gaps(self.compare.as_ref().map(CompareMarks::gaps));
+        if !self.wraps() {
+            return geometry;
+        }
+        let wrap = Wrap::layout(
+            self.view,
+            document,
+            &geometry,
+            &mut state.wraps.borrow_mut(),
+        );
+        geometry.with_wrap(Some(wrap))
+    }
+
+    /// Whether lines wrap here: asked for, and not a side of a comparison.
+    fn wraps(&self) -> bool {
+        self.wrap && self.compare.is_none()
+    }
+
+    /// Scrolls by rows when lines wrap.
+    fn scroll_wrapped(&self, state: &State, document: &Document, geometry: &Geometry, rows: f64) {
+        let width = geometry.wrap_width();
+        let mut wraps = state.wraps.borrow_mut();
+        self.view
+            .scroll_wrapped(rows, document.len_lines(), &mut |line| {
+                wraps.starts(document, line, width).len()
+            });
     }
 
     /// Before a frame: keeps the text in place across zoom steps and the
@@ -320,15 +362,24 @@ impl Editor<'_> {
         shell: &mut Shell<'_, EditorEvent>,
     ) {
         let view = self.view;
-        // A bar opened over the cursor line scrolls the text (DESIGN.md).
-        let inset_changed = view.follow_inset(geometry);
-        let zoomed = view.follow_zoom(document, geometry);
-        if view.take_revision(document) || inset_changed {
-            view.reveal_cursor(document, geometry, self.theme);
-            view.clamp(document, geometry);
-        } else if zoomed {
-            view.clamp(document, geometry);
-        }
+        let wrapped;
+        let geometry = if geometry.wrap.is_some() {
+            self.follow_wrapped(state, document, geometry);
+            // The layout of this frame, after scrolling.
+            wrapped = self.geometry(state, geometry.bounds, document);
+            &wrapped
+        } else {
+            // A bar opened over the cursor line scrolls the text (DESIGN.md).
+            let inset_changed = view.follow_inset(geometry);
+            let zoomed = view.follow_zoom(document, geometry);
+            if view.take_revision(document) || inset_changed {
+                view.reveal_cursor(document, geometry, self.theme);
+                view.clamp(document, geometry);
+            } else if zoomed {
+                view.clamp(document, geometry);
+            }
+            geometry
+        };
         self.publish_visible(document, geometry, shell);
         self.run_probe(shell);
         self.schedule_blink(state, document, now, shell);
@@ -344,6 +395,21 @@ impl Editor<'_> {
                 preedit: state.preedit.as_ref().map(input_method::Preedit::as_ref),
             });
         }
+    }
+
+    /// `before_frame` with wrapped lines: the bar at the top scrolls by
+    /// rows, a zoom step keeps the top line, and changes show the cursor.
+    fn follow_wrapped(&self, state: &State, document: &Document, geometry: &Geometry) {
+        let view = self.view;
+        let shift = view.inset_shift(geometry);
+        if let Some(rows) = shift {
+            self.scroll_wrapped(state, document, geometry, rows);
+        }
+        view.note_drawn(geometry);
+        if view.take_revision(document) || shift.is_some() {
+            view.reveal_wrapped(document, geometry, &mut state.wraps.borrow_mut());
+        }
+        view.clamp_wrapped(document);
     }
 
     /// Tells the application when other lines are on screen.
@@ -502,11 +568,17 @@ impl Widget<EditorEvent, Theme, iced::Renderer> for Editor<'_> {
         let view = self.view;
         let line_height = geometry.line_height;
         let (old_x, old_y) = (view.scroll_x(), view.y(line_height));
-        view.set_scroll_x(old_x + dx as f32);
-        view.set_y(old_y + dy, line_height);
-        view.clamp(document, &geometry);
+        if geometry.wrap.is_some() {
+            self.scroll_wrapped(state, document, &geometry, dy / f64::from(line_height));
+            view.clamp_wrapped(document);
+        } else {
+            view.set_scroll_x(old_x + dx as f32);
+            view.set_y(old_y + dy, line_height);
+            view.clamp(document, &geometry);
+        }
         if (view.scroll_x(), view.y(line_height)) != (old_x, old_y) {
             shell.request_redraw();
+            let geometry = self.geometry(state, layout.bounds(), document);
             self.publish_visible(document, &geometry, shell);
         }
     }

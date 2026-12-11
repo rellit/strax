@@ -253,6 +253,14 @@ impl App {
                 };
                 self.set_settings(&[("show_line_endings", Some(value))])
             }
+            UiAction::WordWrap => {
+                let value = if self.settings.word_wrap {
+                    "false"
+                } else {
+                    "true"
+                };
+                self.set_settings(&[("word_wrap", Some(value))])
+            }
             UiAction::IndentSpaces | UiAction::IndentTabs => {
                 let width = self
                     .active_document(id)

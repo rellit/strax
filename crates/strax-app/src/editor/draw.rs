@@ -15,7 +15,7 @@ use iced::{Border, Color, Pixels, Point, Rectangle, Size, Vector, alignment};
 
 use strax_core::{CursorShape, Document, LineChange, LineChangeKind, Selection};
 
-use super::geometry::Geometry;
+use super::geometry::{Geometry, WrappedLine};
 use super::input::Hover;
 use super::shaping::{Cache, LineSource, ShapedLine};
 use super::{CompletionMarks, Editor, State};
@@ -110,12 +110,9 @@ impl Editor<'_> {
             selections,
             find: self.find,
         };
-        cache.shape_visible(
-            source,
-            theme,
-            visible.clone(),
-            geometry.cell_window(scroll_x),
-        );
+        cache.shape_visible(source, theme, visible.clone(), |line| {
+            geometry.window_of(line, scroll_x)
+        });
         if self.compare.is_some() {
             cache.prepare_signs(&super::compare::SIGNS, theme);
         }
@@ -176,7 +173,8 @@ impl Editor<'_> {
     ) {
         let head = frame.document.selections().primary().head;
         let (line, column) = frame.document.char_to_line_col(head);
-        let Some((x, _)) = frame.cell(line, column.saturating_sub(list.prefix_len)) else {
+        let Some((x, _, line_top)) = frame.cell(line, column.saturating_sub(list.prefix_len))
+        else {
             return;
         };
         let ui = &self.theme.source.ui;
@@ -189,7 +187,6 @@ impl Editor<'_> {
         let first = list.selected.saturating_sub(COMPLETION_ROWS - 1);
         let shown = &list.words[first..list.words.len().min(first + COMPLETION_ROWS)];
         let bounds = frame.geometry.bounds;
-        let line_top = frame.geometry.line_top(line, frame.scroll_y);
         let mut area = Rectangle {
             x: x - COMPLETION_PADDING - COMPLETION_INSET,
             y: line_top + frame.geometry.line_height + 2.0,
@@ -251,7 +248,7 @@ impl Editor<'_> {
     /// The name and code point of the character under the mouse, below it
     /// (above it at the bottom of the editor).
     fn draw_tooltip(&self, renderer: &mut iced::Renderer, frame: &Frame<'_>, hover: &Hover) {
-        let Some((x, _)) = frame.cell(hover.line, hover.column) else {
+        let Some((x, _, line_top)) = frame.cell(hover.line, hover.column) else {
             return;
         };
         let ui = &self.theme.source.ui;
@@ -259,7 +256,6 @@ impl Editor<'_> {
         // paragraphs, so a paragraph dropped after `draw` is not drawn.
         let size = Paragraph::with_text(tooltip_text(hover.text.as_str(), self.theme)).min_bounds();
         let bounds = frame.geometry.bounds;
-        let line_top = frame.geometry.line_top(hover.line, frame.scroll_y);
         let mut area = Rectangle {
             x,
             y: line_top + frame.geometry.line_height + 4.0,
@@ -343,38 +339,101 @@ impl Frame<'_> {
         self.geometry.text_origin(&shaped.display, self.scroll_x)
     }
 
-    /// Left and right edge of the character at a column of a visible line;
-    /// past the end of the line one cell wide.
-    fn cell(&self, line: usize, column: usize) -> Option<(f32, f32)> {
-        let shaped = self.cache.lines.get(&line)?;
-        let origin = self.origin(shaped);
-        let x0 = origin + shaped.x_of_column(column);
-        let x1 = if column < shaped.display.columns().end {
-            origin + shaped.x_of_column(column + 1)
-        } else {
-            x0 + self.geometry.char_width
-        };
-        Some((x0, x1))
+    /// Where the paragraph of a wrapped line is drawn for one of its rows:
+    /// the first column of the row at the left edge of the text.
+    fn row_origin(&self, shaped: &ShapedLine, wrapped: &WrappedLine, row: usize) -> f32 {
+        self.geometry.text_clip.x - shaped.x_of_column(wrapped.starts[row].column)
     }
 
-    /// The part of a line between two x positions that lies in the text area.
-    pub fn clipped(&self, line: usize, x0: f32, x1: f32) -> Option<Rectangle> {
-        self.geometry
-            .line_rectangle(line, self.scroll_y, x0, x1)
-            .intersection(&self.geometry.text_clip)
+    /// Where a column of a visible line is drawn: its x and the top of its
+    /// row (a line has several when lines wrap).
+    fn place(&self, line: usize, column: usize) -> Option<(f32, f32)> {
+        let shaped = self.cache.lines.get(&line)?;
+        Some(match self.geometry.wrapped(line) {
+            Some(wrapped) => {
+                let row = wrapped.row_of(column);
+                (
+                    self.row_origin(shaped, wrapped, row) + shaped.x_of_column(column),
+                    wrapped.row_top(row, self.geometry.line_height),
+                )
+            }
+            None => (
+                self.origin(shaped) + shaped.x_of_column(column),
+                self.geometry.line_top(line, self.scroll_y),
+            ),
+        })
+    }
+
+    /// Left and right edge of the character at a column of a visible line,
+    /// and the top of its row; past the end of the line one cell wide.
+    fn cell(&self, line: usize, column: usize) -> Option<(f32, f32, f32)> {
+        let shaped = self.cache.lines.get(&line)?;
+        let (x0, top) = self.place(line, column)?;
+        let width = if column < shaped.display.columns().end {
+            shaped.x_of_column(column + 1) - shaped.x_of_column(column)
+        } else {
+            self.geometry.char_width
+        };
+        Some((x0, x0 + width, top))
+    }
+
+    /// The part of a row between two x positions that lies in the text area.
+    pub fn clipped(&self, top: f32, x0: f32, x1: f32) -> Option<Rectangle> {
+        Rectangle {
+            x: x0,
+            y: top,
+            width: (x1 - x0).max(0.0),
+            height: self.geometry.line_height,
+        }
+        .intersection(&self.geometry.text_clip)
+    }
+
+    /// The areas of the columns `start..end` of a visible line in the text
+    /// area, one per row they cover.
+    fn spans(&self, line: usize, start: usize, end: usize) -> Vec<Rectangle> {
+        let Some(shaped) = self.cache.lines.get(&line) else {
+            return Vec::new();
+        };
+        let Some(wrapped) = self.geometry.wrapped(line) else {
+            let origin = self.origin(shaped);
+            let top = self.geometry.line_top(line, self.scroll_y);
+            let (x0, x1) = (shaped.x_of_column(start), shaped.x_of_column(end));
+            return self
+                .clipped(top, origin + x0, origin + x1)
+                .into_iter()
+                .collect();
+        };
+        let mut areas = Vec::new();
+        for row in wrapped.row_of(start)..=wrapped.row_of(end) {
+            let from = start.max(wrapped.starts[row].column);
+            let to = wrapped
+                .starts
+                .get(row + 1)
+                .map_or(end, |next| end.min(next.column));
+            // A span that only touches a row start belongs to the row above.
+            if to < from || (to == from && start != end) {
+                continue;
+            }
+            let origin = self.row_origin(shaped, wrapped, row);
+            let top = wrapped.row_top(row, self.geometry.line_height);
+            let (x0, x1) = (shaped.x_of_column(from), shaped.x_of_column(to));
+            areas.extend(self.clipped(top, origin + x0, origin + x1));
+        }
+        areas
     }
 
     fn current_line(&self, renderer: &mut iced::Renderer) {
         let (line, _) = self.document.cursor_line_col();
         if self.visible.contains(&line) {
             let bounds = self.geometry.bounds;
-            let row = self.geometry.line_rectangle(
-                line,
-                self.scroll_y,
-                bounds.x,
-                bounds.x + bounds.width,
-            );
-            fill(renderer, row, self.theme.current_line);
+            let rows = self.geometry.wrapped(line).map_or(1, WrappedLine::rows);
+            let area = Rectangle {
+                x: bounds.x,
+                y: self.geometry.line_top(line, self.scroll_y),
+                width: bounds.width,
+                height: rows as f32 * self.geometry.line_height,
+            };
+            fill(renderer, area, self.theme.current_line);
         }
     }
 
@@ -399,17 +458,8 @@ impl Frame<'_> {
     /// covers is the current match and gets a border.
     fn find_matches(&self, renderer: &mut iced::Renderer, primary: &Selection) {
         for (&line, matches) in &self.cache.matches {
-            let Some(shaped) = self.cache.lines.get(&line) else {
-                continue;
-            };
-            let origin = self.origin(shaped);
             let line_start = self.document.line_to_char(line);
             for range in matches {
-                let x0 = origin + shaped.x_of_column(range.start);
-                let x1 = origin + shaped.x_of_column(range.end);
-                let Some(area) = self.clipped(line, x0, x1) else {
-                    continue;
-                };
                 let current = primary.range() == (line_start + range.start..line_start + range.end);
                 let border = Border::default().rounded(MATCH_RADIUS);
                 let border = if current {
@@ -417,7 +467,9 @@ impl Frame<'_> {
                 } else {
                     border
                 };
-                quad(renderer, area, self.theme.find_match, border);
+                for area in self.spans(line, range.start, range.end) {
+                    quad(renderer, area, self.theme.find_match, border);
+                }
             }
         }
     }
@@ -429,34 +481,44 @@ impl Frame<'_> {
             let start = self.document.char_to_line_col(selection.start());
             let end = self.document.char_to_line_col(selection.end());
             for line in start.0.max(self.visible.start)..=end.0.min(last_visible) {
-                if let Some(area) = self.selection_on_line(line, start, end) {
+                for area in self.selection_on_line(line, start, end) {
                     fill(renderer, area, color);
                 }
             }
         }
     }
 
-    /// The selected part of `line` for a selection from `start` to `end`
-    /// (line and column each).
+    /// The selected parts of `line` for a selection from `start` to `end`
+    /// (line and column each), one per row.
     fn selection_on_line(
         &self,
         line: usize,
         start: (usize, usize),
         end: (usize, usize),
-    ) -> Option<Rectangle> {
-        let shaped = self.cache.lines.get(&line)?;
-        let origin = self.origin(shaped);
-        let x0 = if line == start.0 {
-            origin + shaped.x_of_column(start.1)
-        } else {
-            self.geometry.text_clip.x - self.scroll_x
+    ) -> Vec<Rectangle> {
+        let Some(shaped) = self.cache.lines.get(&line) else {
+            return Vec::new();
         };
-        let x1 = if line == end.0 {
-            origin + shaped.x_of_column(end.1)
-        } else {
-            origin + shaped.x_of_column(shaped.display.columns().end) + self.geometry.char_width
-        };
-        self.clipped(line, x0, x1)
+        let line_end = shaped.display.columns().end;
+        let from = if line == start.0 { start.1 } else { 0 };
+        let to = if line == end.0 { end.1 } else { line_end };
+        let mut areas = self.spans(line, from, to);
+        // Only rows on screen are shaped; the line break is after the last.
+        let shows_end = self
+            .geometry
+            .wrapped(line)
+            .is_none_or(|wrapped| wrapped.window.end == usize::MAX);
+        if line != end.0 && shows_end {
+            // The selected line break: one cell after the text.
+            match areas.last_mut() {
+                Some(last) => last.width += self.geometry.char_width,
+                None => areas.extend(
+                    self.place(line, line_end)
+                        .and_then(|(x, top)| self.clipped(top, x, x + self.geometry.char_width)),
+                ),
+            }
+        }
+        areas
     }
 
     /// Both brackets of the pair at the primary cursor.
@@ -466,10 +528,10 @@ impl Frame<'_> {
         };
         for position in [open, close] {
             let (line, column) = self.document.char_to_line_col(position);
-            let Some((x0, x1)) = self.cell(line, column) else {
+            let Some((x0, x1, top)) = self.cell(line, column) else {
                 continue;
             };
-            if let Some(area) = self.clipped(line, x0, x1) {
+            if let Some(area) = self.clipped(top, x0, x1) {
                 let border = Border::default()
                     .rounded(BOX_RADIUS)
                     .width(1)
@@ -484,11 +546,10 @@ impl Frame<'_> {
     fn boxes(&self, renderer: &mut iced::Renderer) {
         for (&line, shaped) in &self.cache.lines {
             for mark in &shaped.display.boxes {
-                let Some((x0, x1)) = self.cell(line, mark.column) else {
+                let Some((x0, x1, top)) = self.cell(line, mark.column) else {
                     continue;
                 };
                 let inset = (self.geometry.line_height * 0.16).round();
-                let top = self.geometry.line_top(line, self.scroll_y);
                 let frame = Rectangle {
                     x: x0 + 1.0,
                     y: top + inset,
@@ -508,8 +569,7 @@ impl Frame<'_> {
 
     /// Where the caret at a column of a line is drawn, by the theme's shape.
     fn caret_area(&self, line: usize, column: usize) -> Option<Rectangle> {
-        let (x0, x1) = self.cell(line, column)?;
-        let top = self.geometry.line_top(line, self.scroll_y);
+        let (x0, x1, top) = self.cell(line, column)?;
         let line_height = self.geometry.line_height;
         let width = self.theme.cursor_width;
         let area = match self.theme.cursor_shape {
@@ -557,10 +617,10 @@ impl Frame<'_> {
             else {
                 continue;
             };
-            let position = Point::new(
-                self.origin(shaped) + shaped.x_of_column(column),
-                self.geometry.line_top(line, self.scroll_y),
-            );
+            let Some((x, top)) = self.place(line, column) else {
+                continue;
+            };
+            let position = Point::new(x, top);
             renderer.with_layer(area, |renderer| {
                 fill(renderer, area, self.theme.cursor);
                 renderer.fill_text(
@@ -647,33 +707,77 @@ impl Frame<'_> {
             let Some(shaped) = self.cache.lines.get(&index) else {
                 continue;
             };
+            match self.geometry.wrapped(index) {
+                Some(wrapped) => self.wrapped_text(renderer, shaped, wrapped),
+                None => renderer.fill_paragraph(
+                    &shaped.paragraph,
+                    Point::new(self.origin(shaped), top),
+                    self.theme.foreground,
+                    self.geometry.text_clip,
+                ),
+            }
+            self.labels(renderer, index, shaped);
+        }
+    }
+
+    /// A wrapped line row by row: its paragraph, moved so that the row
+    /// starts at the left edge and cut off where the next row begins.
+    fn wrapped_text(
+        &self,
+        renderer: &mut iced::Renderer,
+        shaped: &ShapedLine,
+        wrapped: &WrappedLine,
+    ) {
+        let clip = self.geometry.text_clip;
+        let line_height = self.geometry.line_height;
+        for row in 0..wrapped.rows() {
+            let top = wrapped.row_top(row, line_height);
+            if top + line_height < clip.y || top > clip.y + clip.height {
+                continue;
+            }
+            let origin = self.row_origin(shaped, wrapped, row);
+            let right = wrapped
+                .starts
+                .get(row + 1)
+                .map_or(clip.x + clip.width, |next| {
+                    origin + shaped.x_of_column(next.column)
+                });
+            let band = Rectangle {
+                x: clip.x,
+                y: top,
+                width: (right - clip.x).max(0.0),
+                height: line_height,
+            };
+            let Some(band) = band.intersection(&clip) else {
+                continue;
+            };
             renderer.fill_paragraph(
                 &shaped.paragraph,
-                Point::new(self.origin(shaped), top),
+                Point::new(origin, top),
                 self.theme.foreground,
-                self.geometry.text_clip,
+                band,
             );
-            self.labels(renderer, shaped, top);
         }
     }
 
     /// Abbreviations in the boxes and the line ending after the text.
-    fn labels(&self, renderer: &mut iced::Renderer, shaped: &ShapedLine, top: f32) {
-        let origin = self.origin(shaped);
+    fn labels(&self, renderer: &mut iced::Renderer, line: usize, shaped: &ShapedLine) {
         let clip = self.geometry.text_clip;
         for mark in &shaped.display.boxes {
             let Some(label) = mark.label.and_then(|label| self.cache.label(label)) else {
                 continue;
             };
-            let x0 = origin + shaped.x_of_column(mark.column);
-            let x1 = origin + shaped.x_of_column(mark.column + 1);
+            let Some((x0, x1, top)) = self.cell(line, mark.column) else {
+                continue;
+            };
             let x = x0 + (x1 - x0 - label.min_bounds().width) / 2.0;
             renderer.fill_paragraph(label, Point::new(x, top), self.theme.control_char, clip);
         }
         let ending = shaped.display.ending;
-        if let Some(label) = ending.and_then(|ending| self.cache.label(ending.name())) {
-            let end = shaped.x_of_column(shaped.display.columns().end);
-            let x = origin + end + self.geometry.char_width * 0.5;
+        if let Some(label) = ending.and_then(|ending| self.cache.label(ending.name()))
+            && let Some((end, top)) = self.place(line, shaped.display.columns().end)
+        {
+            let x = end + self.geometry.char_width * 0.5;
             renderer.fill_paragraph(label, Point::new(x, top), self.theme.whitespace, clip);
         }
     }

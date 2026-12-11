@@ -107,10 +107,11 @@ impl Frame<'_> {
                 &marks.options,
             );
             let origin = self.origin(shaped);
+            let top = self.geometry.line_top(line, self.scroll_y);
             for range in columns {
                 let x0 = origin + shaped.x_of_column(range.start);
                 let x1 = origin + shaped.x_of_column(range.end);
-                if let Some(area) = self.clipped(line, x0, x1) {
+                if let Some(area) = self.clipped(top, x0, x1) {
                     let border = Border::default().rounded(MARK_RADIUS);
                     quad(renderer, area, background, border);
                 }

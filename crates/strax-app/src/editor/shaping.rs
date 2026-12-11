@@ -171,12 +171,13 @@ impl Cache {
 
     /// Shapes the visible lines that are new or changed and forgets the
     /// others. Unchanged lines are reused, so scrolling by one line shapes one.
+    /// `window_of` gives the cells to shape of each line.
     pub fn shape_visible(
         &mut self,
         source: LineSource<'_>,
         theme: &EditorTheme,
         visible: Range<usize>,
-        window: Range<usize>,
+        window_of: impl Fn(usize) -> Range<usize>,
     ) {
         let document = source.document;
         let text_revision = document.text_revision();
@@ -198,7 +199,7 @@ impl Cache {
             let key = LineKey {
                 document: document.identity(),
                 text_revision,
-                window: window.clone(),
+                window: window_of(index),
                 invisibles: source.invisibles,
                 line_endings: source.line_endings,
                 selected,

@@ -1444,6 +1444,11 @@ fn editor_options(settings: &Settings) -> Vec<Line<'static>> {
             hint: Some("LF, CRLF or CR at the end of every line."),
             controls: vec![switch("show_line_endings", settings.show_line_endings)],
         },
+        Line::Setting {
+            name: "Wrap lines",
+            hint: Some("Long lines wrap at the width of the window, at spaces."),
+            controls: vec![switch("word_wrap", settings.word_wrap)],
+        },
         Line::Gap(4.0),
         Line::Heading("Typing"),
         Line::Setting {
@@ -1691,9 +1696,9 @@ mod tests {
         let settings = Settings::default();
         let counts = Section::ALL.map(|section| controls(&dialog(section), &settings));
         // Appearance: customize, own themes, tabs, font, font size, zoom
-        // step, more themes, add theme file; Editor: nine settings; Start
+        // step, more themes, add theme file; Editor: ten settings; Start
         // and system: five.
-        assert_eq!(counts, [8, 9, 5]);
+        assert_eq!(counts, [8, 10, 5]);
     }
 
     #[test]

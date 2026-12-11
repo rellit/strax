@@ -314,6 +314,101 @@ pub fn cell_of(line: &str, column: usize, tab_width: usize) -> usize {
         .fold(0, |cell, ch| cell + cell_width(ch, cell, tab_width))
 }
 
+/// Where a row of a wrapped line starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowStart {
+    /// Character column of the document line.
+    pub column: usize,
+    /// Cell of the line (tabs and boxes expanded), as [`cell_of`] counts.
+    pub cell: usize,
+}
+
+/// Where the rows of `line` start when it is wrapped at `width` cells; the
+/// first row starts at column 0 (GOAL.md, M27). A row breaks after
+/// a space or tab where one is in it, else inside the word; spaces at the
+/// end of a row may reach past the edge. Wide East Asian characters and
+/// emoji count two cells here, so their rows do not run over.
+pub fn row_starts(line: &str, tab_width: usize, width: usize) -> Vec<RowStart> {
+    let width = width.max(1);
+    let mut starts = vec![RowStart { column: 0, cell: 0 }];
+    // Cells in the current row, and the logical cell for tab stops.
+    let mut used = 0;
+    let mut cell = 0;
+    // Where the row after the last space of the row starts, and the
+    // cells of the row up to it.
+    let mut after_space: Option<(RowStart, usize)> = None;
+    for (column, ch) in line.chars().enumerate() {
+        let blank = ch == ' ' || ch == '\t';
+        let logical = cell_width(ch, cell, tab_width);
+        let needed = if is_wide(ch) { 2 } else { logical };
+        if used + needed > width && used > 0 && !blank {
+            match after_space {
+                Some((start, before)) => {
+                    starts.push(start);
+                    used -= before;
+                }
+                None => {
+                    starts.push(RowStart { column, cell });
+                    used = 0;
+                }
+            }
+            after_space = None;
+        }
+        used += needed;
+        cell += logical;
+        if blank {
+            let start = RowStart {
+                column: column + 1,
+                cell,
+            };
+            after_space = Some((start, used));
+        }
+    }
+    starts
+}
+
+/// The column of the row starting at `start` that is `goal` cells into
+/// it, or the last one before it there; at most `last`. For moving up
+/// and down by the rows of wrapped lines.
+pub fn column_in_row(
+    line: &str,
+    start: RowStart,
+    goal: usize,
+    last: usize,
+    tab_width: usize,
+) -> usize {
+    let target = start.cell + goal;
+    let mut cell = start.cell;
+    let mut column = start.column;
+    for ch in line.chars().skip(start.column) {
+        let width = cell_width(ch, cell, tab_width);
+        if column >= last || cell + width > target {
+            break;
+        }
+        cell += width;
+        column += 1;
+    }
+    column.min(last)
+}
+
+/// Characters that take two cells in a terminal: East Asian wide ones and
+/// emoji (the main blocks; a rough test is enough for wrapping).
+fn is_wide(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x1100..=0x115F
+            | 0x2E80..=0xA4CF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE30..=0xFE4F
+            | 0xFF00..=0xFF60
+            | 0xFFE0..=0xFFE6
+            | 0x1F300..=0x1F64F
+            | 0x1F900..=0x1F9FF
+            | 0x20000..=0x3FFFD
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use strax_core::{Invisibles, invisible_markers};
@@ -542,5 +637,60 @@ mod tests {
         assert_eq!(line.columns(), 3..3);
         assert_eq!(line.byte_of(3), Some(0));
         assert!(line.runs.is_empty());
+    }
+
+    #[test]
+    fn a_goal_inside_a_row_finds_its_column() {
+        let start = RowStart { column: 4, cell: 4 };
+        assert_eq!(column_in_row("abc defgh", start, 2, 9, 4), 6);
+    }
+
+    #[test]
+    fn a_goal_past_the_end_of_a_row_stops_at_its_last_column() {
+        let start = RowStart { column: 4, cell: 4 };
+        assert_eq!(column_in_row("abc defgh", start, 20, 7, 4), 7);
+    }
+
+    #[test]
+    fn a_goal_inside_a_tab_stays_before_it() {
+        let start = RowStart { column: 0, cell: 0 };
+        assert_eq!(column_in_row("a\tb", start, 2, 3, 4), 1);
+    }
+
+    fn columns(starts: Vec<RowStart>) -> Vec<usize> {
+        starts.iter().map(|start| start.column).collect()
+    }
+
+    #[test]
+    fn a_short_line_is_one_row() {
+        assert_eq!(columns(row_starts("abc", 4, 10)), [0]);
+        assert_eq!(columns(row_starts("", 4, 10)), [0]);
+    }
+
+    #[test]
+    fn rows_break_after_the_last_space_that_fits() {
+        assert_eq!(columns(row_starts("ab cdef", 4, 5)), [0, 3]);
+    }
+
+    #[test]
+    fn spaces_at_the_end_of_a_full_row_stay_on_it() {
+        assert_eq!(columns(row_starts("hello world foo", 4, 11)), [0, 12]);
+    }
+
+    #[test]
+    fn a_word_longer_than_a_row_is_broken_inside() {
+        assert_eq!(columns(row_starts("abcdefghij", 4, 4)), [0, 4, 8]);
+    }
+
+    #[test]
+    fn a_tab_takes_its_cells_and_counts_as_a_space() {
+        let starts = row_starts("\tab", 4, 5);
+        assert_eq!(columns(starts.clone()), [0, 1]);
+        assert_eq!(starts[1].cell, 4);
+    }
+
+    #[test]
+    fn wide_characters_take_two_cells() {
+        assert_eq!(columns(row_starts("日本語です", 4, 4)), [0, 2, 4]);
     }
 }

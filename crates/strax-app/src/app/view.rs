@@ -56,6 +56,7 @@ impl App {
             .probe(&window.probe)
             .invisibles(self.invisibles())
             .line_endings(self.settings.show_line_endings)
+            .wrap(self.settings.word_wrap)
             .remote(self.remote())
             .shadow(look.popup_shadow())
             .find(search.and_then(SearchBar::find_marks))
