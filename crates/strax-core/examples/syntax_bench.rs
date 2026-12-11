@@ -456,6 +456,20 @@ fn sample(snippet: &str, bytes: usize) -> String {
 fn snippet(language: Language) -> Option<&'static str> {
     Some(match language {
         Language::PlainText | Language::Ini => return None,
+        // The languages of M32 have no sample yet; they are not measured.
+        Language::Batch
+        | Language::CMake
+        | Language::Dart
+        | Language::Diff
+        | Language::Elixir
+        | Language::Haskell
+        | Language::Lua
+        | Language::Makefile
+        | Language::Pascal
+        | Language::PowerShell
+        | Language::R
+        | Language::Swift
+        | Language::Zig => return None,
         Language::Bash => {
             r#"# note: deploy step {i}
 deploy_{i}() {

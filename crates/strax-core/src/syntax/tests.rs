@@ -610,13 +610,11 @@ fn context_without_a_parse_is_the_document_language() {
 // Limits and threads
 
 #[test]
-fn plain_text_and_ini_have_no_syntax() {
-    for (language, id) in [(Language::PlainText, "text"), (Language::Ini, "ini")] {
-        assert_eq!(
-            Syntax::new(&mut parser(), language).err(),
-            Some(GrammarError::NotFound { id: id.into() })
-        );
-    }
+fn plain_text_has_no_syntax() {
+    assert_eq!(
+        Syntax::new(&mut parser(), Language::PlainText).err(),
+        Some(GrammarError::NotFound { id: "text".into() })
+    );
 }
 
 #[test]
@@ -693,7 +691,7 @@ fn a_parse_result_and_the_grammars_can_be_shared_between_threads() {
 #[test]
 fn every_grammar_compiles_its_queries() {
     let ids = grammars().ids();
-    assert_eq!(ids.len(), 22);
+    assert_eq!(ids.len(), 36);
     for id in ids {
         if let Err(error) = grammars().load(&id) {
             panic!("{error}");
@@ -702,9 +700,9 @@ fn every_grammar_compiles_its_queries() {
 }
 
 #[test]
-fn every_language_except_plain_text_and_ini_has_a_grammar() {
+fn every_language_except_plain_text_has_a_grammar() {
     for &language in Language::ALL {
-        let expected = !matches!(language, Language::PlainText | Language::Ini);
+        let expected = language != Language::PlainText;
         assert_eq!(
             Syntax::new(&mut parser(), language).is_ok(),
             expected,

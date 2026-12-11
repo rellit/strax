@@ -119,6 +119,22 @@ pub(crate) fn rules(language: Language) -> Rules {
             tags: TagRules::Markup { html: false },
             ..PLAIN
         },
+        Language::Swift | Language::Dart | Language::Zig => C_LIKE,
+        Language::Lua | Language::R | Language::Elixir | Language::PowerShell => Rules {
+            quotes: &['"', '\''],
+            ..PLAIN
+        },
+        // An apostrophe is part of names in Haskell (`x'`) and closes
+        // nothing there.
+        Language::Haskell | Language::CMake | Language::Batch => Rules {
+            quotes: &['"'],
+            ..PLAIN
+        },
+        Language::Pascal => Rules {
+            quotes: &['\''],
+            ..PLAIN
+        },
+        Language::Makefile | Language::Diff => PLAIN,
     }
 }
 

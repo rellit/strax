@@ -48,12 +48,16 @@ fn with_tags(mut grammar: NativeGrammar, tags: &[&str]) -> NativeGrammar {
     grammar
 }
 
+/// The highlights of tree-sitter-pascal 0.10.2, which the crate does not
+/// export; a verbatim copy (MIT, see the file's header).
+const PASCAL_HIGHLIGHTS_QUERY: &str = include_str!("pascal-highlights.scm");
+
 /// Strax's own tags queries for grammars that ship none.
 const MARKDOWN_TAGS_QUERY: &str = include_str!("../../../../grammars/queries/markdown/tags.scm");
 const SHELL_TAGS_QUERY: &str = include_str!("../../../../grammars/queries/shell/tags.scm");
 const RUST_TAGS_QUERY: &str = include_str!("../../../../grammars/queries/rust/tags.scm");
 
-/// All 22 grammars of the 20 grammar crates.
+/// All 36 grammars of the 34 grammar crates.
 pub fn native_grammars() -> Vec<NativeGrammar> {
     vec![
         with_tags(
@@ -269,6 +273,120 @@ pub fn native_grammars() -> Vec<NativeGrammar> {
             Language::Yaml,
             tree_sitter_yaml::LANGUAGE.into(),
             &[tree_sitter_yaml::HIGHLIGHTS_QUERY],
+            &[],
+        ),
+        // GOAL.md, M32.
+        grammar(
+            "batch",
+            Language::Batch,
+            tree_sitter_batch::LANGUAGE.into(),
+            &[tree_sitter_batch::HIGHLIGHTS_QUERY],
+            &[],
+        ),
+        grammar(
+            "cmake",
+            Language::CMake,
+            tree_sitter_cmake::LANGUAGE.into(),
+            &[tree_sitter_cmake::HIGHLIGHTS_QUERY],
+            &[],
+        ),
+        with_tags(
+            grammar(
+                "dart",
+                Language::Dart,
+                tree_sitter_dart::LANGUAGE.into(),
+                &[tree_sitter_dart::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_dart::TAGS_QUERY],
+        ),
+        grammar(
+            "diff",
+            Language::Diff,
+            tree_sitter_diff::LANGUAGE.into(),
+            &[tree_sitter_diff::HIGHLIGHTS_QUERY],
+            &[],
+        ),
+        with_tags(
+            grammar(
+                "elixir",
+                Language::Elixir,
+                tree_sitter_elixir::LANGUAGE.into(),
+                &[tree_sitter_elixir::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_elixir::TAGS_QUERY],
+        ),
+        grammar(
+            "haskell",
+            Language::Haskell,
+            tree_sitter_haskell::LANGUAGE.into(),
+            &[tree_sitter_haskell::HIGHLIGHTS_QUERY],
+            &[],
+        ),
+        grammar(
+            "ini",
+            Language::Ini,
+            tree_sitter_ini::LANGUAGE.into(),
+            &[tree_sitter_ini::HIGHLIGHTS_QUERY],
+            &[],
+        ),
+        with_tags(
+            grammar(
+                "lua",
+                Language::Lua,
+                tree_sitter_lua::LANGUAGE.into(),
+                &[tree_sitter_lua::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_lua::TAGS_QUERY],
+        ),
+        grammar(
+            "makefile",
+            Language::Makefile,
+            tree_sitter_make::LANGUAGE.into(),
+            &[tree_sitter_make::HIGHLIGHTS_QUERY],
+            &[],
+        ),
+        grammar(
+            "pascal",
+            Language::Pascal,
+            tree_sitter_pascal::LANGUAGE.into(),
+            &[PASCAL_HIGHLIGHTS_QUERY],
+            &[],
+        ),
+        grammar(
+            "powershell",
+            Language::PowerShell,
+            tree_sitter_powershell::LANGUAGE.into(),
+            &[tree_sitter_powershell::HIGHLIGHTS_QUERY],
+            &[],
+        ),
+        with_tags(
+            grammar(
+                "r",
+                Language::R,
+                tree_sitter_r::LANGUAGE.into(),
+                &[tree_sitter_r::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_r::TAGS_QUERY],
+        ),
+        with_tags(
+            grammar(
+                "swift",
+                Language::Swift,
+                tree_sitter_swift::LANGUAGE.into(),
+                &[tree_sitter_swift::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_swift::TAGS_QUERY],
+        ),
+        grammar(
+            "zig",
+            Language::Zig,
+            tree_sitter_zig::LANGUAGE.into(),
+            &[tree_sitter_zig::HIGHLIGHTS_QUERY],
             &[],
         ),
     ]

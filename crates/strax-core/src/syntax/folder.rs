@@ -243,8 +243,8 @@ mod tests {
 
     #[test]
     fn a_language_strax_does_not_know_and_unknown_keys_are_accepted() {
-        let text = "symbol = \"tree_sitter_zig\"\n\
-                    [language]\nid = \"zig\"\nname = \"Zig\"\nextensions = [\"zig\"]\n";
+        let text = "symbol = \"tree_sitter_nim\"\n\
+                    [language]\nid = \"nim\"\nname = \"Nim\"\nextensions = [\"nim\"]\n";
         assert_eq!(parse(text).map(|manifest| manifest.language), Ok(None));
     }
 

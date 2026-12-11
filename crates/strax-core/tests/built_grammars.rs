@@ -21,6 +21,8 @@ use strax_core::{Grammars, Highlight, Language, Syntax, SyntaxParser};
 fn sample(language: Language) -> (String, Highlight) {
     match language {
         Language::Json => ("{\"note\": 1}\n".into(), Highlight::Property),
+        // A patch has no comments; an added line is painted as a string.
+        Language::Diff => ("+note\n".into(), Highlight::String),
         // Outside `<?php` everything is HTML text.
         Language::Php => ("<?php // note\n".into(), Highlight::Comment),
         _ => {
@@ -41,7 +43,7 @@ fn every_built_grammar_loads_and_highlights_a_sample() {
     let dir = std::env::var_os("STRAX_GRAMMARS").expect("STRAX_GRAMMARS names the grammar folder");
     let grammars = Grammars::new(vec![PathBuf::from(dir)]);
     let ids = grammars.ids();
-    assert_eq!(ids.len(), 22, "{ids:?}");
+    assert_eq!(ids.len(), 36, "{ids:?}");
     for id in &ids {
         if let Err(error) = grammars.load(id) {
             panic!("{error}");
@@ -49,7 +51,7 @@ fn every_built_grammar_loads_and_highlights_a_sample() {
     }
     let mut parser = SyntaxParser::new(grammars);
     for &language in Language::ALL {
-        if matches!(language, Language::PlainText | Language::Ini) {
+        if language == Language::PlainText {
             continue;
         }
         let mut syntax =

@@ -30,8 +30,25 @@ pub enum Language {
     Tsx,
     Xml,
     Yaml,
-    /// INI files: no syntax highlighting, but their own closing rules.
+    /// INI files, with their own closing rules.
     Ini,
+    // GOAL.md, M32.
+    /// Windows batch files (`.bat`, `.cmd`).
+    Batch,
+    CMake,
+    Dart,
+    /// Patches and the output of `diff -u`.
+    Diff,
+    Elixir,
+    Haskell,
+    Lua,
+    Makefile,
+    /// Pascal and Delphi.
+    Pascal,
+    PowerShell,
+    R,
+    Swift,
+    Zig,
 }
 
 /// How a language writes comments.
@@ -45,28 +62,41 @@ impl Language {
     /// Every language, in the order of the language picker.
     pub const ALL: &'static [Language] = &[
         Language::PlainText,
-        Language::Bash,
+        Language::Batch,
         Language::C,
-        Language::Cpp,
         Language::CSharp,
+        Language::Cpp,
+        Language::CMake,
         Language::Css,
+        Language::Dart,
+        Language::Diff,
+        Language::Elixir,
         Language::Go,
+        Language::Haskell,
         Language::Html,
         Language::Ini,
         Language::Java,
         Language::JavaScript,
         Language::Json,
+        Language::Lua,
+        Language::Makefile,
         Language::Markdown,
+        Language::Pascal,
         Language::Php,
+        Language::PowerShell,
         Language::Python,
+        Language::R,
         Language::Ruby,
         Language::Rust,
+        Language::Bash,
         Language::Sql,
+        Language::Swift,
         Language::Toml,
-        Language::TypeScript,
         Language::Tsx,
+        Language::TypeScript,
         Language::Xml,
         Language::Yaml,
+        Language::Zig,
     ];
 
     /// The name shown in the status bar.
@@ -95,6 +125,19 @@ impl Language {
             Language::Tsx => "TSX",
             Language::Xml => "XML",
             Language::Yaml => "YAML",
+            Language::Batch => "Batch",
+            Language::CMake => "CMake",
+            Language::Dart => "Dart",
+            Language::Diff => "Diff",
+            Language::Elixir => "Elixir",
+            Language::Haskell => "Haskell",
+            Language::Lua => "Lua",
+            Language::Makefile => "Makefile",
+            Language::Pascal => "Pascal",
+            Language::PowerShell => "PowerShell",
+            Language::R => "R",
+            Language::Swift => "Swift",
+            Language::Zig => "Zig",
         }
     }
 
@@ -124,6 +167,19 @@ impl Language {
             Language::Tsx => "tsx",
             Language::Xml => "xml",
             Language::Yaml => "yaml",
+            Language::Batch => "batch",
+            Language::CMake => "cmake",
+            Language::Dart => "dart",
+            Language::Diff => "diff",
+            Language::Elixir => "elixir",
+            Language::Haskell => "haskell",
+            Language::Lua => "lua",
+            Language::Makefile => "makefile",
+            Language::Pascal => "pascal",
+            Language::PowerShell => "powershell",
+            Language::R => "r",
+            Language::Swift => "swift",
+            Language::Zig => "zig",
         }
     }
 
@@ -151,6 +207,9 @@ impl Language {
             ".bashrc" | ".bash_profile" | ".bash_logout" | ".profile" | ".zshrc" | ".zprofile"
             | "PKGBUILD" => Some(Language::Bash),
             ".editorconfig" | ".gitconfig" | "desktop.ini" => Some(Language::Ini),
+            "Makefile" | "makefile" | "GNUmakefile" => Some(Language::Makefile),
+            "CMakeLists.txt" => Some(Language::CMake),
+            ".Rprofile" => Some(Language::R),
             _ => None,
         };
         if by_name.is_some() {
@@ -184,6 +243,19 @@ impl Language {
             | "props" | "targets" | "plist" | "resx" | "nuspec" | "rss" | "atom" | "kml"
             | "gpx" | "wsdl" | "config" => Language::Xml,
             "yaml" | "yml" => Language::Yaml,
+            "bat" | "cmd" => Language::Batch,
+            "cmake" => Language::CMake,
+            "dart" => Language::Dart,
+            "diff" | "patch" | "rej" => Language::Diff,
+            "ex" | "exs" => Language::Elixir,
+            "hs" => Language::Haskell,
+            "lua" => Language::Lua,
+            "mk" | "mak" | "make" => Language::Makefile,
+            "pas" | "pp" | "dpr" | "dpk" | "lpr" | "lpk" => Language::Pascal,
+            "ps1" | "psm1" | "psd1" => Language::PowerShell,
+            "r" => Language::R,
+            "swift" => Language::Swift,
+            "zig" | "zon" => Language::Zig,
             _ => return None,
         })
     }
@@ -212,6 +284,13 @@ impl Language {
             "node" | "deno" | "bun" => Language::JavaScript,
             "ruby" => Language::Ruby,
             "php" => Language::Php,
+            "lua" => Language::Lua,
+            "pwsh" | "powershell" => Language::PowerShell,
+            "Rscript" => Language::R,
+            "elixir" => Language::Elixir,
+            "runghc" | "runhaskell" => Language::Haskell,
+            "swift" => Language::Swift,
+            "make" => Language::Makefile,
             _ => return None,
         })
     }
@@ -259,7 +338,33 @@ impl Language {
                 block: Some(("/*", "*/")),
             },
             Language::Html | Language::Xml | Language::Markdown => MARKUP,
-            Language::Json | Language::PlainText => CommentTokens {
+            Language::Swift | Language::Dart => C_LIKE,
+            Language::Zig => CommentTokens {
+                line: Some("//"),
+                block: None,
+            },
+            Language::CMake | Language::Elixir | Language::Makefile | Language::R => HASH,
+            Language::PowerShell => CommentTokens {
+                line: Some("#"),
+                block: Some(("<#", "#>")),
+            },
+            Language::Lua => CommentTokens {
+                line: Some("--"),
+                block: Some(("--[[", "]]")),
+            },
+            Language::Haskell => CommentTokens {
+                line: Some("--"),
+                block: Some(("{-", "-}")),
+            },
+            Language::Pascal => CommentTokens {
+                line: Some("//"),
+                block: Some(("{", "}")),
+            },
+            Language::Batch => CommentTokens {
+                line: Some("REM"),
+                block: None,
+            },
+            Language::Json | Language::Diff | Language::PlainText => CommentTokens {
                 line: None,
                 block: None,
             },
@@ -338,6 +443,27 @@ mod tests {
     #[test]
     fn the_name_wins_over_the_first_line() {
         assert_eq!(detect("script.py", "#!/bin/sh"), Language::Python);
+    }
+
+    #[test]
+    fn the_languages_of_m32_are_detected() {
+        assert_eq!(detect("init.lua", ""), Language::Lua);
+        assert_eq!(detect("Makefile", ""), Language::Makefile);
+        assert_eq!(detect("build.mk", ""), Language::Makefile);
+        assert_eq!(detect("CMakeLists.txt", ""), Language::CMake);
+        assert_eq!(detect("setup.PS1", ""), Language::PowerShell);
+        assert_eq!(detect("run.cmd", ""), Language::Batch);
+        assert_eq!(detect("fix.patch", ""), Language::Diff);
+        assert_eq!(detect("unit.pas", ""), Language::Pascal);
+        assert_eq!(detect("analysis.R", ""), Language::R);
+        assert_eq!(detect("App.swift", ""), Language::Swift);
+        assert_eq!(detect("main.dart", ""), Language::Dart);
+        assert_eq!(detect("build.zig", ""), Language::Zig);
+        assert_eq!(detect("Main.hs", ""), Language::Haskell);
+        assert_eq!(detect("mix.exs", ""), Language::Elixir);
+        assert_eq!(detect("tool", "#!/usr/bin/env lua5.4"), Language::Lua);
+        assert_eq!(detect("tool", "#!/usr/bin/env Rscript"), Language::R);
+        assert_eq!(detect("tool", "#!/usr/bin/env pwsh"), Language::PowerShell);
     }
 
     #[test]

@@ -89,7 +89,7 @@ Umgesetzt mit Grammatiken als WebAssembly-Ordnern, zur Laufzeit geladen und ohne
 
 | Kriterium | Stand | Beleg |
 | --- | --- | --- |
-| 20 Sprachen, Erkennung über Endung, Name, Shebang, manuell wählbar | Test | `src/syntax/tests.rs`, `src/language.rs`, `tests/built_grammars.rs` (CI mit gebauten Grammatiken) |
+| 20 Sprachen (seit M32 35), Erkennung über Endung, Name, Shebang, manuell wählbar | Test | `src/syntax/tests.rs`, `src/language.rs`, `tests/built_grammars.rs` (CI mit gebauten Grammatiken) |
 | Inkrementell im Hintergrund, nur sichtbarer Ausschnitt, Größengrenze 1 MiB | Test und Messung | `crates/strax-app/tests/syntax_thread.rs` (5), `results-linux-syntax.md` |
 | Kontext für Tipp-Regeln | Test | siehe M4 |
 | Programmgröße < 30 MB, Parse-Zeit 100 KB | Messung | 100 KB 13–104 ms je Sprache; Größe erreicht (siehe oben) |
