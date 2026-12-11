@@ -1,7 +1,8 @@
 //! The header and the ribbon (docs/DESIGN.md, "Kopfzeile", "Menüband"):
 //! the logo as the menu button, ribbon tabs, the active file and the
 //! buttons on the right; below it the ribbon card with the groups of the chosen tab. Only
-//! the chosen tab is built; tooltips are laid out when they open.
+//! the chosen tab is built, and only in as many forms as it takes to fit
+//! (see `ribbon`); tooltips are laid out when they open.
 
 use std::time::Duration;
 
@@ -14,7 +15,9 @@ use iced::{Alignment, Element, Length, Padding, Vector};
 use strax_app::icons::Icon;
 use strax_app::key_bindings;
 use strax_app::locale::{tr, trf};
-use strax_app::ribbon::{Group, Item, ItemSize, MENU_KEY_TIP, RibbonTab, UiAction};
+use strax_app::ribbon::{
+    Group, Item, ItemSize, MENU_KEY_TIP, RibbonTab, UiAction, groups_to_shorten,
+};
 use strax_app::update::Release;
 use strax_core::{Document, Indentation, LineEnding};
 
@@ -28,6 +31,7 @@ use super::update_dialog::header_tip;
 use super::updates::UpdateEvent;
 use super::window_frame::{self, SYSTEM_BUTTONS_WIDTH};
 use super::workspace::{Tab, Window};
+use crate::first_fit::FirstFit;
 use crate::icon::icon;
 use crate::logo_mark;
 use crate::popover::{Placement, Popover};
@@ -46,6 +50,15 @@ const LARGE_LABEL_WIDTH: f32 = 112.0;
 const SMALL_ICON: f32 = 19.0;
 const SMALL_HEIGHT: f32 = 40.0;
 const SPACING: f32 = 4.0;
+
+/// Which buttons of a group show their labels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Labels {
+    All,
+    /// Small buttons show only their icon, unless their label shows a
+    /// state such as "Width: 4"; the tooltip names them.
+    LargeOnly,
+}
 
 /// What a ribbon button shows beyond its fixed data.
 #[derive(Debug, Clone, PartialEq)]
@@ -378,12 +391,40 @@ impl App {
         header_tooltip(press, name, look)
     }
 
-    /// The ribbon card of the chosen tab.
+    /// The ribbon card of the chosen tab. When it is too narrow for every
+    /// label, groups from the right show their small buttons as icons
+    /// alone, one group after the other until the ribbon fits; if even
+    /// that is too wide, it scrolls.
     pub(super) fn ribbon<'a>(&'a self, window: &'a Window, look: Look) -> Element<'a, WindowEvent> {
-        let tab = window.chrome.ribbon_tab;
+        let order = groups_to_shorten(window.chrome.ribbon_tab.groups());
+        let choices = FirstFit::new(order.len() + 1, move |shortened| {
+            if shortened < order.len() {
+                return self.ribbon_groups(window, &order[..shortened], look).into();
+            }
+            scrollable(self.ribbon_groups(window, &order, look))
+                .direction(scrollable::Direction::Horizontal(
+                    scrollable::Scrollbar::new().width(4).scroller_width(4),
+                ))
+                .into()
+        });
+        container(choices)
+            .width(Length::Fill)
+            .height(look::RIBBON_HEIGHT)
+            .style(move |_| look.card(look.ribbon, 14.0, look.faint_shadow()))
+            .into()
+    }
+
+    /// The groups of the chosen tab in a row; those in `shortened` show
+    /// their small buttons without labels.
+    fn ribbon_groups<'a>(
+        &'a self,
+        window: &'a Window,
+        shortened: &[usize],
+        look: Look,
+    ) -> Row<'a, WindowEvent> {
         let mut index = 0;
         let mut groups = Row::new().height(Length::Fill).align_y(Alignment::Start);
-        for (number, group) in tab.groups().iter().enumerate() {
+        for (number, group) in window.chrome.ribbon_tab.groups().iter().enumerate() {
             if number > 0 {
                 groups = groups.push(
                     container(Space::new())
@@ -393,30 +434,28 @@ impl App {
                         .style(move |_| look.fill(look.border)),
                 );
             }
-            groups = groups.push(self.group(window, group, &mut index, look));
+            let labels = if shortened.contains(&number) {
+                Labels::LargeOnly
+            } else {
+                Labels::All
+            };
+            groups = groups.push(self.group(window, group, labels, &mut index, look));
         }
-        let groups =
-            scrollable(groups.padding([6, 6])).direction(scrollable::Direction::Horizontal(
-                scrollable::Scrollbar::new().width(4).scroller_width(4),
-            ));
-        container(groups)
-            .width(Length::Fill)
-            .height(look::RIBBON_HEIGHT)
-            .style(move |_| look.card(look.ribbon, 14.0, look.faint_shadow()))
-            .into()
+        groups.padding([6, 6])
     }
 
     fn group<'a>(
         &'a self,
         window: &'a Window,
         group: &'a Group,
+        labels: Labels,
         index: &mut usize,
         look: Look,
     ) -> Element<'a, WindowEvent> {
         let mut columns = Row::new().spacing(SPACING).height(Length::Fill);
         let mut stacked: Vec<Element<'a, WindowEvent>> = Vec::new();
         for item in group.items {
-            let button = self.ribbon_button(window, item, *index, look);
+            let button = self.ribbon_button(window, item, *index, labels, look);
             *index += 1;
             match item.size {
                 ItemSize::Large => columns = columns.push(button),
@@ -452,6 +491,7 @@ impl App {
         window: &'a Window,
         item: &'a Item,
         index: usize,
+        labels: Labels,
         look: Look,
     ) -> Element<'a, WindowEvent> {
         let state = self.item_state(window, item.action);
@@ -463,11 +503,13 @@ impl App {
         } else {
             look.text
         };
+        let icon_alone = labels == Labels::LargeOnly && state.label.is_none();
         let label = state
             .label
             .clone()
             .unwrap_or_else(|| tr(item.label).to_string());
         let content: Element<'a, WindowEvent> = match item.size {
+            ItemSize::Small if icon_alone => icon(item.icon, SMALL_ICON, color),
             ItemSize::Large => column![
                 icon(item.icon, LARGE_ICON, color),
                 container(

@@ -1081,6 +1081,22 @@ pub const MENU: &[Option<Item>] = &[
     )),
 ];
 
+/// The groups of a tab whose small buttons drop their labels when the
+/// ribbon is too narrow, in the order they do: from the right, as in
+/// Office. Groups with large buttons only are left out, since large
+/// buttons keep their labels.
+pub fn groups_to_shorten(groups: &[Group]) -> Vec<usize> {
+    (0..groups.len())
+        .rev()
+        .filter(|number| {
+            groups[*number]
+                .items
+                .iter()
+                .any(|item| item.size == ItemSize::Small)
+        })
+        .collect()
+}
+
 /// The entries of the menu without separators.
 pub fn menu_items() -> impl Iterator<Item = &'static Item> {
     MENU.iter().flatten()
@@ -1123,6 +1139,15 @@ mod tests {
 
     fn labels(tab: RibbonTab) -> Vec<&'static str> {
         tab.groups().iter().map(|group| group.name).collect()
+    }
+
+    #[test]
+    fn groups_drop_the_labels_of_small_buttons_from_the_right() {
+        // File has only the large "New" button.
+        assert_eq!(
+            groups_to_shorten(RibbonTab::Home.groups()),
+            [6, 5, 4, 3, 2, 1]
+        );
     }
 
     #[test]

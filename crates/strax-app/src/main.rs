@@ -15,6 +15,7 @@ mod console;
 mod divider;
 mod editor;
 mod extension_view;
+mod first_fit;
 mod focus_area;
 mod fonts;
 mod icon;
