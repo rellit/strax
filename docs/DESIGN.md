@@ -489,6 +489,33 @@ Auftrag von Tim (11. Dezember 2026, M31), wie der „Shortcut Mapper“ von Note
 - **Fehler:** Unlesbare Tasten, unbekannte Befehle (mit dem nächstliegenden Namen: „unknown command 'pritn', perhaps 'print'“) und doppelte Tasten (die spätere Zeile gilt) erscheinen wie andere Fehler der Einstellungen mit Zeile über dem Text. Änderungen gelten beim Speichern der Datei.
 - **Nicht:** Zweitastenkürzel (Strg+K Strg+X) als eigene Kürzel, Befehle mit Argument (eine bestimmte Sprache, ein bestimmtes Datumsformat), Kürzel je Sprache, ein Dialog zum Belegen.
 
+### Eigene Sprachen
+
+Auftrag von Tim (11. Dezember 2026, M32), wie die „User Defined Languages“ von Notepad++, aber als Datei statt als Dialog: je Sprache eine TOML-Datei im Ordner `languages` des Konfigordners. Der Dateiname ohne `.toml` ist die Kennung (in der Sitzung gespeichert), `name` steht in Statusleiste und Auswahl.
+
+```toml
+name = "Nim"
+extensions = ["nim", "nims"]
+file_names = []
+line_comments = ["#"]
+block_comments = [["#[", "]#"]]
+strings = ['"', ['"""', '"""']]
+escape = "\\"
+case_sensitive = true
+keywords = ["proc", "let", "if"]
+types = ["int", "string"]
+constants = ["true", "false"]
+numbers = true
+```
+
+- **Anlegen:** Sprachauswahl (Statusleiste oder Sprache-Knopf) › ganz unten „Define a language …“ legt `example.toml` aus einer kommentierten Vorlage an, falls sie fehlt, und öffnet sie. Gespeicherte Änderungen gelten sofort (der Ordner wird beobachtet).
+- **Erkennung:** Dateinamen, dann Endungen eigener Sprachen kommen vor den eingebauten, so kann eine eigene Sprache auch eine Endung übernehmen. Eine Kennung, die eine eingebaute Sprache trägt (`rust.toml`), wird abgelehnt. Offene Dateien, deren Sprache nicht von Hand gewählt ist, werden nach jeder Änderung neu erkannt.
+- **Farben:** Zeile für Zeile ohne Grammatik, auf dem Syntax-Thread: Kommentare, Zeichenketten (mit Escape-Folgen), Schlüsselwörter, Typen, Konstanten, Zahlen (`42`, `3.14`, `1e-9`, `0xFF`, `10u8`). An jeder Stelle gewinnt der längste Anfang (`"""` vor `"`, `#[` vor `#`). Ein einzelnes Anführungszeichen endet spätestens am Zeilenende, Blockkommentare und Paare wie `["\"\"\"", "\"\"\""]` reichen über Zeilen; der Zustand am Anfang jeder gelesenen Zeile wird gemerkt, nach einer Änderung ab ihrer Zeile neu gelesen. Schlüsselwörter mit Satzzeichen (`#include`, `{.pragma`) gelten, wo ein Wort beginnen kann. Drucken und PDF färben mit derselben Regel.
+- **Tippen:** Kommentieren nimmt das erste Zeilen- und Blockkommentar-Zeichen der Datei; `"`, `'` und `` ` `` schließen sich, wenn die Datei sie als Zeichenkette kennt.
+- **Start:** Die Dateien werden erst nach dem ersten Bild gelesen, vor dem Start des Syntax-Threads; die erste Datei erscheint also wie bisher und bekommt ihre Sprache mit den Farben.
+- **Fehler:** wie bei Themes ein Dialog mit Datei, Zeile und Grund (unbekannte Schlüssel, falsche Werte, TOML-Fehler); ein falscher Wert verdirbt den Rest nicht.
+- **Nicht:** Funktionsliste, Faltung nach Syntax und Kontext für Tippregeln (dafür braucht es einen Syntaxbaum), Abschnitte `[language.<eigene Kennung>]` in `settings.toml` (die Einstellungen werden vor den Sprachdateien gelesen und melden die Kennung als unbekannt), Operatoren, verschachtelte Kommentare, ein Dialog zum Bearbeiten.
+
 ### Zweite Ansicht
 
 Auftrag von Tim (11. Dezember 2026, M29), wie „Clone to Other View“ und „Move to Other View“ in Notepad++. Der Textbereich teilt sich in zwei gleich breite Seiten mit einer Linie von 1 px in `ui.border` dazwischen.
@@ -915,3 +942,4 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 27. Drucken (M31) unter Windows, macOS und Linux: Menü › Print … in einer langen Quelltextdatei und in einer Datei mit Umlauten. Öffnet sich das PDF im gewohnten Programm, und druckt es von dort richtig (auch auf einem Drucker mit Letter-Papier, wo A4 verkleinert wird)? Sind 9 pt und die Farben des hellen Themes auf Papier gut lesbar? Fehlt im Kopf etwas (Datum, Name statt vollem Pfad)? Wird „nur die Auswahl drucken“ gebraucht? Export as PDF: Ist der vorgeschlagene Name `<Datei>.pdf` richtig?
 28. Benannte Sitzungen (M31): Menü › Save session … mit zwei Fenstern (eines mit Ordner), dann alle Tabs schließen und Menü › Open session …. Ist der Platz in der Karte von Schnell öffnen verständlich, oder wird ein eigener Dialog erwartet? Stört es, dass neue Tabs ohne Datei nicht mitkommen? Werden Löschen und Umbenennen in der Karte gebraucht, oder reicht die Datei im Ordner `sessions` des Datenordners?
 29. Eigene Tastenkürzel (M31) unter Windows, macOS und Linux: in `settings.toml` einen Abschnitt `[keys]` anlegen, etwa `"F5" = "insert_date_time"`, `"Ctrl+Alt+P" = "print"` (macOS: `"Cmd+Alt+P"`) und `"Ctrl+R" = "none"`, speichern. Wirken die Kürzel sofort, auch mit deutscher Tastaturbelegung und bei Zeichen wie `Ctrl+#`? Sind die Befehlsnamen der Vorlage verständlich, und fehlt ein Befehl? Wird ein Dialog zum Belegen vermisst?
+30. Eigene Sprachen (M32): in der Sprachauswahl „Define a language …“ wählen, in `example.toml` Name, Endung und Schlüsselwörter einer Sprache eintragen, die Tim kennt (etwa eine Konfigurationssprache aus der Arbeit), speichern und eine passende Datei öffnen. Reichen die Möglichkeiten (Kommentare, Zeichenketten, drei Gruppen von Wörtern, Zahlen), oder fehlen Operatoren, Ordner-Faltung oder mehr Gruppen? Ist der Platz am Ende der Sprachauswahl auffindbar? Sind die Fehlermeldungen beim Vertippen verständlich?

@@ -13,6 +13,7 @@ mod commands;
 mod compare;
 mod compare_view;
 mod completion;
+mod custom_languages;
 mod dialog;
 mod file_tree;
 mod file_watch;
@@ -209,6 +210,10 @@ pub enum Message {
     Appearance(Option<bool>),
     /// Files in the themes folder changed.
     ThemeFilesChanged(Vec<std::path::PathBuf>),
+    /// Files in the languages folder changed (GOAL.md, M32).
+    LanguageFilesChanged(Vec<std::path::PathBuf>),
+    /// The language files have settled after a change: read them again.
+    ReloadLanguages,
     /// Something changed in the folder of an open file (GOAL.md, M24).
     OpenFileChanged(PathBuf),
     ReloadTheme,
@@ -253,6 +258,8 @@ impl Message {
                 | Self::Appearance(_)
                 | Self::ThemeFilesChanged(_)
                 | Self::ReloadTheme
+                | Self::LanguageFilesChanged(_)
+                | Self::ReloadLanguages
                 | Self::Shift(_)
                 | Self::Syntax(_)
                 | Self::Terminal(_, strax_app::terminal::Event::Output)
@@ -371,6 +378,8 @@ pub struct App {
     folder_bench: Option<FolderBench>,
     /// The syntax thread, once started, and the documents open there.
     syntax: SyntaxState,
+    /// The files of the own languages (GOAL.md, M32).
+    custom_languages: custom_languages::CustomLanguages,
     /// The terminals' events and the height of their panel.
     terminals: Terminals,
     /// The extension thread, from the first hex view on.
@@ -431,6 +440,7 @@ impl App {
             frame_bench: FrameBench::from_env(),
             folder_bench: FolderBench::from_env(),
             syntax: SyntaxState::default(),
+            custom_languages: custom_languages::CustomLanguages::default(),
             terminals: Terminals::default(),
             extensions: Extensions::default(),
             updates: Updates::default(),
@@ -562,6 +572,11 @@ impl App {
                 Task::none()
             }
             Message::ThemeFilesChanged(paths) => self.on_theme_files_changed(paths),
+            Message::LanguageFilesChanged(paths) => self.on_language_files_changed(paths),
+            Message::ReloadLanguages => {
+                self.load_custom_languages();
+                Task::none()
+            }
             Message::ReloadTheme => {
                 self.reload_theme();
                 Task::none()

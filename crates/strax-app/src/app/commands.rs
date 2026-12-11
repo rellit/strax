@@ -54,6 +54,10 @@ impl App {
                 self.choose_language(id, language);
                 Task::none()
             }
+            UiEvent::DefineLanguage => {
+                self.dismiss(id);
+                self.define_language(id)
+            }
             UiEvent::LineEnding(ending) => self.command(id, Command::ConvertLineEndings(ending)),
             UiEvent::Indentation(indentation) => {
                 self.dismiss(id);

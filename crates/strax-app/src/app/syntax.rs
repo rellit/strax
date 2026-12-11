@@ -301,12 +301,34 @@ impl App {
                     tab.syntax.plain = true;
                 }
             }
+            Report::Lexed { key, highlights } => {
+                // Colours without a syntax tree (an own language).
+                if let Some(tab) = self.syntax_tab(key) {
+                    tab.syntax.highlights = Some(highlights);
+                    tab.syntax.plain = true;
+                }
+            }
             Report::Problem { message, .. } => {
                 self.log(&format!("syntax: {message}"));
                 return Task::none();
             }
         }
         self.definitions_due()
+    }
+
+    /// The own languages were read again: documents in one start over on
+    /// the syntax thread, with the language as the file now says.
+    pub(super) fn restart_custom_syntax(&mut self) {
+        for (_, window) in &mut self.windows {
+            for (_, tab) in window.tabs.iter_mut() {
+                let custom = tab
+                    .document()
+                    .is_some_and(|document| matches!(document.language(), Language::Custom(_)));
+                if custom {
+                    tab.syntax.language = None;
+                }
+            }
+        }
     }
 
     fn syntax_tab(&mut self, key: DocumentKey) -> Option<&mut Tab> {

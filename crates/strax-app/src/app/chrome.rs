@@ -140,6 +140,8 @@ pub enum UiEvent {
     Encoding(EncodingUse, TextEncoding),
     /// `None` detects the language again.
     Language(Option<Language>),
+    /// The language picker's "Define a language …" (GOAL.md, M32).
+    DefineLanguage,
     LineEnding(LineEnding),
     Indentation(Indentation),
     Case(Case),

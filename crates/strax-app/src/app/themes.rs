@@ -243,7 +243,7 @@ impl App {
 
     /// A problem dialog in the window in front, unless it already asks
     /// something.
-    fn report(&mut self, title: &str, text: String) {
+    pub(super) fn report(&mut self, title: &str, text: String) {
         let target = self
             .focused
             .or_else(|| self.windows.first().map(|(id, _)| *id));

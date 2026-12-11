@@ -65,9 +65,13 @@ impl App {
         if self.startup.bench {
             return Task::none();
         }
+        // The own languages before the syntax thread, so documents open
+        // there in their language.
+        let languages = self.start_custom_languages();
         Task::batch([
             self.watch_settings(),
             self.serve_instance(),
+            languages,
             self.start_syntax(),
         ])
     }

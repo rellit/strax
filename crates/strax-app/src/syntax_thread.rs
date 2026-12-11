@@ -15,7 +15,8 @@ use std::thread;
 
 use ropey::Rope;
 use strax_core::{
-    GrammarError, Grammars, Language, Syntax, SyntaxError, SyntaxParser, SyntaxTree, TextChanges,
+    CustomHighlighter, GrammarError, Grammars, HighlightSpan, Language, Syntax, SyntaxError,
+    SyntaxParser, SyntaxTree, TextChanges,
 };
 
 use crate::highlights::{HighlightedLine, Highlights};
@@ -79,6 +80,12 @@ pub enum Report {
     Plain {
         key: DocumentKey,
     },
+    /// Colours of a document in an own language (GOAL.md, M32): read line
+    /// by line, without a syntax tree.
+    Lexed {
+        key: DocumentKey,
+        highlights: Highlights,
+    },
     /// A grammar could not be loaded or built; the message says which and
     /// why. Reported once per grammar and document.
     Problem {
@@ -120,6 +127,8 @@ struct Entry {
     language: Language,
     /// `None` without colours (no grammar, too large, failed).
     syntax: Option<Syntax>,
+    /// The colours of an own language, which has no grammar.
+    custom: Option<CustomHighlighter>,
     text: Rope,
     text_revision: u64,
     visible: Range<usize>,
@@ -171,9 +180,11 @@ fn receive(
             visible,
         } => {
             let syntax = new_syntax(parser, key, language, reports);
+            let custom = new_custom(&syntax, language);
             let entry = Entry {
                 language,
                 syntax,
+                custom,
                 text,
                 text_revision,
                 visible,
@@ -202,7 +213,11 @@ fn receive(
                     // The old tree says nothing about the new text.
                     entry.syntax = new_syntax(parser, key, entry.language, reports);
                 }
-                (_, None) => {}
+                (changes, None) => {
+                    if let Some(custom) = &mut entry.custom {
+                        changed_lines(custom, &entry.text, changes);
+                    }
+                }
             }
             // The application's text is the truth; the edits only move the
             // tree along.
@@ -249,6 +264,34 @@ fn new_syntax(
     }
 }
 
+/// The colours of an own language for a document without a grammar.
+fn new_custom(syntax: &Option<Syntax>, language: Language) -> Option<CustomHighlighter> {
+    if syntax.is_some() {
+        return None;
+    }
+    language.definition().map(CustomHighlighter::new)
+}
+
+/// Tells `custom` where `changes` begin in `text`, the text before them.
+/// Each change keeps the lines before its start, so the first line any of
+/// them touches is the smallest of their start lines.
+fn changed_lines(custom: &mut CustomHighlighter, text: &Rope, changes: TextChanges) {
+    let first = match changes {
+        TextChanges::Edits(edits) => {
+            let mut text = text.clone();
+            let mut first = usize::MAX;
+            for edit in &edits {
+                let at = edit.at.min(text.len_chars());
+                first = first.min(text.char_to_line(at));
+                edit.apply(&mut text);
+            }
+            first
+        }
+        TextChanges::Reset => 0,
+    };
+    custom.changed_from(first);
+}
+
 /// Parses the document if its text changed and reports its spans if they
 /// are due.
 fn update(
@@ -260,6 +303,19 @@ fn update(
     let (parse, highlight) = (entry.parse, entry.highlight);
     entry.parse = false;
     entry.highlight = false;
+    if let Some(custom) = &mut entry.custom {
+        if parse || highlight {
+            let highlights = highlights(
+                |lines| custom.highlight_lines(&entry.text, lines),
+                &entry.text,
+                entry.text_revision,
+                &entry.visible,
+                entry.also.as_ref(),
+            );
+            reports.push(Report::Lexed { key, highlights });
+        }
+        return;
+    }
     let Some(syntax) = &mut entry.syntax else {
         if parse {
             reports.push(Report::Plain { key });
@@ -288,7 +344,7 @@ fn update(
             text_revision: entry.text_revision,
             tree: syntax.tree().clone(),
             highlights: highlights(
-                syntax,
+                |lines| syntax.highlight_lines(&entry.text, lines),
                 &entry.text,
                 entry.text_revision,
                 &entry.visible,
@@ -301,7 +357,7 @@ fn update(
 /// Spans of the visible lines and [`MARGIN_LINES`] around them, and of
 /// the lines of a second view: in one stretch when the two are close.
 fn highlights(
-    syntax: &Syntax,
+    mut spans_of: impl FnMut(Range<usize>) -> Vec<Vec<HighlightSpan>>,
     text: &Rope,
     text_revision: u64,
     visible: &Range<usize>,
@@ -326,8 +382,8 @@ fn highlights(
         main = main.start.min(other.start)..main.end.max(other.end);
         also = None;
     }
-    let lines_of = |range: Range<usize>| {
-        let spans = syntax.highlight_lines(text, range.clone());
+    let mut lines_of = |range: Range<usize>| {
+        let spans = spans_of(range.clone());
         range
             .zip(spans)
             .map(|(line, spans)| HighlightedLine {
@@ -336,12 +392,15 @@ fn highlights(
             })
             .collect::<Vec<_>>()
     };
+    let first_line = main.start;
+    let lines = lines_of(main);
+    let also = also.map(|range| (range.start, lines_of(range)));
     Highlights {
         text_revision,
         len_lines,
-        first_line: main.start,
-        lines: lines_of(main),
-        also: also.map(|range| (range.start, lines_of(range))),
+        first_line,
+        lines,
+        also,
     }
 }
 

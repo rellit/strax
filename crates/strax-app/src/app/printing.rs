@@ -13,7 +13,7 @@ use strax_app::paths;
 use strax_app::print::{A4, PrintJob, pdf};
 use strax_app::tabs::TabId;
 use strax_app::update::{open_command, spawn};
-use strax_core::{HighlightSpan, SyntaxTree, Theme};
+use strax_core::{CustomHighlighter, HighlightSpan, SyntaxTree, Theme};
 
 use super::folder_view::on_thread;
 use super::{App, Message};
@@ -76,6 +76,8 @@ impl App {
             .map_or_else(|| "Untitled".to_string(), |path| path.display().to_string());
         let text = document.rope();
         let syntax = document.current_syntax();
+        // An own language has no tree; its file gives the colours.
+        let custom = document.language().definition();
         let tab_width = document.tab_width();
         shown.notice = Some("Making the PDF …".into());
         let name = path
@@ -83,7 +85,13 @@ impl App {
             .map_or_else(|| "Untitled".into(), paths::label);
         on_thread("print", move || {
             let lines = lines_of(&text);
-            let spans = syntax.map_or_else(Vec::new, |(tree, rope)| spans_of(&tree, &rope));
+            let spans = match (syntax, custom) {
+                (Some((tree, rope)), _) => spans_of(&tree, &rope),
+                (None, Some(definition)) => {
+                    CustomHighlighter::new(definition).highlight_lines(&text, 0..text.len_lines())
+                }
+                (None, None) => Vec::new(),
+            };
             let theme = Theme::builtin("light").ok_or("the light theme is missing")?;
             let job = PrintJob {
                 title: &title,
