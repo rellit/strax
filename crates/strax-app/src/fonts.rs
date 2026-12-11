@@ -27,6 +27,18 @@ const EDITOR_FONTS: [&[u8]; 4] = [
     include_bytes!("../fonts/JetBrainsMono-BoldItalic.ttf"),
 ];
 
+/// The editor font for printing (GOAL.md, M31): always the bundled one,
+/// whose four styles can be embedded in a PDF.
+pub fn print_fonts() -> strax_app::print::PrintFonts<'static> {
+    let [regular, italic, bold, bold_italic] = EDITOR_FONTS;
+    strax_app::print::PrintFonts {
+        regular,
+        bold,
+        italic,
+        bold_italic,
+    }
+}
+
 /// Interface font files per platform, best first. The first group whose
 /// first file exists is loaded; the other files of a group are its weights.
 fn interface_font_candidates() -> Vec<Vec<PathBuf>> {

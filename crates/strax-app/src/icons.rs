@@ -50,6 +50,10 @@ pub enum Icon {
     FunctionList,
     /// A page with a marked part: the document map.
     DocumentMap,
+    /// A printer.
+    Print,
+    /// A page with an arrow down: export as PDF.
+    Pdf,
     Compare,
     /// A commit on a line: the last Git commit.
     Commit,
@@ -102,7 +106,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 71] = [
+    pub const ALL: [Icon; 73] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -139,6 +143,8 @@ impl Icon {
         Icon::SplitView,
         Icon::FunctionList,
         Icon::DocumentMap,
+        Icon::Print,
+        Icon::Pdf,
         Icon::Compare,
         Icon::CompareTabs,
         Icon::RemoveDuplicates,
@@ -237,6 +243,8 @@ impl Icon {
             Icon::SplitView => "M4 5h16v14H4z M12 5v14",
             Icon::FunctionList => "M4 6h2 M9 6h11 M8 12h2 M13 12h7 M8 18h2 M13 18h7",
             Icon::DocumentMap => "M6 3h12v18H6z M9 7h6 M9 10h4 M6 13h12v4H6z",
+            Icon::Print => "M7 9V4h10v5 M7 17H4v-8h16v8h-3 M7 13h10v7H7z",
+            Icon::Pdf => "M6 3h8l4 4v14H6z M14 3v4h4 M12 10v7 M9 14l3 3 3-3",
             Icon::Compare => "M3 4h7v16H3z M14 4h7v16h-7z M5.5 9h2 M5.5 13h2 M16.5 9h2 M16.5 13h2",
             Icon::Commit => "M3 12h5.5 M15.5 12H21 M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z",
             Icon::CompareTabs => {

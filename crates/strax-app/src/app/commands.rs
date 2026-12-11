@@ -18,6 +18,7 @@ use strax_core::{
 };
 
 use super::chrome::{EncodingUse, Origin, Picker, Popup, TabCommand, UiEvent};
+use super::printing::PdfTarget;
 use super::workspace::{Content, Prompt, Question};
 use super::{App, Message};
 use crate::search_bar::Mode;
@@ -205,6 +206,10 @@ impl App {
                 self.save_as_dialog(window, tab, false)
             }),
             UiAction::SaveAll => self.save_all(),
+            UiAction::Print => self.printable(id).map_or_else(Task::none, |(tab, _)| {
+                self.make_pdf(id, tab, PdfTarget::Viewer)
+            }),
+            UiAction::ExportPdf => self.export_pdf_dialog(id),
             UiAction::ReadOnly => {
                 self.toggle_read_only(id);
                 Task::none()

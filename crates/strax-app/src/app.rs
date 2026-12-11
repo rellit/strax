@@ -30,6 +30,7 @@ mod list_card;
 mod look;
 mod menus;
 mod persistence;
+mod printing;
 mod quick_open;
 mod ribbon_view;
 mod search;
@@ -167,6 +168,18 @@ pub enum Message {
         tab: TabId,
         path: Option<std::path::PathBuf>,
         then_close: bool,
+    },
+    /// Where to export the PDF of a tab (`None`: cancelled).
+    PdfPathPicked {
+        window: window::Id,
+        tab: TabId,
+        path: Option<std::path::PathBuf>,
+    },
+    /// The PDF of a tab is made, or could not be (GOAL.md, M31).
+    Printed {
+        window: window::Id,
+        tab: TabId,
+        printed: printing::Printed,
     },
     /// Time to write recovery copies and the session.
     PersistTick,
@@ -489,6 +502,18 @@ impl App {
                 path,
                 then_close,
             } => self.on_save_path(window, tab, path, then_close),
+            Message::PdfPathPicked { window, tab, path } => match path {
+                Some(path) => self.make_pdf(window, tab, printing::PdfTarget::File(path)),
+                None => Task::none(),
+            },
+            Message::Printed {
+                window,
+                tab,
+                printed,
+            } => {
+                self.on_printed(window, tab, printed);
+                Task::none()
+            }
             Message::PersistTick => self.on_persist_tick(),
             Message::SettingsChanged => self.on_settings_changed(),
             Message::ReloadSettings => {
