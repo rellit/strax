@@ -112,6 +112,8 @@ pub struct Settings {
     pub show_line_endings: bool,
     pub auto_close: bool,
     pub auto_close_tags: bool,
+    /// Offer words of the document while typing (GOAL.md, M26).
+    pub word_completion: bool,
     pub default_eol: DefaultEol,
     /// Width of a tab and of one indentation level in columns.
     pub tab_width: usize,
@@ -149,6 +151,7 @@ impl Default for Settings {
             show_line_endings: false,
             auto_close: true,
             auto_close_tags: true,
+            word_completion: true,
             default_eol: DefaultEol::Auto,
             tab_width: 4,
             insert_spaces: true,
@@ -176,6 +179,7 @@ const KEYS: &[&str] = &[
     "show_line_endings",
     "auto_close",
     "auto_close_tags",
+    "word_completion",
     "default_eol",
     "tab_width",
     "insert_spaces",
@@ -226,6 +230,9 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 # Close brackets, quotes and tags automatically.
 # auto_close = true
 # auto_close_tags = true
+
+# Offer words of the text after three letters (Ctrl+Space at any time).
+# word_completion = true
 
 # Line ending of new files: "auto" (CRLF on Windows, else LF), "lf",
 # "crlf" or "cr". Existing files keep theirs.
@@ -330,6 +337,7 @@ impl Settings {
         read_bool(table, "show_line_endings", &mut self.show_line_endings);
         read_bool(table, "auto_close", &mut self.auto_close);
         read_bool(table, "auto_close_tags", &mut self.auto_close_tags);
+        read_bool(table, "word_completion", &mut self.word_completion);
         if let Some(value) = table.choice(
             "default_eol",
             &[

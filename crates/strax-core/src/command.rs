@@ -144,6 +144,9 @@ pub enum Command {
     DeleteBookmarkedLines,
     /// Delete every line without a bookmark as one undo step.
     DeleteUnbookmarkedLines,
+    /// Replace the letters before every cursor with this word where they
+    /// start it, as one undo step (word completion).
+    CompleteWord(String),
 }
 
 /// Cursor movements.

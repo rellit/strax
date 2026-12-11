@@ -404,6 +404,7 @@ impl Document {
             Command::ClearBookmarks => self.clear_bookmarks(),
             Command::DeleteBookmarkedLines => self.delete_lines_by_bookmark(true),
             Command::DeleteUnbookmarkedLines => self.delete_lines_by_bookmark(false),
+            Command::CompleteWord(word) => self.complete_word(&word),
         };
         if changed {
             self.revision += 1;

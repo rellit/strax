@@ -12,6 +12,7 @@ mod checksum;
 mod clipboard;
 mod command;
 mod comment;
+mod completion;
 mod config;
 mod context;
 mod cursors;
@@ -57,6 +58,7 @@ pub use byte_edits::{ByteEdits, ByteHistory};
 pub use byte_search::{ByteDirection, find_bytes};
 pub use checksum::Checksum;
 pub use command::{ClipboardText, Command, Motion, Paste};
+pub use completion::WordCompletion;
 pub use config::{Problem, Severity};
 pub use date_time::{DateFormat, LocalTime};
 pub use diff::{
