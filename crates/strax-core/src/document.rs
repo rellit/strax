@@ -390,6 +390,7 @@ impl Document {
             Command::TrimTrailingWhitespace => self.trim_trailing_whitespace(),
             Command::RemoveEmptyLines => self.remove_empty_lines(),
             Command::Transform(transform) => self.transform(transform).unwrap_or(false),
+            Command::InsertNumbers(sequence) => self.insert_numbers(&sequence),
         };
         if changed {
             self.revision += 1;

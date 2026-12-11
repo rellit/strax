@@ -3,6 +3,7 @@
 use crate::indent::Indentation;
 use crate::line_ending::LineEnding;
 use crate::lines::Case;
+use crate::number_sequence::NumberSequence;
 use crate::search::SearchQuery;
 use crate::transform::Transform;
 
@@ -122,6 +123,9 @@ pub enum Command {
     /// whole text without a selection. A failure changes nothing; use
     /// [`crate::Document::transform`] to learn why.
     Transform(Transform),
+    /// Replaces every selection with the next number of a sequence, in
+    /// the order of the text (the column editor of Notepad++).
+    InsertNumbers(NumberSequence),
 }
 
 /// Cursor movements.

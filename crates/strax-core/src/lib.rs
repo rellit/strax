@@ -7,12 +7,14 @@ mod autoclose;
 mod brackets;
 mod byte_edits;
 mod byte_search;
+mod checksum;
 mod clipboard;
 mod command;
 mod comment;
 mod config;
 mod context;
 mod cursors;
+mod date_time;
 mod diff;
 mod document;
 mod encoding;
@@ -35,6 +37,7 @@ mod lines;
 mod macros;
 mod markup;
 mod motion;
+mod number_sequence;
 mod recovery;
 mod search;
 mod selection;
@@ -50,8 +53,10 @@ mod word;
 
 pub use byte_edits::{ByteEdits, ByteHistory};
 pub use byte_search::{ByteDirection, find_bytes};
+pub use checksum::Checksum;
 pub use command::{ClipboardText, Command, Motion, Paste};
 pub use config::{Problem, Severity};
+pub use date_time::{DateFormat, LocalTime};
 pub use diff::{
     BlockEdit, Cancelled, DiffOptions, Direction, Hunk, InlineDiff, LineBoundary, LineDiff,
     Whitespace, diff_inline, diff_lines, take_block,
@@ -76,6 +81,7 @@ pub use line_changes::{LineChange, LineChangeKind, line_changes, split_lines};
 pub use line_ending::{LineEnding, LineEndingStats};
 pub use lines::{Case, parse_go_to};
 pub use macros::{Macro, MacroRecorder};
+pub use number_sequence::{NumberBase, NumberPadding, NumberSequence};
 pub use recovery::TextSnapshot;
 pub use search::{Matcher, SearchError, SearchQuery};
 pub use selection::{Selection, Selections};
