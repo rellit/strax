@@ -24,7 +24,9 @@ fn translated_in_sources() -> BTreeSet<String> {
                 folders.push(path);
             } else if path.extension().is_some_and(|extension| extension == "rs") {
                 let text = std::fs::read_to_string(&path).expect("a source file");
-                found.extend(literals_in(&text));
+                // A Windows checkout has CRLF line ends; rustc reads them as
+                // LF, also in a line continuation of a string literal.
+                found.extend(literals_in(&text.replace("\r\n", "\n")));
             }
         }
     }
