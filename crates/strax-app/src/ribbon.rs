@@ -311,6 +311,17 @@ const fn small(
 
 const HOME: &[Group] = &[
     Group {
+        name: "File",
+        items: &[large(
+            UiAction::New,
+            "New",
+            Icon::NewFile,
+            "N",
+            Some(Shortcut::command("N")),
+            "Opens an empty tab.",
+        )],
+    },
+    Group {
         name: "Clipboard",
         items: &[
             large(
@@ -367,7 +378,7 @@ const HOME: &[Group] = &[
                 UiAction::NextOccurrence,
                 "Next occurrence",
                 Icon::NextOccurrence,
-                "N",
+                "O",
                 Some(Shortcut::command("D")),
                 "Selects the next place with the same text, with a cursor of its own.",
             ),
@@ -935,7 +946,7 @@ mod tests {
     fn the_ribbon_has_every_decided_and_approved_group() {
         assert_eq!(
             labels(RibbonTab::Home),
-            ["Clipboard", "History", "Selection", "Find", "Lines"]
+            ["File", "Clipboard", "History", "Selection", "Find", "Lines"]
         );
         assert_eq!(
             labels(RibbonTab::View),

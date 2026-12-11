@@ -106,6 +106,7 @@ Der Update-Dialog (Knopf in der Kopfzeile oder Menü › Nach Updates suchen) si
 
 | Reiter | Gruppe | Inhalt | Status |
 | --- | --- | --- | --- |
+| Start | Datei | Neu (groß, Strg+N, KeyTip N): ein leerer Tab, ganz vorne, weil das Plus der Tableiste leicht zu übersehen ist | beauftragt (Tim, 11. Dezember 2026); „Nächstes Vorkommen“ hat seitdem den KeyTip O |
 | Start | Zwischenablage | Einfügen (groß), Ausschneiden, Kopieren | beschlossen |
 | Start | Verlauf | Rückgängig, Wiederholen | beschlossen |
 | Start | Auswahl | Nächstes Vorkommen (Strg+D), Alle Vorkommen (Strg+Umschalt+L); der Tooltip von „Alle Vorkommen“ nennt die Spaltenauswahl (Umschalt+Alt+Ziehen) | beschlossen |
