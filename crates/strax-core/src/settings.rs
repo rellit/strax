@@ -94,6 +94,17 @@ pub struct EffectiveSettings {
 }
 
 /// All settings.
+/// One line of the `[keys]` table: `"Ctrl+Alt+P" = "print"`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyEntry {
+    /// The keys as written, such as `Ctrl+Alt+P`.
+    pub keys: String,
+    /// The name of the command, or `none`.
+    pub command: String,
+    /// The line in the file, counted from 1, for problems.
+    pub line: usize,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub renderer: RendererChoice,
@@ -143,6 +154,9 @@ pub struct Settings {
     /// The program the terminal starts; `None` for the system's shell.
     pub terminal_shell: Option<String>,
     pub languages: HashMap<Language, LanguageSettings>,
+    /// Own shortcuts from the `[keys]` table, in the order of the file
+    /// (GOAL.md, M31). The application reads the keys and the command.
+    pub keys: Vec<KeyEntry>,
 }
 
 impl Default for Settings {
@@ -173,6 +187,7 @@ impl Default for Settings {
             check_for_updates: true,
             terminal_shell: None,
             languages: HashMap::new(),
+            keys: Vec::new(),
         }
     }
 }
@@ -203,6 +218,7 @@ const KEYS: &[&str] = &[
     "check_for_updates",
     "terminal_shell",
     "language",
+    "keys",
 ];
 
 const LANGUAGE_KEYS: &[&str] = &[
@@ -285,6 +301,39 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 # [language.markdown]
 # auto_close = false
 # tab_width = 2
+
+# Own shortcuts: the keys in quotes, then a command, or "none" to switch a
+# built-in shortcut off. Own shortcuts come before the built-in ones.
+# Keys: Ctrl, Shift, Alt (Option on macOS), Cmd (Windows or Super key on
+# Windows and Linux), joined with '+', then a letter, digit or sign, F1 to
+# F12, Enter, Tab, Space, Backspace, Delete, Insert, Escape, Home, End,
+# PageUp, PageDown, Left, Right, Up or Down. A letter, digit or sign needs
+# Ctrl, Alt or Cmd; it types otherwise.
+# [keys]
+# "Ctrl+Alt+P" = "print"
+# "F5" = "insert_date_time"
+# "Ctrl+R" = "none"
+#
+# Commands: new, open, open_recent, open_session, open_folder,
+# open_from_server, quick_open, save, save_as, save_with_encoding,
+# reopen_with_encoding, save_all, save_session, read_only, follow_file,
+# print, export_pdf, split_view, new_window, settings, check_for_updates,
+# exit, close_tab, reopen_closed_tab, next_tab, previous_tab, paste, cut,
+# copy, undo, redo, select_all, next_occurrence, skip_occurrence,
+# all_occurrences, add_cursor_above, add_cursor_below, undo_cursor, find,
+# find_next, find_previous, replace, go_to_line, find_in_files, bookmarks,
+# toggle_bookmark, next_bookmark, previous_bookmark, duplicate_lines,
+# delete_lines, insert_date_time, insert_numbers, complete_word, file_tree,
+# terminal, show_whitespace, show_line_endings, word_wrap, zoom_in,
+# zoom_out, zoom_reset, compare_with_file, compare_with_tab,
+# compare_with_saved, compare_with_commit, compare_with_clipboard,
+# next_difference, previous_difference, encoding, line_ending,
+# indent_with_spaces, indent_with_tabs, indent_width, language,
+# comment_lines, comment_block, toggle_fold, fold_all, unfold_all,
+# function_list, document_map, sort_lines, change_case,
+# remove_duplicate_lines, trim_trailing_whitespace, remove_empty_lines,
+# base64, url_encoding, format_json, checksum, hex_editor, record_macro,
+# play_macro, focus_left, focus_right, toggle_ribbon.
 "#;
 
 impl Settings {
@@ -398,6 +447,24 @@ impl Settings {
         if let Some(mut languages) = table.table("language") {
             self.read_languages(&mut languages);
         }
+        if let Some(mut keys) = table.table("keys") {
+            self.read_keys(&mut keys);
+        }
+    }
+
+    fn read_keys(&mut self, table: &mut Table<'_, '_>) {
+        for (keys, at) in table.keys() {
+            if let Some(command) = table.string(&keys) {
+                let line = table.line(at);
+                self.keys.push(KeyEntry {
+                    keys,
+                    command,
+                    line,
+                });
+            }
+        }
+        // TOML tables need not keep the order of the file.
+        self.keys.sort_by_key(|entry| entry.line);
     }
 
     fn read_languages(&mut self, languages: &mut Table<'_, '_>) {
@@ -518,12 +585,46 @@ mod tests {
 
     #[test]
     fn the_template_mentions_every_setting() {
-        for key in KEYS.iter().filter(|&&key| key != "language") {
+        for key in KEYS
+            .iter()
+            .filter(|&&key| key != "language" && key != "keys")
+        {
             assert!(
                 SETTINGS_TEMPLATE.contains(&format!("# {key} = ")),
                 "{key} missing in the template"
             );
         }
+    }
+
+    #[test]
+    fn own_keys_are_read_with_their_lines_in_file_order() {
+        let text =
+            "theme = \"x\"\n[keys]\n\"Ctrl+Alt+P\" = \"print\"\n\"F5\" = \"insert_date_time\"\n";
+        let (settings, problems) = Settings::parse(text);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(
+            settings.keys,
+            vec![
+                KeyEntry {
+                    keys: "Ctrl+Alt+P".into(),
+                    command: "print".into(),
+                    line: 3,
+                },
+                KeyEntry {
+                    keys: "F5".into(),
+                    command: "insert_date_time".into(),
+                    line: 4,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn an_own_key_without_a_command_name_is_skipped_with_a_warning() {
+        let (settings, problems) = Settings::parse("[keys]\n\"F5\" = 5\n");
+        assert!(settings.keys.is_empty());
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].line, 2);
     }
 
     #[test]

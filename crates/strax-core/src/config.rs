@@ -327,6 +327,11 @@ impl<'a, 'r> Table<'a, 'r> {
             .collect()
     }
 
+    /// The line of a byte offset from [`Table::keys`].
+    pub fn line(&self, at: usize) -> usize {
+        line_of(self.reader.text, at)
+    }
+
     /// Warns about every key not in `known`.
     pub fn warn_unknown(&mut self, known: &[&str]) {
         let unknown: Vec<(String, usize)> = self
