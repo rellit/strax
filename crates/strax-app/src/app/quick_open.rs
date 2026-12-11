@@ -4,6 +4,8 @@
 //! open opens (the last list stays usable meanwhile); without a folder the
 //! recent files. Up, Down, Page Up and Page Down move the selection; Enter
 //! or a click opens the file; Esc or a click beside the card closes it.
+//! The function list (`function_list.rs`) shows the definitions of the
+//! active file in the same card.
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -13,16 +15,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use iced::font::Weight;
 use iced::widget::operation;
 use iced::widget::{
-    Column, Space, column, container, mouse_area, opaque, responsive, row, stack, text_input,
+    Column, Space, column, container, mouse_area, opaque, responsive, row, stack, text, text_input,
 };
 use iced::{Alignment, Element, Length, Padding, Task, window};
 
 use strax_app::quick_open::{
-    CHOICE_LIMIT, Choice, FILE_LIMIT, QuickOpen, choices, indices_of, paths_below,
+    CHOICE_LIMIT, Choice, FILE_LIMIT, QuickOpen, choices, definition_choices, indices_of,
+    paths_below,
 };
-use strax_core::{SshPath, list_files};
+use strax_app::tabs::TabId;
+use strax_core::{Definition, SshPath, list_files};
 
 use super::folder_view::{self, Focus, FolderEvent, ListKey, on_thread};
+use super::function_list::{DEFINITION_LIMIT, Definitions};
 use super::list_card::{self, ROW_HEIGHT, RowLook};
 use super::look::{self, Look};
 use super::workspace::Window;
@@ -38,6 +43,10 @@ const MOST_ROWS: usize = 12;
 const TOP: f32 = look::HEADER_HEIGHT + 6.0;
 /// Up to this many candidates are ranked right away, more on a thread.
 const RANK_HERE: usize = 2_000;
+/// How far a definition inside another is indented in the function list,
+/// per level, and the deepest level shown as such.
+const INDENT: f32 = 16.0;
+const MOST_INDENT: usize = 6;
 
 /// The files of the window's folder for quick open.
 #[derive(Debug, Default)]
@@ -57,31 +66,62 @@ impl FileListing {
     }
 }
 
-/// Where the files offered come from.
+/// Where the choices offered come from.
 #[derive(Debug)]
-enum Source {
+pub(super) enum Source {
     /// Paths below this folder.
     Folder(PathBuf),
     /// The recent files; the candidates are these paths as text.
     Recent(Vec<PathBuf>),
+    /// The definitions of a tab: the function list.
+    Definitions(Definitions),
 }
 
 /// An open quick open.
 #[derive(Debug)]
 pub struct QuickOpenView {
     pub state: QuickOpen,
-    source: Source,
-    candidates: Arc<Vec<String>>,
+    pub(super) source: Source,
+    pub(super) candidates: Arc<Vec<String>>,
     /// Offered first while nothing is typed: the recent files.
     preferred: Arc<Vec<String>>,
-    /// The files of the folder are being listed.
-    listing: bool,
+    /// The files of the folder are being listed, or the definitions found.
+    pub(super) listing: bool,
     /// The folder has more files than are listed.
     truncated: bool,
     rows_shown: Cell<usize>,
 }
 
 impl QuickOpenView {
+    /// A card for `source` whose candidates are still coming.
+    pub(super) fn listing(source: Source) -> Self {
+        QuickOpenView {
+            state: QuickOpen::default(),
+            source,
+            candidates: Arc::default(),
+            preferred: Arc::default(),
+            listing: true,
+            truncated: false,
+            rows_shown: Cell::new(MOST_ROWS),
+        }
+    }
+
+    /// Takes the choices ranked for query number `generation`; in the
+    /// function list with nothing typed, the definition at the cursor is
+    /// selected.
+    fn accept(&mut self, generation: u64, choices: Vec<Choice>) -> bool {
+        if !self.state.accept(generation, choices) {
+            return false;
+        }
+        if let Source::Definitions(definitions) = &self.source
+            && let Some(row) = definitions.at_cursor
+            && self.state.query().trim().is_empty()
+        {
+            self.state.select_shown(row, self.page());
+        }
+        true
+    }
+
     fn page(&self) -> usize {
         self.rows_shown.get().max(1)
     }
@@ -120,6 +160,11 @@ pub enum QuickOpenEvent {
         generation: u64,
         choices: Vec<Choice>,
     },
+    /// The definitions of `tab` for the function list.
+    Defined {
+        tab: TabId,
+        found: Vec<Definition>,
+    },
 }
 
 impl QuickOpenEvent {
@@ -129,7 +174,7 @@ impl QuickOpenEvent {
     }
 }
 
-fn quick_message(id: window::Id, event: QuickOpenEvent) -> Message {
+pub(super) fn quick_message(id: window::Id, event: QuickOpenEvent) -> Message {
     folder_view::message(id, FolderEvent::QuickOpen(event))
 }
 
@@ -184,6 +229,15 @@ impl App {
             return Task::none();
         };
         window.chrome.dismiss();
+        // The function list gives way to the files.
+        if window
+            .folder_view
+            .quick_open
+            .as_ref()
+            .is_some_and(|view| matches!(view.source, Source::Definitions(_)))
+        {
+            window.folder_view.quick_open = None;
+        }
         if let Some(view) = window.folder_view.quick_open.as_mut() {
             if let Some(query) = query {
                 view.state.set_query(query);
@@ -248,7 +302,7 @@ impl App {
 
     /// Ranks the candidates for the current query: right here when there
     /// are few, else on a thread.
-    fn rank_quick_open(&mut self, id: window::Id) -> Task<Message> {
+    pub(super) fn rank_quick_open(&mut self, id: window::Id) -> Task<Message> {
         let Some(view) = self.quick_open_mut(id) else {
             return Task::none();
         };
@@ -256,12 +310,16 @@ impl App {
         let query = view.state.query().to_string();
         let candidates = view.candidates.clone();
         let preferred = view.preferred.clone();
+        let definitions = matches!(view.source, Source::Definitions(_));
         let rank = move || {
+            if definitions {
+                return definition_choices(&candidates, &query, DEFINITION_LIMIT);
+            }
             let preferred = indices_of(&candidates, &preferred);
             choices(&candidates, &query, &preferred, CHOICE_LIMIT)
         };
         if view.candidates.len() <= RANK_HERE {
-            view.state.accept(generation, rank());
+            view.accept(generation, rank());
             return self.quick_open_ready(id);
         }
         on_thread("quick-open-rank", rank).map(move |choices| {
@@ -291,6 +349,7 @@ impl App {
                 truncated,
                 cancelled,
             } => self.on_listed(id, root, files, truncated, cancelled),
+            QuickOpenEvent::Defined { tab, found } => self.on_defined(id, tab, found),
             QuickOpenEvent::Close => {
                 if let Some(window) = self.window_mut(id) {
                     window.folder_view.quick_open = None;
@@ -325,7 +384,7 @@ impl App {
             } => {
                 let accepted = self
                     .quick_open_mut(id)
-                    .is_some_and(|view| view.state.accept(generation, choices));
+                    .is_some_and(|view| view.accept(generation, choices));
                 if accepted {
                     self.quick_open_ready(id)
                 } else {
@@ -402,6 +461,12 @@ impl App {
         let path = match &view.source {
             Source::Folder(root) => root.join(&view.candidates[choice.index]),
             Source::Recent(paths) => paths[choice.index].clone(),
+            Source::Definitions(definitions) => {
+                if let Some(definition) = definitions.found.get(choice.index) {
+                    self.go_to_definition(id, definition);
+                }
+                return Task::none();
+            }
         };
         self.open_files(id, vec![path])
     }
@@ -437,6 +502,7 @@ impl App {
         let placeholder = match view.source {
             Source::Folder(_) => "Go to a file of the folder, or ssh://server/path",
             Source::Recent(_) => "Go to a recent file, or ssh://server/path",
+            Source::Definitions(_) => "Go to a definition of this file",
         };
         let card = responsive(move |size| {
             // Room for the field, the note and the margins below the card.
@@ -447,7 +513,10 @@ impl App {
                 .id(FIELD)
                 .on_input(|query| quick_event(QuickOpenEvent::Query(query)))
                 .on_submit(quick_event(QuickOpenEvent::Submit));
-            let counter = view.listing.then(|| "Listing …".to_string());
+            let counter = view.listing.then(|| match view.source {
+                Source::Definitions(_) => "Finding …".to_string(),
+                _ => "Listing …".to_string(),
+            });
             let field = search_bar::field(input, counter, field_look).width(Length::Fill);
             let mut content = column![field].spacing(6);
             if let Some(list) = choice_list(view, fit, look) {
@@ -487,7 +556,12 @@ fn choice_list(view: &QuickOpenView, fit: usize, look: Look) -> Option<Element<'
     let selected = view.state.selected();
     let rows = Column::with_children(range.clone().map(|index| {
         let choice = &choices[index];
+        let (indent, detail) = match &view.source {
+            Source::Definitions(definitions) => definition_detail(&definitions.found, choice.index),
+            _ => (0.0, String::new()),
+        };
         let content = row![
+            Space::new().width(indent),
             list_card::marked(
                 &choice.name,
                 &choice.name_marks,
@@ -504,6 +578,10 @@ fn choice_list(view: &QuickOpenView, fit: usize, look: Look) -> Option<Element<'
                 look.text_muted,
                 look,
             ),
+            text(detail)
+                .size(look::TEXT_STATUS)
+                .color(look.text_muted)
+                .font(look.font),
         ]
         .spacing(10)
         .align_y(Alignment::Center);
@@ -531,6 +609,24 @@ fn choice_list(view: &QuickOpenView, fit: usize, look: Look) -> Option<Element<'
     }))
 }
 
+/// How far the definition at `index` is indented, and what it is and where:
+/// "method in Window · 42". The indent shows the nesting while the list is
+/// in file order; the parent's name tells it also when a query sorted it.
+fn definition_detail(found: &[Definition], index: usize) -> (f32, String) {
+    let Some(definition) = found.get(index) else {
+        return (0.0, String::new());
+    };
+    let indent = definition.depth.min(MOST_INDENT) as f32 * INDENT;
+    let kind = definition.kind.label();
+    let line = definition.line + 1;
+    let parent = definition.parent.and_then(|parent| found.get(parent));
+    let detail = match parent {
+        Some(parent) => format!("{kind} in {} · {line}", parent.name),
+        None => format!("{kind} · {line}"),
+    };
+    (indent, detail)
+}
+
 /// What to say below the choices, if anything.
 fn quick_open_note(view: &QuickOpenView) -> Option<String> {
     let query = view.state.query().trim();
@@ -548,6 +644,17 @@ fn quick_open_note(view: &QuickOpenView) -> Option<String> {
     let empty = view.state.choices().is_empty();
     let typed = !view.state.query().trim().is_empty();
     match (&view.source, empty) {
+        (Source::Definitions(_), true) if view.listing => {
+            Some("Finding the definitions of the file …".into())
+        }
+        (Source::Definitions(_), true) if typed => Some("No definition matches.".into()),
+        (Source::Definitions(definitions), true) if definitions.plain => Some(
+            "This file has no syntax tree: its language has no grammar, or it is larger than 1 MiB."
+                .into(),
+        ),
+        (Source::Definitions(_), true) => Some(
+            "No functions, classes or headings found in this file.".into(),
+        ),
         (Source::Folder(_), true) if view.listing => {
             Some("Listing the files of the folder …".into())
         }

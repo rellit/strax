@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use strax_app::quick_open::{Choice, QuickOpen, choices, indices_of, marked_runs, paths_below};
+use strax_app::quick_open::{
+    Choice, QuickOpen, choices, definition_choices, indices_of, marked_runs, paths_below,
+};
 
 fn files(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|path| (*path).to_string()).collect()
@@ -150,4 +152,19 @@ fn an_empty_result_has_no_selection() {
     assert_eq!(open.selected_choice(), None);
     open.step(1, 10);
     assert_eq!(open.selected(), None);
+}
+
+#[test]
+fn without_a_query_the_function_list_offers_every_definition_in_order() {
+    let found = definition_choices(&files(&["main", "helper", "Point"]), " ", 10);
+    assert_eq!(names(&found), ["main", "helper", "Point"]);
+    assert_eq!(found[1].index, 1);
+}
+
+#[test]
+fn a_definition_name_is_not_split_at_a_slash() {
+    let found = definition_choices(&files(&["operator/", "main"]), "op", 10);
+    assert_eq!(found[0].name, "operator/");
+    assert_eq!(found[0].folder, "");
+    assert_eq!(found[0].name_marks, [0, 1]);
 }

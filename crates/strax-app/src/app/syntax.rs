@@ -35,9 +35,18 @@ pub struct TabSyntax {
     also: Option<Range<usize>>,
     /// The latest spans; the editor draws them, mapped to newer text.
     pub highlights: Option<Highlights>,
+    /// The thread said the document gets no syntax tree: no grammar for
+    /// its language, too large, or the grammar failed.
+    plain: bool,
 }
 
 impl TabSyntax {
+    /// Whether the document has no syntax tree and will get none until its
+    /// language or text changes.
+    pub fn is_plain(&self) -> bool {
+        self.plain
+    }
+
     /// The lines the editor of the tab shows, as the thread knows them.
     pub fn visible(&self) -> Range<usize> {
         self.visible.clone()
@@ -230,16 +239,21 @@ impl App {
                         document.set_syntax_tree(parsed.tree, parsed.text_revision);
                     }
                     tab.syntax.highlights = Some(parsed.highlights);
+                    tab.syntax.plain = false;
                 }
             }
             Report::Plain { key } => {
                 if let Some(tab) = self.syntax_tab(key) {
                     tab.syntax.highlights = None;
+                    tab.syntax.plain = true;
                 }
             }
-            Report::Problem { message, .. } => self.log(&format!("syntax: {message}")),
+            Report::Problem { message, .. } => {
+                self.log(&format!("syntax: {message}"));
+                return Task::none();
+            }
         }
-        Task::none()
+        self.definitions_due()
     }
 
     fn syntax_tab(&mut self, key: DocumentKey) -> Option<&mut Tab> {
@@ -299,6 +313,7 @@ fn sync_tab(
             syntax.key = Some(key);
             syntax.language = Some(language);
             syntax.revision = document.text_revision();
+            syntax.plain = false;
             if known.is_some() {
                 syntax.highlights = None;
             }

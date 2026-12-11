@@ -62,6 +62,36 @@ impl Choice {
     }
 }
 
+impl Choice {
+    /// A candidate that is a name as a whole, such as a definition.
+    fn whole(index: usize, candidate: &str, positions: &[usize]) -> Self {
+        Self {
+            index,
+            name: candidate.to_string(),
+            folder: String::new(),
+            name_marks: positions.to_vec(),
+            folder_marks: Vec::new(),
+        }
+    }
+}
+
+/// The definitions to offer in the function list (GOAL.md, M30) for
+/// `query`, at most `limit`: while nothing is typed all of them in the
+/// order of the file, else the best matches of their names first. A name
+/// is not split at slashes as a path is.
+pub fn definition_choices(names: &[String], query: &str, limit: usize) -> Vec<Choice> {
+    if query.trim().is_empty() {
+        let first = names.iter().take(limit).enumerate();
+        return first
+            .map(|(index, name)| Choice::whole(index, name, &[]))
+            .collect();
+    }
+    rank_matches(query, names.iter().map(String::as_str), limit)
+        .into_iter()
+        .map(|(index, found)| Choice::whole(index, &names[index], &found.positions))
+        .collect()
+}
+
 /// The files to offer for `query`, best first, at most `limit`. Without a
 /// query (only spaces) the `preferred` candidates come first, such as the
 /// recent files, then the others in their order.
@@ -213,6 +243,15 @@ impl QuickOpen {
         let total = self.choices.len();
         self.selected = step_selection(self.selected, step, total);
         if let Some(row) = self.selected {
+            self.scroll.reveal(row, visible, total);
+        }
+    }
+
+    /// Selects `row` and scrolls it into view; `visible` rows are shown.
+    pub fn select_shown(&mut self, row: usize, visible: usize) {
+        let total = self.choices.len();
+        if row < total {
+            self.selected = Some(row);
             self.scroll.reveal(row, visible, total);
         }
     }

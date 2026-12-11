@@ -417,6 +417,11 @@ fn ctrl_1_and_ctrl_2_move_the_keyboard_between_the_sides() {
 }
 
 #[test]
+fn ctrl_r_opens_the_function_list() {
+    assert_eq!(action(&shortcut('r'), 20), Some(Action::FunctionList));
+}
+
+#[test]
 fn ctrl_k_chords_fold_and_unfold() {
     let prefix = chord_prefix(&shortcut('k')).expect("Ctrl+K starts a chord");
     let cases = [

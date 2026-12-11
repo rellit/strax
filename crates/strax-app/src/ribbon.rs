@@ -137,6 +137,7 @@ pub enum UiAction {
     FoldAll,
     UnfoldAll,
     SplitView,
+    FunctionList,
     ToggleBlockComment,
     // Tools
     CompareWithFile,
@@ -751,6 +752,17 @@ const LANGUAGE: &[Group] = &[
             ),
         ],
     },
+    Group {
+        name: "Overview",
+        items: &[small(
+            UiAction::FunctionList,
+            "Function list",
+            Icon::FunctionList,
+            "D",
+            Some(Shortcut::command("R")),
+            "Lists the functions, classes and other definitions of the file, in Markdown its headings; type to narrow the list, Enter jumps there.",
+        )],
+    },
 ];
 
 const TOOLS: &[Group] = &[
@@ -1088,7 +1100,7 @@ mod tests {
         );
         assert_eq!(
             labels(RibbonTab::Language),
-            ["Language", "Comments", "Folding"]
+            ["Language", "Comments", "Folding", "Overview"]
         );
         assert_eq!(
             labels(RibbonTab::Tools),

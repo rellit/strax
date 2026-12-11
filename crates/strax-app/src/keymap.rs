@@ -118,6 +118,8 @@ pub enum Action {
     Paste,
     /// Ctrl+P: a file of the folder, or a recent file, by a few letters.
     QuickOpen,
+    /// Ctrl+R: the definitions of the file, to jump to one (GOAL.md, M30).
+    FunctionList,
     /// Ctrl+B: the file tree of the folder shown or hidden.
     ToggleFileTree,
     /// Ctrl+Shift+F: a search through the files of the folder.
@@ -319,6 +321,7 @@ fn shortcut_action(latin: Option<char>, shift: bool) -> Option<Action> {
         ('f', false) => Action::Find,
         ('f', true) => Action::FindInFiles,
         ('p', false) => Action::QuickOpen,
+        ('r', false) => Action::FunctionList,
         ('b', false) => Action::ToggleFileTree,
         ('j', false) => Action::ToggleTerminal,
         // Cmd+` cycles through the windows on macOS.

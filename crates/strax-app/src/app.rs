@@ -21,6 +21,7 @@ mod find_in_files;
 mod folder_bench;
 mod folder_view;
 mod frame_bench;
+mod function_list;
 mod git;
 mod hex;
 mod insert;
@@ -770,6 +771,7 @@ impl App {
             Action::NextDifference { backward } => self.jump_to_difference(id, backward),
             Action::TakeBlock { to_right } => self.take_block_at_cursor(id, to_right),
             Action::FocusSide { right } => self.focus_side(id, right),
+            Action::FunctionList => self.open_function_list(id),
         }
     }
 
