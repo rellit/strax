@@ -227,6 +227,60 @@ Entscheidung: **nativ in der App, mit dem `sftp` von OpenSSH** statt einer Wasm-
 - [x] Kein Netz vor dem ersten Bild: Ein Tab der letzten Sitzung zeigt „Fetching …“ und holt seine Datei danach. Ohne Server zeigt er die Kopie vom letzten Mal mit Hinweis.
 - [x] Tests: Namen, Kopien und Quoting im Kern; mit einem eigenen `sshd` (eigene Schlüssel, eigener Port, keine Änderung an der SSH-Konfiguration des Rechners) Holen, Namen mit `'` und Glob-Zeichen, Senden mit erhaltenen Rechten, fehlende Datei, unbekannter Host.
 
+### M23 – Kleine Werkzeuge wie in Notepad++
+
+Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles außer 'bewusst nicht' einbauen und testen...“. Bewusst nicht gebaut werden eine Plugin-Verwaltung (Nicht-Ziel) und ein Ausführen-Menü (das Terminal je Tab deckt es ab). Die Meilensteine M23 bis M33 sind die übrigen Punkte des Vergleichs.
+
+- [ ] Schreibschutz je Tab, umschaltbar; Dateien ohne Schreibrecht öffnen schreibgeschützt. Der Kern lehnt jede Textänderung ab, Cursor und Auswahl bewegen sich weiter.
+- [ ] Zahlenfolgen an allen Cursorn einfügen (Start, Schritt, Stellen, Basis), wie der Spalteneditor von Notepad++.
+- [ ] Prüfsummen MD5, SHA-1, SHA-256 und SHA-512 der Auswahl oder der Bytes, die Speichern schreiben würde; eigene Implementierung gegen die Prüfvektoren der Standards, keine Abhängigkeit.
+- [ ] Datum und Uhrzeit in einigen Formaten einfügen (ISO 8601 und weitere), die Ortszeit vom Betriebssystem.
+
+### M24 – Änderungen von außen und Mitlaufen
+
+- [ ] Offene Dateien werden beobachtet, erst nach dem ersten Bild. Ohne ungespeicherte Änderungen lädt ein Tab still neu und behält Cursor und Ausschnitt; mit Änderungen fragt er. Eine gelöschte Datei wird gemeldet, Speichern über eine von außen geänderte Datei fragt vorher.
+- [ ] Mitlaufen wie `tail -f`: Angehängtes kommt dazu, die Ansicht folgt dem Ende; der Tab ist dabei schreibgeschützt.
+
+### M25 – Lesezeichen
+
+- [ ] Lesezeichen je Zeile (Strg+F2, F2, Umschalt+F2) mit Marke am Rand; sie folgen dem Bearbeiten. Zeilen mit Suchtreffern markieren; markierte Zeilen kopieren, ausschneiden und löschen, nicht markierte löschen, alle entfernen. In der Sitzung gespeichert.
+
+### M26 – Wortvervollständigung
+
+- [ ] Vorschläge aus den Wörtern des Dokuments (keine KI, kein Sprachserver), nach drei Buchstaben oder mit Strg+Leertaste; Pfeile wählen, Enter oder Tab übernehmen, Esc schließt. Abschaltbar.
+
+### M27 – Zeilenumbruch
+
+- [ ] Ansicht › Anzeigen › Zeilenumbruch, an der Breite des Fensters und an Wortgrenzen. Am 3. Dezember 2026 war er nicht freigegeben; Tim hat ihn mit M23 beauftragt. Pfeil hoch und runter gehen durch die umbrochenen Zeilen, die Zeilennummer steht nur in der ersten. Umbrochen wird nur der sichtbare Ausschnitt, große Dateien bleiben schnell.
+
+### M28 – Codefaltung
+
+- [ ] Falten nach Einrückung, in Markdown nach Überschriften; Marken am Rand, ein Klick klappt zu oder auf. Alles falten und alles entfalten. Ein Cursor oder Treffer in einem gefalteten Bereich klappt ihn auf.
+
+### M29 – Zweite Ansicht
+
+- [ ] Zwei Ansichten nebeneinander: dieselbe Datei an zwei Stellen oder zwei Tabs. Ein Klick gibt einer Seite den Fokus, die Tasten gehen dorthin.
+
+### M30 – Funktionsliste und Dokumentkarte
+
+- [ ] Funktionsliste: die Definitionen der Datei aus tree-sitter als Liste mit Suche; Enter springt hin.
+- [ ] Dokumentkarte am rechten Rand: die Datei verkleinert, der sichtbare Ausschnitt hervorgehoben; Klick und Ziehen scrollen. Abschaltbar.
+
+### M31 – Drucken, Sitzungen, eigene Tastenkürzel
+
+- [ ] Drucken über ein PDF mit eingebetteter Editorschrift, Zeilennummern, Syntaxfarben und Seitenkopf, geöffnet im Programm des Systems; dazu „Als PDF exportieren“.
+- [ ] Benannte Sitzungen speichern und laden.
+- [ ] Eigene Tastenkürzel in `settings.toml`, Abschnitt `[keys]`.
+
+### M32 – Mehr Sprachen und eigene Sprachen
+
+- [ ] Weitere tree-sitter-Grammatiken mit freizügiger Lizenz.
+- [ ] Eigene Sprachen als Datei im Konfigordner: Endungen, Schlüsselwörter, Kommentare, Zeichenketten, Zahlen.
+
+### M33 – Übersetzte Oberfläche
+
+- [ ] Die Texte der Oberfläche sind übersetzbar; Deutsch ist die erste Übersetzung. Die Sprache folgt dem System oder der Einstellung.
+
 **Fertig, wenn:** alle Checkboxen abgehakt oder als Blocker dokumentiert sind, `cargo test --all` grün ist und `docs/V01-REPORT.md` vorliegt.
 
 ---
