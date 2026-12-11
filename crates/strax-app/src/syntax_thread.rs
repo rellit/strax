@@ -48,10 +48,12 @@ pub enum Request {
         text: Rope,
         text_revision: u64,
     },
-    /// These lines are on screen now.
+    /// These lines are on screen now; `also` in a second view of the
+    /// document (GOAL.md, M29).
     Show {
         key: DocumentKey,
         lines: Range<usize>,
+        also: Option<Range<usize>>,
     },
     /// The document was closed.
     Close { key: DocumentKey },
@@ -121,6 +123,8 @@ struct Entry {
     text: Rope,
     text_revision: u64,
     visible: Range<usize>,
+    /// The lines of a second view of the document.
+    also: Option<Range<usize>>,
     /// The text changed since the last parse.
     parse: bool,
     /// The spans must be sent (new text or other visible lines).
@@ -173,6 +177,7 @@ fn receive(
                 text,
                 text_revision,
                 visible,
+                also: None,
                 parse: true,
                 highlight: true,
             };
@@ -207,10 +212,11 @@ fn receive(
             entry.highlight = true;
             Some(key)
         }
-        Request::Show { key, lines } => {
+        Request::Show { key, lines, also } => {
             let entry = documents.get_mut(&key)?;
-            if entry.visible != lines {
+            if entry.visible != lines || entry.also != also {
                 entry.visible = lines;
+                entry.also = also;
                 entry.highlight = true;
             }
             Some(key)
@@ -281,38 +287,61 @@ fn update(
             key,
             text_revision: entry.text_revision,
             tree: syntax.tree().clone(),
-            highlights: highlights(syntax, &entry.text, entry.text_revision, &entry.visible),
+            highlights: highlights(
+                syntax,
+                &entry.text,
+                entry.text_revision,
+                &entry.visible,
+                entry.also.as_ref(),
+            ),
         })));
     }
 }
 
-/// Spans of the visible lines and [`MARGIN_LINES`] around them.
+/// Spans of the visible lines and [`MARGIN_LINES`] around them, and of
+/// the lines of a second view: in one stretch when the two are close.
 fn highlights(
     syntax: &Syntax,
     text: &Rope,
     text_revision: u64,
     visible: &Range<usize>,
+    also: Option<&Range<usize>>,
 ) -> Highlights {
     let len_lines = text.len_lines();
-    let first = visible.start.saturating_sub(MARGIN_LINES).min(len_lines);
-    let end = visible
-        .end
-        .saturating_add(MARGIN_LINES)
-        .min(len_lines)
-        .max(first);
-    let spans = syntax.highlight_lines(text, first..end);
-    let lines = (first..end)
-        .zip(spans)
-        .map(|(line, spans)| HighlightedLine {
-            text: line_text(text, line),
-            spans,
-        })
-        .collect();
+    let with_margin = |visible: &Range<usize>| {
+        let first = visible.start.saturating_sub(MARGIN_LINES).min(len_lines);
+        let end = visible
+            .end
+            .saturating_add(MARGIN_LINES)
+            .min(len_lines)
+            .max(first);
+        first..end
+    };
+    let mut main = with_margin(visible);
+    let mut also = also.map(with_margin);
+    if let Some(other) = also.clone()
+        && other.start <= main.end
+        && main.start <= other.end
+    {
+        main = main.start.min(other.start)..main.end.max(other.end);
+        also = None;
+    }
+    let lines_of = |range: Range<usize>| {
+        let spans = syntax.highlight_lines(text, range.clone());
+        range
+            .zip(spans)
+            .map(|(line, spans)| HighlightedLine {
+                text: line_text(text, line),
+                spans,
+            })
+            .collect::<Vec<_>>()
+    };
     Highlights {
         text_revision,
         len_lines,
-        first_line: first,
-        lines,
+        first_line: main.start,
+        lines: lines_of(main),
+        also: also.map(|range| (range.start, lines_of(range))),
     }
 }
 

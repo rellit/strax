@@ -118,6 +118,7 @@ impl App {
             UiAction::LineEndingMarks => state.on = settings.show_line_endings,
             UiAction::WordWrap => state.on = settings.word_wrap,
             UiAction::ReadOnly => state.on = document.is_some_and(Document::is_read_only),
+            UiAction::SplitView => state.on = window.split.is_some(),
             UiAction::Follow => {
                 let tab = self.focused_tab_in(window);
                 state.on = tab.is_some_and(|tab| tab.follow.is_some());

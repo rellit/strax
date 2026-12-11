@@ -168,4 +168,6 @@ pub enum TabCommand {
     CloseToTheRight,
     CloseSaved,
     CopyPath,
+    /// The tab on the other side of the split view (GOAL.md, M29).
+    ShowBeside,
 }

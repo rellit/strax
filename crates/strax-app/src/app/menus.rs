@@ -612,6 +612,7 @@ impl App {
             separator(look),
             copy.view(look),
             compare.view(look),
+            Entry::new("Show beside", command(TabCommand::ShowBeside)).view(look),
         ];
         card(entries, PICKER_WIDTH + 30.0, look)
     }

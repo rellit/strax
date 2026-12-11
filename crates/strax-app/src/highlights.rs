@@ -32,7 +32,12 @@ pub struct HighlightedLine {
     pub spans: Vec<HighlightSpan>,
 }
 
-/// Highlight spans for consecutive lines of one text revision.
+/// The lines a set of spans covers: first line and count of the main
+/// stretch, and of the second one if there is one.
+pub type Extent = (usize, usize, Option<(usize, usize)>);
+
+/// Highlight spans for consecutive lines of one text revision, and for a
+/// second stretch of lines when a second view shows another place.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Highlights {
     /// `Document::text_revision` of the text the spans were computed for.
@@ -43,6 +48,9 @@ pub struct Highlights {
     pub first_line: usize,
     /// The lines from `first_line` on, with their text and spans.
     pub lines: Vec<HighlightedLine>,
+    /// A second stretch of lines and the line it starts at, for a second
+    /// view of the document further away (GOAL.md, M29).
+    pub also: Option<(usize, Vec<HighlightedLine>)>,
 }
 
 impl Highlights {
@@ -86,7 +94,23 @@ impl Highlights {
     }
 
     fn line(&self, line: usize) -> Option<&HighlightedLine> {
-        self.lines.get(line.checked_sub(self.first_line)?)
+        let in_main = line
+            .checked_sub(self.first_line)
+            .and_then(|index| self.lines.get(index));
+        in_main.or_else(|| {
+            let (first, lines) = self.also.as_ref()?;
+            lines.get(line.checked_sub(*first)?)
+        })
+    }
+
+    /// What tells two sets of spans apart for the same text revision:
+    /// the lines they cover.
+    pub fn extent(&self) -> Extent {
+        let also = self
+            .also
+            .as_ref()
+            .map(|(first, lines)| (*first, lines.len()));
+        (self.first_line, self.lines.len(), also)
     }
 }
 
@@ -184,6 +208,7 @@ mod tests {
                     spans: spans_of(text),
                 })
                 .collect(),
+            also: None,
         }
     }
 

@@ -34,6 +34,7 @@ mod ribbon_view;
 mod search;
 mod settings_dialog;
 mod sftp;
+mod split;
 mod status_bar;
 mod syntax;
 mod tab_bar;
@@ -244,6 +245,7 @@ impl Message {
                 | Self::Window(
                     _,
                     WindowEvent::Editor(EditorEvent::VisibleLines(_))
+                        | WindowEvent::OtherEditor(EditorEvent::VisibleLines(_))
                         | WindowEvent::Hex(HexEvent::View(_))
                         | WindowEvent::Search(SearchEvent::Counted(_))
                         | WindowEvent::Compare(
@@ -260,6 +262,8 @@ impl Message {
 #[derive(Debug, Clone)]
 pub enum WindowEvent {
     Editor(EditorEvent),
+    /// The side of the split view without the keyboard (GOAL.md, M29).
+    OtherEditor(EditorEvent),
     SelectTab(TabId),
     CloseTab(TabId),
     Answer(Answer),
@@ -538,6 +542,7 @@ impl App {
             Message::Sent(sent) => self.on_sent(sent),
             Message::OpenFileChanged(path) => self.on_open_file_changed(path),
         };
+        self.follow_splits();
         self.sync_syntax();
         self.settle_terminal_focus();
         let task = Task::batch([
@@ -657,6 +662,16 @@ impl App {
             WindowEvent::Editor(EditorEvent::VisibleLines(lines)) => {
                 self.on_visible_lines(id, lines)
             }
+            // A click or key on the other side moves the keyboard there
+            // first.
+            WindowEvent::OtherEditor(EditorEvent::Action(action)) => {
+                let focus = self.focus_other_side(id);
+                Task::batch([focus, self.on_action(id, action)])
+            }
+            WindowEvent::OtherEditor(EditorEvent::Presented) => Task::none(),
+            WindowEvent::OtherEditor(EditorEvent::VisibleLines(lines)) => {
+                self.on_other_lines(id, lines)
+            }
             WindowEvent::Search(event) => self.on_search_event(id, event),
             WindowEvent::SelectTab(tab) => {
                 self.dismiss(id);
@@ -754,6 +769,7 @@ impl App {
             Action::ToggleTerminal => self.toggle_terminal(id),
             Action::NextDifference { backward } => self.jump_to_difference(id, backward),
             Action::TakeBlock { to_right } => self.take_block_at_cursor(id, to_right),
+            Action::FocusSide { right } => self.focus_side(id, right),
         }
     }
 

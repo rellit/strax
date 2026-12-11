@@ -11,7 +11,7 @@ use iced::advanced::text::{self, Paragraph as _};
 use iced::{Color, Font, Pixels, Size, alignment, font};
 
 use strax_app::display::{Decorations, DisplayLine, Ink};
-use strax_app::highlights::Highlights;
+use strax_app::highlights::{Extent, Highlights};
 use strax_core::{
     Document, Highlight, HighlightSpan, InvisibleKind, InvisibleMarker, Invisibles, Line, Matcher,
     Selection, invisible_markers,
@@ -46,6 +46,10 @@ pub(super) struct LineSource<'a> {
 /// document, so a revision alone does not say whose state it is.
 pub(super) type DocumentRevision = (u64, u64);
 
+/// Document identity, revision and the char index of the cursor a bracket
+/// pair was looked up for.
+pub(super) type BracketKey = (u64, u64, usize);
+
 /// Everything a drawn line depends on besides its text. A line whose key is
 /// unchanged is not built again.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,8 +61,9 @@ pub(super) struct LineKey {
     invisibles: Invisibles,
     line_endings: bool,
     selected: Vec<Range<usize>>,
-    /// Text revision, first line and number of lines of the highlights.
-    highlights: Option<(u64, usize, usize)>,
+    /// Text revision and lines covered (`Highlights::extent`) of the
+    /// highlights.
+    highlights: Option<(u64, Extent)>,
 }
 
 #[derive(Default)]
@@ -77,7 +82,9 @@ pub(super) struct Cache {
     labels: HashMap<&'static str, Paragraph>,
     /// The bracket pair at the primary cursor for a document identity and
     /// revision.
-    pub bracket: Option<(DocumentRevision, Option<(usize, usize)>)>,
+    /// The bracket pair at a cursor, for the document revision and the
+    /// cursor's char index.
+    pub bracket: Option<(BracketKey, Option<(usize, usize)>)>,
     /// Search matches of the visible lines in char columns, for a document
     /// identity, text revision and query generation.
     pub matches: HashMap<usize, Vec<Range<usize>>>,
@@ -210,13 +217,9 @@ impl Cache {
                 invisibles: source.invisibles,
                 line_endings: source.line_endings,
                 selected,
-                highlights: source.highlights.map(|highlights| {
-                    (
-                        highlights.text_revision,
-                        highlights.first_line,
-                        highlights.lines.len(),
-                    )
-                }),
+                highlights: source
+                    .highlights
+                    .map(|highlights| (highlights.text_revision, highlights.extent())),
             };
             if self
                 .lines

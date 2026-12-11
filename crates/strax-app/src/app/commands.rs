@@ -275,6 +275,7 @@ impl App {
             UiAction::ToggleLineComment => self.command(id, Command::ToggleLineComment),
             UiAction::ToggleBlockComment => self.command(id, Command::ToggleBlockComment),
             UiAction::FoldAll => self.command(id, Command::FoldAll),
+            UiAction::SplitView => self.toggle_split(id),
             UiAction::UnfoldAll => self.command(id, Command::UnfoldAll),
             UiAction::RemoveDuplicateLines => self.command(id, Command::RemoveDuplicateLines),
             UiAction::TrimTrailingWhitespace => self.command(id, Command::TrimTrailingWhitespace),
@@ -640,6 +641,9 @@ impl App {
     }
 
     fn tab_command(&mut self, id: window::Id, tab: TabId, command: TabCommand) -> Task<Message> {
+        if command == TabCommand::ShowBeside {
+            return self.show_beside(id, tab);
+        }
         let Some(window) = self.window(id) else {
             return Task::none();
         };
@@ -653,7 +657,7 @@ impl App {
                 TabCommand::CloseOthers => *other != tab,
                 TabCommand::CloseToTheRight => *position > index,
                 TabCommand::CloseSaved => !state.is_dirty(),
-                TabCommand::CopyPath => false,
+                TabCommand::CopyPath | TabCommand::ShowBeside => false,
             })
             .map(|(_, (other, _))| other)
             .collect();

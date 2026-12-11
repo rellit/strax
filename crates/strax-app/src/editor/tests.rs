@@ -160,8 +160,8 @@ fn a_tab_switch_forgets_the_bracket_pair_of_the_other_document() {
     assert_eq!(first.revision(), second.revision());
     let state = State::default();
     let mut cache = state.cache.borrow_mut();
-    assert!(bracket_pair(&mut cache, &first).is_some());
-    assert_eq!(bracket_pair(&mut cache, &second), None);
+    assert!(bracket_pair(&mut cache, &first, 0).is_some());
+    assert_eq!(bracket_pair(&mut cache, &second, 0), None);
 }
 
 #[test]

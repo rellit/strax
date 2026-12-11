@@ -30,7 +30,7 @@ use iced::{Element, Event, Length, Rectangle, Shadow, Size, Theme, keyboard, mou
 
 use strax_app::highlights::Highlights;
 use strax_app::keymap::Action;
-use strax_core::{Document, Invisibles, LineChange, Matcher};
+use strax_core::{Document, Invisibles, LineChange, Matcher, Selections};
 
 use crate::key_event;
 use crate::measure::FrameProbe;
@@ -115,6 +115,12 @@ pub struct Editor<'a> {
     /// Long lines wrap at the width of the editor (GOAL.md, M27); never in
     /// a comparison.
     wrap: bool,
+    /// The view scrolls to the cursor when the document changes; false
+    /// for the side of a second view without the keyboard (M29).
+    follows: bool,
+    /// Draws the parked cursors of the document instead of the live ones:
+    /// the side without the keyboard of a second view of it (M29).
+    parked: bool,
 }
 
 impl<'a> Editor<'a> {
@@ -145,6 +151,8 @@ impl<'a> Editor<'a> {
             line_changes: &[],
             completion: None,
             wrap: false,
+            follows: true,
+            parked: false,
         }
     }
 
@@ -233,6 +241,29 @@ impl<'a> Editor<'a> {
     pub fn wrap(mut self, wrap: bool) -> Self {
         self.wrap = wrap;
         self
+    }
+
+    /// Whether the view scrolls to the cursor when the document changes;
+    /// the side of a second view without the keyboard stays where it is.
+    pub fn follows(mut self, follows: bool) -> Self {
+        self.follows = follows;
+        self
+    }
+
+    /// Shows the parked cursors of the document (see
+    /// [`Document::parked_selections`]) instead of the live ones.
+    pub fn parked(mut self, parked: bool) -> Self {
+        self.parked = parked;
+        self
+    }
+
+    /// The cursors this editor shows: the parked ones on the side of a
+    /// second view without the keyboard, else the live ones.
+    fn shown_selections<'d>(&self, document: &'d Document) -> &'d Selections {
+        match document.parked_selections() {
+            Some(parked) if self.parked => parked,
+            _ => document.selections(),
+        }
     }
 
     /// Words to complete the word at the cursor, in a list below it.
@@ -430,7 +461,8 @@ impl Editor<'_> {
             // A bar opened over the cursor line scrolls the text (DESIGN.md).
             let inset_changed = view.follow_inset(geometry);
             let zoomed = view.follow_zoom(document, geometry);
-            if view.take_revision(document) || inset_changed {
+            let changed = view.take_revision(document) && self.follows;
+            if changed || inset_changed {
                 view.reveal_cursor(document, geometry, self.theme);
                 view.clamp(document, geometry);
             } else if zoomed {
@@ -468,7 +500,8 @@ impl Editor<'_> {
             });
         }
         view.note_drawn(geometry);
-        if view.take_revision(document) || shift.is_some() {
+        let changed = view.take_revision(document) && self.follows;
+        if changed || shift.is_some() {
             self.with_rows(state, document, geometry, |rows| {
                 view.reveal_row(document, geometry, rows);
             });

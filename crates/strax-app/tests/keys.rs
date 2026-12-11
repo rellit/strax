@@ -405,6 +405,18 @@ fn ctrl_k_then_ctrl_d_skips_an_occurrence() {
 }
 
 #[test]
+fn ctrl_1_and_ctrl_2_move_the_keyboard_between_the_sides() {
+    assert_eq!(
+        action(&shortcut('1'), 20),
+        Some(Action::FocusSide { right: false })
+    );
+    assert_eq!(
+        action(&shortcut('2'), 20),
+        Some(Action::FocusSide { right: true })
+    );
+}
+
+#[test]
 fn ctrl_k_chords_fold_and_unfold() {
     let prefix = chord_prefix(&shortcut('k')).expect("Ctrl+K starts a chord");
     let cases = [

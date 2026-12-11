@@ -45,6 +45,7 @@ pub enum Icon {
     BlockComment,
     FoldAll,
     UnfoldAll,
+    SplitView,
     Compare,
     /// A commit on a line: the last Git commit.
     Commit,
@@ -97,7 +98,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 68] = [
+    pub const ALL: [Icon; 69] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -131,6 +132,7 @@ impl Icon {
         Icon::BlockComment,
         Icon::FoldAll,
         Icon::UnfoldAll,
+        Icon::SplitView,
         Icon::Compare,
         Icon::CompareTabs,
         Icon::RemoveDuplicates,
@@ -226,6 +228,7 @@ impl Icon {
             Icon::BlockComment => "M7 5L3 19 M21 5l-4 14 M12 8v8 M8.5 10l7 4 M15.5 10l-7 4",
             Icon::FoldAll => "M4 12h16 M8 3l4 4 4-4 M8 21l4-4 4 4",
             Icon::UnfoldAll => "M4 12h16 M8 7l4-4 4 4 M8 17l4 4 4-4",
+            Icon::SplitView => "M4 5h16v14H4z M12 5v14",
             Icon::Compare => "M3 4h7v16H3z M14 4h7v16h-7z M5.5 9h2 M5.5 13h2 M16.5 9h2 M16.5 13h2",
             Icon::Commit => "M3 12h5.5 M15.5 12H21 M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z",
             Icon::CompareTabs => {

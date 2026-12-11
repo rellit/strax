@@ -130,6 +130,9 @@ pub enum Action {
     /// Alt+Right and Alt+Left in a comparison: the difference at the cursor
     /// is taken over to the right or left side.
     TakeBlock { to_right: bool },
+    /// Ctrl+1 and Ctrl+2: the keyboard to the left or right side of the
+    /// split view; Ctrl+2 opens it (GOAL.md, M29).
+    FocusSide { right: bool },
 }
 
 /// The action for a key press. `page_lines` is how many lines Page Up and
@@ -305,6 +308,8 @@ fn shortcut_action(latin: Option<char>, shift: bool) -> Option<Action> {
         ('w', false) => Action::CloseTab,
         ('t', true) => Action::ReopenClosedTab,
         (',', false) => Action::OpenSettings,
+        ('1', false) => Action::FocusSide { right: false },
+        ('2', false) => Action::FocusSide { right: true },
         ('z', true) | ('y', false) => Action::Edit(Command::Redo),
         ('z', false) => Action::Edit(Command::Undo),
         // Plus is Shift+= on US layouts and a key of its own elsewhere.

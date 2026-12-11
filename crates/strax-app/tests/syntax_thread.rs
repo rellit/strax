@@ -103,11 +103,46 @@ fn showing_other_lines_brings_their_spans() {
     assert_eq!(parsed(&receiver).highlights.first_line, 0);
     assert!(thread.send(Request::Show {
         key: 3,
-        lines: 300..320
+        lines: 300..320,
+        also: None,
     }));
     let parsed = parsed(&receiver);
     assert!(parsed.highlights.first_line <= 300);
     assert!(parsed.highlights.first_line + parsed.highlights.lines.len() >= 320);
+}
+
+#[test]
+fn a_second_view_far_away_gets_spans_of_its_own() {
+    let (thread, receiver) = start();
+    let text = "[\n".to_string() + &"1,\n".repeat(500) + "2]\n";
+    open(&thread, 5, Language::Json, &text);
+    parsed(&receiver);
+    assert!(thread.send(Request::Show {
+        key: 5,
+        lines: 0..20,
+        also: Some(400..420),
+    }));
+    let highlights = parsed(&receiver).highlights;
+    assert_eq!(highlights.first_line, 0);
+    let (first, lines) = highlights.also.expect("a second stretch");
+    assert!(first <= 400 && first + lines.len() >= 420);
+}
+
+#[test]
+fn a_second_view_close_by_widens_the_one_stretch() {
+    let (thread, receiver) = start();
+    let text = "[\n".to_string() + &"1,\n".repeat(500) + "2]\n";
+    open(&thread, 6, Language::Json, &text);
+    parsed(&receiver);
+    assert!(thread.send(Request::Show {
+        key: 6,
+        lines: 100..120,
+        also: Some(130..150),
+    }));
+    let highlights = parsed(&receiver).highlights;
+    assert!(highlights.also.is_none());
+    assert!(highlights.first_line <= 100);
+    assert!(highlights.first_line + highlights.lines.len() >= 150);
 }
 
 #[test]

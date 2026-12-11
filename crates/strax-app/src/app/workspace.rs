@@ -25,6 +25,7 @@ use super::git::TabGit;
 use super::hex::ByteFind;
 use super::settings_dialog::SettingsDialog;
 use super::sftp::Sending;
+use super::split::Split;
 use super::syntax::TabSyntax;
 use super::window_frame::WindowFrame;
 use crate::editor::ViewState;
@@ -382,6 +383,8 @@ pub struct Window {
     pub chrome: Chrome,
     /// The title bar's window buttons and the edges.
     pub frame: WindowFrame,
+    /// The second view beside the active tab (GOAL.md, M29).
+    pub split: Option<Split>,
 }
 
 impl Window {

@@ -3,7 +3,7 @@
 //! bar at the bottom, and a dialog over everything when a question is open.
 //! With the tabs left or right, a column beside the text replaces the bar.
 
-use iced::widget::{Column, Row, Space, Stack, column, container, text};
+use iced::widget::{Column, Row, Space, Stack, column, container, row, text};
 use iced::{Element, Font, Length, window};
 
 use strax_core::TabPosition;
@@ -13,8 +13,9 @@ use super::find_in_files::FindView;
 use super::folder_view::{Focus, FolderEvent};
 use super::hex;
 use super::look::{self, Look};
+use super::split::Split;
 use super::window_frame;
-use super::workspace::{Content, Tab};
+use super::workspace::{Content, Tab, Window};
 use super::{App, Message, WindowEvent};
 use crate::editor::{CompletionMarks, Editor};
 use crate::focus_area::FocusArea;
@@ -80,7 +81,13 @@ impl App {
             Some((Content::Compare(comparison), None)) => {
                 self.compare_view(id, window, comparison, interactive, look)
             }
-            _ => Element::from(editor).map(WindowEvent::Editor),
+            _ => {
+                let editor = Element::from(editor).map(WindowEvent::Editor);
+                match self.other_editor(window, search, interactive, inset, look) {
+                    Some(other) => split_sides(editor, other, window, look),
+                    None => editor,
+                }
+            }
         };
         // While the file tree or find in files has the keyboard, the text
         // gets no keys; a click into it takes the keyboard back.
@@ -247,5 +254,68 @@ impl App {
     pub(super) fn chrome_look(&self) -> Look {
         let shadows = !self.remote() && !self.software;
         Look::new(&self.theme.source, self.interface_font(), shadows)
+    }
+}
+
+impl App {
+    /// The side of the split view without the keyboard (GOAL.md, M29):
+    /// the same document at another place with its parked cursors, or
+    /// another tab. `None` without a split, or when the other tab shows
+    /// no text (a comparison, the hex editor).
+    fn other_editor<'a>(
+        &'a self,
+        window: &'a Window,
+        search: Option<&'a SearchBar>,
+        interactive: bool,
+        inset: f32,
+        look: Look,
+    ) -> Option<Element<'a, WindowEvent>> {
+        let (tab, view) = window.other_side()?;
+        if tab.hex.is_some() || matches!(tab.content, Content::Compare(_)) {
+            return None;
+        }
+        let same = window.split.as_ref().is_some_and(Split::same);
+        let notice = match &tab.content {
+            Content::Unavailable(reason) => Some(reason.reason.as_str()),
+            _ => tab.notice.as_deref(),
+        };
+        let editor = Editor::new(tab.document(), view, notice, &self.theme)
+            .interactive(interactive)
+            .focused(false)
+            .follows(false)
+            .parked(same)
+            .invisibles(self.invisibles())
+            .line_endings(self.settings.show_line_endings)
+            .wrap(self.settings.word_wrap)
+            .remote(self.remote())
+            .shadow(look.popup_shadow())
+            .highlights(tab.syntax.highlights.as_ref())
+            .line_changes(tab.git.changes())
+            .find(search.and_then(SearchBar::find_marks))
+            .top_inset(inset);
+        Some(Element::from(editor).map(WindowEvent::OtherEditor))
+    }
+}
+
+/// Both sides of the split view with a line between them; the active tab
+/// on its side.
+fn split_sides<'a>(
+    active: Element<'a, WindowEvent>,
+    other: Element<'a, WindowEvent>,
+    window: &Window,
+    look: Look,
+) -> Element<'a, WindowEvent> {
+    let line = container(Space::new())
+        .width(1)
+        .height(Length::Fill)
+        .style(move |_| look.fill(look.border));
+    let active_right = window
+        .split
+        .as_ref()
+        .is_some_and(|split| split.active_right);
+    if active_right {
+        row![other, line, active].into()
+    } else {
+        row![active, line, other].into()
     }
 }

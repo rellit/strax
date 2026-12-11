@@ -31,6 +31,8 @@ pub struct TabSyntax {
     revision: u64,
     /// The lines the editor shows.
     visible: Range<usize>,
+    /// The lines a second view of the tab shows (GOAL.md, M29).
+    also: Option<Range<usize>>,
     /// The latest spans; the editor draws them, mapped to newer text.
     pub highlights: Option<Highlights>,
 }
@@ -106,17 +108,94 @@ impl App {
         id: window::Id,
         lines: Range<usize>,
     ) -> Task<Message> {
+        let thread = self.syntax.thread.as_ref();
         let Some(tab) = self
-            .window_mut(id)
-            .and_then(|window| window.tabs.active_mut())
+            .windows
+            .iter_mut()
+            .find(|(window, _)| *window == id)
+            .and_then(|(_, window)| window.tabs.active_mut())
         else {
             return Task::none();
         };
         tab.syntax.visible = lines.clone();
-        if let (Some(key), Some(thread)) = (tab.syntax.key, &self.syntax.thread) {
-            thread.send(Request::Show { key, lines });
+        if let (Some(key), Some(thread)) = (tab.syntax.key, thread) {
+            thread.send(Request::Show {
+                key,
+                lines,
+                also: tab.syntax.also.clone(),
+            });
         }
         Task::none()
+    }
+
+    /// The second view shows `lines` of the active tab `tab` at another
+    /// place (`None`: no longer): colours for both places (GOAL.md, M29).
+    pub(super) fn show_also_lines(
+        &mut self,
+        id: window::Id,
+        tab: TabId,
+        lines: Option<Range<usize>>,
+    ) {
+        let thread = self.syntax.thread.as_ref();
+        let Some(tab) = self
+            .windows
+            .iter_mut()
+            .find(|(window, _)| *window == id)
+            .and_then(|(_, window)| window.tabs.get_mut(tab))
+        else {
+            return;
+        };
+        if tab.syntax.also == lines {
+            return;
+        }
+        tab.syntax.also = lines.clone();
+        if let (Some(key), Some(thread)) = (tab.syntax.key, thread) {
+            thread.send(Request::Show {
+                key,
+                lines: tab.syntax.visible.clone(),
+                also: lines,
+            });
+        }
+    }
+
+    /// The second view shows `lines` of tab `tab`, not the active one.
+    pub(super) fn show_lines_of(&mut self, id: window::Id, tab: TabId, lines: Range<usize>) {
+        let thread = self.syntax.thread.as_ref();
+        let Some(tab) = self
+            .windows
+            .iter_mut()
+            .find(|(window, _)| *window == id)
+            .and_then(|(_, window)| window.tabs.get_mut(tab))
+        else {
+            return;
+        };
+        tab.syntax.visible = lines.clone();
+        tab.syntax.also = None;
+        if let (Some(key), Some(thread)) = (tab.syntax.key, thread) {
+            thread.send(Request::Show {
+                key,
+                lines,
+                also: None,
+            });
+        }
+    }
+
+    /// No second place in the tabs of window `id` any more: the colours
+    /// follow the first one only. The views report their lines again.
+    pub(super) fn forget_also_lines(&mut self, id: window::Id) {
+        let tabs: Vec<TabId> = self
+            .window(id)
+            .map(|window| {
+                let with_also = window
+                    .tabs
+                    .iter()
+                    .filter(|(_, tab)| tab.syntax.also.is_some());
+                with_also.map(|(tab, _)| tab).collect()
+            })
+            .unwrap_or_default();
+        for tab in tabs {
+            self.show_also_lines(id, tab, None);
+        }
     }
 
     /// A side of a comparison shows `lines` of tab `id`, a tab of any
@@ -134,7 +213,11 @@ impl App {
         tab.view.forget_visible();
         tab.syntax.visible = lines.clone();
         if let (Some(key), Some(thread)) = (tab.syntax.key, thread) {
-            thread.send(Request::Show { key, lines });
+            thread.send(Request::Show {
+                key,
+                lines,
+                also: tab.syntax.also.clone(),
+            });
         }
     }
 

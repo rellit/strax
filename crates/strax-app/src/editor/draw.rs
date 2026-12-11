@@ -101,7 +101,8 @@ impl Editor<'_> {
         let scroll_x = self.view.scroll_x();
         let visible = geometry.visible_lines(scroll_y, document.len_lines());
         let chars = document.line_to_char(visible.start)..document.line_to_char(visible.end);
-        let selections = document.selections().touching(chars);
+        let shown = self.shown_selections(document);
+        let selections = shown.touching(chars);
         let mut cache = state.cache.borrow_mut();
         let source = LineSource {
             document,
@@ -119,7 +120,7 @@ impl Editor<'_> {
         } else {
             cache.prepare_signs(&super::fold_marks::SIGNS, theme);
         }
-        let bracket = bracket_pair(&mut cache, document);
+        let bracket = bracket_pair(&mut cache, document, shown.primary().head);
         let frame = Frame {
             document,
             theme,
@@ -128,6 +129,7 @@ impl Editor<'_> {
             scroll_y,
             scroll_x,
             visible,
+            cursor_line: document.char_to_line_col(shown.primary().head).0,
         };
         let selection_color = if state.window_focused && self.focused {
             theme.selection
@@ -144,7 +146,7 @@ impl Editor<'_> {
             frame.compare_inline(renderer, marks);
         }
         frame.selections(renderer, selections, selection_color);
-        frame.find_matches(renderer, document.selections().primary());
+        frame.find_matches(renderer, shown.primary());
         frame.brackets(renderer, bracket);
         frame.boxes(renderer);
         let carets = self.caret_visible(state, now);
@@ -319,12 +321,16 @@ fn tooltip_text<T>(content: T, theme: &EditorTheme) -> text::Text<T> {
 
 /// The bracket matching the one at the primary cursor, worked out once per
 /// document and revision.
-pub(super) fn bracket_pair(cache: &mut Cache, document: &Document) -> Option<(usize, usize)> {
-    let revision = (document.identity(), document.revision());
+pub(super) fn bracket_pair(
+    cache: &mut Cache,
+    document: &Document,
+    head: usize,
+) -> Option<(usize, usize)> {
+    let revision = (document.identity(), document.revision(), head);
     match cache.bracket {
         Some((seen, pair)) if seen == revision => pair,
         _ => {
-            let pair = document.bracket_pair(document.selections().primary().head);
+            let pair = document.bracket_pair(head);
             cache.bracket = Some((revision, pair));
             pair
         }
@@ -340,6 +346,8 @@ pub(super) struct Frame<'a> {
     pub scroll_y: f64,
     pub scroll_x: f32,
     pub visible: Range<usize>,
+    /// The line of the primary cursor this editor shows.
+    pub cursor_line: usize,
 }
 
 impl Frame<'_> {
@@ -431,7 +439,7 @@ impl Frame<'_> {
     }
 
     fn current_line(&self, renderer: &mut iced::Renderer) {
-        let (line, _) = self.document.cursor_line_col();
+        let line = self.cursor_line;
         if self.visible.contains(&line) {
             let bounds = self.geometry.bounds;
             let rows = self.geometry.wrapped(line).map_or(1, WrappedLine::rows);
@@ -699,7 +707,7 @@ impl Frame<'_> {
 
     /// Line numbers, lines and their labels.
     fn text(&self, renderer: &mut iced::Renderer) {
-        let (cursor_line, _) = self.document.cursor_line_col();
+        let cursor_line = self.cursor_line;
         for index in self.visible.clone() {
             let top = self.geometry.line_top(index, self.scroll_y);
             if let Some(number) = self.cache.numbers.get(&index) {

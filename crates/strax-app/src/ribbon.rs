@@ -136,6 +136,7 @@ pub enum UiAction {
     ToggleLineComment,
     FoldAll,
     UnfoldAll,
+    SplitView,
     ToggleBlockComment,
     // Tools
     CompareWithFile,
@@ -977,6 +978,14 @@ pub const MENU: &[Option<Item>] = &[
         "Follows the file as it grows on disk, like tail -f: new lines appear at the end, the tab is read-only meanwhile.",
     )),
     None,
+    Some(small(
+        UiAction::SplitView,
+        "Split view",
+        Icon::SplitView,
+        "I",
+        Some(Shortcut::command("2")),
+        "Shows a second view beside the text: the same file at another place, or another tab from the tab menu. Ctrl+1 and Ctrl+2 move the keyboard between them.",
+    )),
     Some(small(
         UiAction::NewWindow,
         "New window",
