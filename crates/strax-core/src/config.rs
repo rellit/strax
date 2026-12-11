@@ -240,6 +240,42 @@ impl<'a, 'r> Table<'a, 'r> {
         Some(strings)
     }
 
+    /// An array of whole numbers within `range`; other items are skipped
+    /// with a warning.
+    pub fn integers(
+        &mut self,
+        key: &str,
+        range: std::ops::RangeInclusive<i64>,
+    ) -> Option<Vec<i64>> {
+        let value = self.value(key)?;
+        let Some(array) = value.get_ref().as_array() else {
+            self.wrong_type(key, "a list of whole numbers");
+            return None;
+        };
+        let mut numbers = Vec::new();
+        for item in array.iter() {
+            let number = match item.get_ref() {
+                DeValue::Integer(integer) => {
+                    i64::from_str_radix(&integer.as_str().replace('_', ""), integer.radix()).ok()
+                }
+                _ => None,
+            };
+            match number {
+                Some(number) if range.contains(&number) => numbers.push(number),
+                _ => {
+                    let message = format!(
+                        "'{}' may only contain whole numbers from {} to {}",
+                        self.key_name(key),
+                        range.start(),
+                        range.end()
+                    );
+                    self.reader.warn(item.span().start, message);
+                }
+            }
+        }
+        Some(numbers)
+    }
+
     /// A sub-table, or `None` (with a warning if `key` is not a table).
     pub fn table<'s>(&'s mut self, key: &str) -> Option<Table<'a, 's>> {
         let value = self.value(key)?;

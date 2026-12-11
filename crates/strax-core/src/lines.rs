@@ -241,7 +241,7 @@ impl Document {
 
     /// Deleting the lines `first..=last` with their line endings; at the end
     /// of the document the line ending before them goes instead.
-    fn lines_deletion(&self, first: usize, last: usize) -> Change {
+    pub(crate) fn lines_deletion(&self, first: usize, last: usize) -> Change {
         let start = self.text.line_to_char(first);
         if self.line(last).ending.is_some() {
             return Change::delete(start, self.text.line_to_char(last + 1));
@@ -335,7 +335,7 @@ impl Document {
 }
 
 /// Consecutive lines grouped into (first, last) runs.
-fn runs_of(lines: &[usize]) -> Vec<(usize, usize)> {
+pub(crate) fn runs_of(lines: &[usize]) -> Vec<(usize, usize)> {
     let mut runs: Vec<(usize, usize)> = Vec::new();
     for &line in lines {
         match runs.last_mut() {

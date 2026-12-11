@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -90,6 +91,8 @@ pub struct Document {
     snapshot: RefCell<Option<(u64, Arc<str>)>>,
     /// No command changes the text; see [`Document::set_read_only`].
     pub(crate) read_only: bool,
+    /// Bookmarked lines; they move with the text (`bookmarks.rs`).
+    pub(crate) bookmarks: BTreeSet<usize>,
 }
 
 impl Default for Document {
@@ -156,6 +159,7 @@ impl Document {
             syntax_tree: None,
             snapshot: RefCell::new(None),
             read_only: false,
+            bookmarks: BTreeSet::new(),
         }
     }
 
@@ -391,6 +395,15 @@ impl Document {
             Command::RemoveEmptyLines => self.remove_empty_lines(),
             Command::Transform(transform) => self.transform(transform).unwrap_or(false),
             Command::InsertNumbers(sequence) => self.insert_numbers(&sequence),
+            Command::ToggleBookmark => self.toggle_bookmarks(),
+            Command::ToggleBookmarkOn(line) => self.toggle_bookmark_on(line),
+            Command::NextBookmark => self.go_to_bookmark(true),
+            Command::PreviousBookmark => self.go_to_bookmark(false),
+            Command::BookmarkMatches(query) => self.bookmark_matches(&query),
+            Command::InvertBookmarks => self.invert_bookmarks(),
+            Command::ClearBookmarks => self.clear_bookmarks(),
+            Command::DeleteBookmarkedLines => self.delete_lines_by_bookmark(true),
+            Command::DeleteUnbookmarkedLines => self.delete_lines_by_bookmark(false),
         };
         if changed {
             self.revision += 1;

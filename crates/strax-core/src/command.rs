@@ -126,6 +126,24 @@ pub enum Command {
     /// Replaces every selection with the next number of a sequence, in
     /// the order of the text (the column editor of Notepad++).
     InsertNumbers(NumberSequence),
+    /// Bookmark the line of every cursor, or remove its bookmark (Ctrl+F2).
+    ToggleBookmark,
+    /// Bookmark one line or remove its bookmark (a click beside its number).
+    ToggleBookmarkOn(usize),
+    /// A cursor at the next bookmarked line, wrapping around (F2).
+    NextBookmark,
+    /// A cursor at the bookmarked line before, wrapping around (Shift+F2).
+    PreviousBookmark,
+    /// Bookmark every line on which a match starts.
+    BookmarkMatches(SearchQuery),
+    /// Bookmark the lines without a bookmark and remove the others.
+    InvertBookmarks,
+    /// Remove every bookmark.
+    ClearBookmarks,
+    /// Delete the bookmarked lines as one undo step.
+    DeleteBookmarkedLines,
+    /// Delete every line without a bookmark as one undo step.
+    DeleteUnbookmarkedLines,
 }
 
 /// Cursor movements.
@@ -194,6 +212,13 @@ impl Command {
                 | Command::SingleCursor
                 | Command::FindNext(_)
                 | Command::FindPrevious(_)
+                | Command::ToggleBookmark
+                | Command::ToggleBookmarkOn(_)
+                | Command::NextBookmark
+                | Command::PreviousBookmark
+                | Command::BookmarkMatches(_)
+                | Command::InvertBookmarks
+                | Command::ClearBookmarks
         )
     }
 }

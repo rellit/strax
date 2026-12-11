@@ -144,6 +144,8 @@ impl Document {
         // The file on disk changed, or the hex editor saved it: the text
         // follows it, also when the user may not change it.
         let read_only = std::mem::replace(&mut self.read_only, false);
+        // One change replaces everything; the bookmarks keep their lines.
+        let bookmarks = std::mem::take(&mut self.bookmarks);
         self.transact_with_meta(
             EditKind::Other,
             false,
@@ -155,6 +157,7 @@ impl Document {
             meta,
         );
         self.read_only = read_only;
+        self.set_bookmarks(bookmarks);
         true
     }
 

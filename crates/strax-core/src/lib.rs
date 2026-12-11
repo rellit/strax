@@ -4,6 +4,7 @@
 //! sends [`Command`]s and asks a [`Document`] only for the visible lines.
 
 mod autoclose;
+mod bookmarks;
 mod brackets;
 mod byte_edits;
 mod byte_search;
