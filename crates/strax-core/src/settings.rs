@@ -113,6 +113,9 @@ pub struct Settings {
     /// Wrap long lines at the width of the window (View › Show › Wrap
     /// lines, GOAL.md, M27).
     pub word_wrap: bool,
+    /// Show the document map at the right edge of the text (Language ›
+    /// Overview › Document map, GOAL.md, M30).
+    pub document_map: bool,
     pub auto_close: bool,
     pub auto_close_tags: bool,
     /// Offer words of the document while typing (GOAL.md, M26).
@@ -153,6 +156,7 @@ impl Default for Settings {
             show_invisibles: Invisibles::Selection,
             show_line_endings: false,
             word_wrap: false,
+            document_map: false,
             auto_close: true,
             auto_close_tags: true,
             word_completion: true,
@@ -182,6 +186,7 @@ const KEYS: &[&str] = &[
     "show_invisibles",
     "show_line_endings",
     "word_wrap",
+    "document_map",
     "auto_close",
     "auto_close_tags",
     "word_completion",
@@ -234,6 +239,9 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 
 # Wrap long lines at the width of the window, at spaces.
 # word_wrap = false
+
+# Show the whole file small at the right edge of the text.
+# document_map = false
 
 # Close brackets, quotes and tags automatically.
 # auto_close = true
@@ -344,6 +352,7 @@ impl Settings {
         }
         read_bool(table, "show_line_endings", &mut self.show_line_endings);
         read_bool(table, "word_wrap", &mut self.word_wrap);
+        read_bool(table, "document_map", &mut self.document_map);
         read_bool(table, "auto_close", &mut self.auto_close);
         read_bool(table, "auto_close_tags", &mut self.auto_close_tags);
         read_bool(table, "word_completion", &mut self.word_completion);
