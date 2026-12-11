@@ -352,7 +352,7 @@ impl App {
                     separator(look),
                 ];
                 let mut languages: Vec<Language> = Language::ALL.to_vec();
-                languages.sort_by_key(|language| language.name());
+                languages.sort_by_key(|language| language.name().to_lowercase());
                 entries.extend(languages.into_iter().map(|language| {
                     Entry::new(language.name(), choose(UiEvent::Language(Some(language))))
                         .checked(current == Some(language))
