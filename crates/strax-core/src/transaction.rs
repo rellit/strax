@@ -185,6 +185,9 @@ impl Document {
             (start_line, end_line, self.text.len_lines(), pushed)
         });
         self.splice_text(at, removed_len, removed, inserted);
+        if self.parked.is_some() {
+            self.move_parked(at, removed_len, inserted.chars().count());
+        }
         if let Some((start_line, end_line, lines_before, pushed)) = marks_before {
             let delta = self.text.len_lines() as isize - lines_before as isize;
             if !self.bookmarks.is_empty() {

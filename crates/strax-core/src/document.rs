@@ -98,6 +98,8 @@ pub struct Document {
     /// The lines the folds hide, for the text revision, language, tab
     /// width and folds they were worked out for: every command asks.
     pub(crate) hidden: RefCell<Option<crate::folding::HiddenLines>>,
+    /// The cursors of a second view of this document (`parked.rs`).
+    pub(crate) parked: Option<Selections>,
 }
 
 impl Default for Document {
@@ -167,6 +169,7 @@ impl Document {
             bookmarks: BTreeSet::new(),
             folds: BTreeSet::new(),
             hidden: RefCell::new(None),
+            parked: None,
         }
     }
 

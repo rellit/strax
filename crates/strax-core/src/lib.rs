@@ -41,6 +41,7 @@ mod macros;
 mod markup;
 mod motion;
 mod number_sequence;
+mod parked;
 mod recovery;
 mod reload;
 mod search;
