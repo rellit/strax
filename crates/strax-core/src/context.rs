@@ -3,6 +3,8 @@
 //! line, and for markup a scan of the text before the position. The scan is
 //! good enough for typing rules; the tree gives the exact answer.
 
+use ropey::Rope;
+
 use crate::document::Document;
 use crate::language::{Context, Language, Scope};
 use crate::markup::{self, WINDOW};
@@ -15,6 +17,18 @@ impl Document {
     /// line; once the text changes, the scan is used until the next tree.
     pub fn set_syntax_tree(&mut self, tree: SyntaxTree, text_revision: u64) {
         self.syntax_tree = Some((tree, text_revision));
+    }
+
+    /// The syntax tree with the text it was parsed from, if it belongs to
+    /// the current text: for work on the whole tree off the UI thread, such
+    /// as finding the definitions. Both are cheap copies.
+    pub fn current_syntax(&self) -> Option<(SyntaxTree, Rope)> {
+        match &self.syntax_tree {
+            Some((tree, revision)) if *revision == self.text_revision && !tree.is_empty() => {
+                Some((tree.clone(), self.text.clone()))
+            }
+            _ => None,
+        }
     }
 
     /// The language and scope at a char position, for typing rules: from

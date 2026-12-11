@@ -379,3 +379,36 @@ Der übersetzte Code ist langsamer: ein vollständiger Parse dauert bis gut ein 
 
 **Bewertung:** Das erste Öffnen ist zwei- bis fünfmal schneller und braucht ein Drittel bis ein Viertel des Speichers; Tippen ist unverändert. Das Ziel „RAM < 60 MB mit einer Datei“ bleibt für SQL knapp gefährdet (49 MB allein für die Syntax), für Markdown, HTML und C# ist es mit Winch wieder erreichbar; gemessen wird es in M15 mit der ganzen App.
 
+## Definitionen für die Funktionsliste (M30, 11. Dezember 2026)
+
+`SyntaxTree::definitions` auf dem schon geparsten Baum, mit den WebAssembly-Grammatiken aus `cargo xtask build-grammars` (Abfragen `tags.scm`), Median aus 5 Läufen, AMD Ryzen 7 5800X, Linux, Release:
+
+```text
+STRAX_GRAMMARS=target/grammars cargo run --release -p strax-core --example syntax_bench -- --definitions
+```
+
+| Sprache | Definitionen in 100 KB | Zeit (ms) | Definitionen in 1 MiB | Zeit (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Shell | 354 | 3.70 | 3586 | 41.45 |
+| C | 303 | 4.68 | 3072 | 50.86 |
+| C++ | 1076 | 5.13 | 10928 | 55.11 |
+| C# | 436 | 4.81 | 4442 | 55.01 |
+| CSS | 0 | 0.00 | 0 | 0.00 |
+| Go | 344 | 5.14 | 3491 | 56.18 |
+| HTML | 0 | 1.52 | 0 | 15.93 |
+| Java | 560 | 3.80 | 5670 | 41.01 |
+| JavaScript | 239 | 6.03 | 2423 | 65.82 |
+| JSON | 0 | 0.00 | 0 | 0.00 |
+| Markdown | 455 | 5.83 | 4573 | 69.20 |
+| PHP | 332 | 5.97 | 3360 | 70.00 |
+| Python | 912 | 5.41 | 9228 | 60.38 |
+| Ruby | 1350 | 8.15 | 13647 | 89.98 |
+| Rust | 197 | 4.96 | 2013 | 53.18 |
+| SQL | 0 | 0.00 | 0 | 0.00 |
+| TOML | 0 | 0.00 | 0 | 0.00 |
+| TypeScript | 1074 | 6.54 | 10845 | 69.79 |
+| TSX | 320 | 5.78 | 3230 | 64.05 |
+| XML | 0 | 0.00 | 0 | 0.00 |
+| YAML | 0 | 0.00 | 0 | 0.00 |
+
+Sprachen ohne `tags.scm` (CSS, JSON, SQL, TOML, XML, YAML) haben keine Definitionen; HTML findet die Funktionen in `<script>` (die Probe hat keine). Die Zeit wächst linear mit der Größe; über 1 MiB gibt es keinen Baum. Gerechnet wird auf einem eigenen Thread, wenn die Liste aufgeht: die Oberfläche wartet nicht darauf.

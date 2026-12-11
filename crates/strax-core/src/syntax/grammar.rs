@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use tree_sitter::{Query, QueryError, QueryErrorKind};
 
+use super::definitions::Tags;
 use super::highlight::{CaptureEffect, capture_effect};
 use super::registry::GrammarError;
 use crate::language::Language;
@@ -24,6 +25,7 @@ pub(crate) struct GrammarParts<'a> {
     pub ts_language: tree_sitter::Language,
     pub highlights: QuerySource<'a>,
     pub injections: Option<QuerySource<'a>>,
+    pub tags: Option<QuerySource<'a>>,
 }
 
 /// A grammar with its compiled queries.
@@ -41,6 +43,8 @@ pub(crate) struct GrammarConfig {
     /// How specific each pattern of `highlights` is, by pattern index.
     pub pattern_specificity: Vec<u32>,
     pub injections: Option<Injections>,
+    /// The definitions query, for the function list.
+    pub tags: Option<Tags>,
 }
 
 impl GrammarConfig {
@@ -69,6 +73,10 @@ impl GrammarConfig {
             Some(source) => Some(Injections::build(&parts.ts_language, &source, resolve)?),
             None => None,
         };
+        let tags = match parts.tags {
+            Some(source) => Some(Tags::build(&parts.ts_language, &source)?),
+            None => None,
+        };
         Ok(GrammarConfig {
             serial: parts.serial,
             language: parts.language,
@@ -77,6 +85,7 @@ impl GrammarConfig {
             capture_effects,
             pattern_specificity,
             injections,
+            tags,
         })
     }
 
@@ -158,7 +167,7 @@ impl Injections {
 }
 
 /// A query that does not compile, with its file and position.
-fn query_error(path: &Path, error: &QueryError) -> GrammarError {
+pub(crate) fn query_error(path: &Path, error: &QueryError) -> GrammarError {
     let kind = match error.kind {
         QueryErrorKind::Syntax => "invalid syntax: ",
         QueryErrorKind::NodeType => "invalid node type ",

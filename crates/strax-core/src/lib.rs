@@ -99,8 +99,8 @@ pub use settings::{
 };
 pub use ssh_path::{SshPath, SshPathError, sftp_argument, sftp_failure};
 pub use syntax::{
-    GrammarError, Grammars, Highlight, HighlightSpan, NativeGrammar, Syntax, SyntaxError,
-    SyntaxParser, SyntaxTree, TextChange,
+    Definition, DefinitionKind, GrammarError, Grammars, Highlight, HighlightSpan, NativeGrammar,
+    Syntax, SyntaxError, SyntaxParser, SyntaxTree, TextChange,
 };
 pub use text_changes::TextChanges;
 pub use theme::{

@@ -37,42 +37,67 @@ fn grammar(
         grammar,
         highlights: highlights.join("\n"),
         injections: injections.join("\n"),
+        tags: String::new(),
     }
 }
+
+/// The grammar with the tags queries for the function list, joined like
+/// the highlight queries.
+fn with_tags(mut grammar: NativeGrammar, tags: &[&str]) -> NativeGrammar {
+    grammar.tags = tags.join("\n");
+    grammar
+}
+
+/// Strax's own tags queries for grammars that ship none.
+const MARKDOWN_TAGS_QUERY: &str = include_str!("../../../../grammars/queries/markdown/tags.scm");
+const SHELL_TAGS_QUERY: &str = include_str!("../../../../grammars/queries/shell/tags.scm");
+const RUST_TAGS_QUERY: &str = include_str!("../../../../grammars/queries/rust/tags.scm");
 
 /// All 22 grammars of the 20 grammar crates.
 pub fn native_grammars() -> Vec<NativeGrammar> {
     vec![
-        grammar(
-            "shell",
-            Language::Bash,
-            tree_sitter_bash::LANGUAGE.into(),
-            &[tree_sitter_bash::HIGHLIGHT_QUERY],
-            &[],
+        with_tags(
+            grammar(
+                "shell",
+                Language::Bash,
+                tree_sitter_bash::LANGUAGE.into(),
+                &[tree_sitter_bash::HIGHLIGHT_QUERY],
+                &[],
+            ),
+            &[SHELL_TAGS_QUERY],
         ),
-        grammar(
-            "c",
-            Language::C,
-            tree_sitter_c::LANGUAGE.into(),
-            &[tree_sitter_c::HIGHLIGHT_QUERY],
-            &[],
+        with_tags(
+            grammar(
+                "c",
+                Language::C,
+                tree_sitter_c::LANGUAGE.into(),
+                &[tree_sitter_c::HIGHLIGHT_QUERY],
+                &[],
+            ),
+            &[tree_sitter_c::TAGS_QUERY],
         ),
-        grammar(
-            "cpp",
-            Language::Cpp,
-            tree_sitter_cpp::LANGUAGE.into(),
-            &[
-                tree_sitter_c::HIGHLIGHT_QUERY,
-                tree_sitter_cpp::HIGHLIGHT_QUERY,
-            ],
-            &[],
+        with_tags(
+            grammar(
+                "cpp",
+                Language::Cpp,
+                tree_sitter_cpp::LANGUAGE.into(),
+                &[
+                    tree_sitter_c::HIGHLIGHT_QUERY,
+                    tree_sitter_cpp::HIGHLIGHT_QUERY,
+                ],
+                &[],
+            ),
+            &[tree_sitter_cpp::TAGS_QUERY],
         ),
-        grammar(
-            "csharp",
-            Language::CSharp,
-            tree_sitter_c_sharp::LANGUAGE.into(),
-            &[tree_sitter_c_sharp::HIGHLIGHTS_QUERY],
-            &[],
+        with_tags(
+            grammar(
+                "csharp",
+                Language::CSharp,
+                tree_sitter_c_sharp::LANGUAGE.into(),
+                &[tree_sitter_c_sharp::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_c_sharp::TAGS_QUERY],
         ),
         grammar(
             "css",
@@ -81,12 +106,15 @@ pub fn native_grammars() -> Vec<NativeGrammar> {
             &[tree_sitter_css::HIGHLIGHTS_QUERY],
             &[],
         ),
-        grammar(
-            "go",
-            Language::Go,
-            tree_sitter_go::LANGUAGE.into(),
-            &[tree_sitter_go::HIGHLIGHTS_QUERY],
-            &[],
+        with_tags(
+            grammar(
+                "go",
+                Language::Go,
+                tree_sitter_go::LANGUAGE.into(),
+                &[tree_sitter_go::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_go::TAGS_QUERY],
         ),
         grammar(
             "html",
@@ -95,22 +123,28 @@ pub fn native_grammars() -> Vec<NativeGrammar> {
             &[tree_sitter_html::HIGHLIGHTS_QUERY],
             &[tree_sitter_html::INJECTIONS_QUERY],
         ),
-        grammar(
-            "java",
-            Language::Java,
-            tree_sitter_java::LANGUAGE.into(),
-            &[tree_sitter_java::HIGHLIGHTS_QUERY],
-            &[],
+        with_tags(
+            grammar(
+                "java",
+                Language::Java,
+                tree_sitter_java::LANGUAGE.into(),
+                &[tree_sitter_java::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_java::TAGS_QUERY],
         ),
-        grammar(
-            "javascript",
-            Language::JavaScript,
-            tree_sitter_javascript::LANGUAGE.into(),
-            &[
-                tree_sitter_javascript::HIGHLIGHT_QUERY,
-                tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
-            ],
-            &[],
+        with_tags(
+            grammar(
+                "javascript",
+                Language::JavaScript,
+                tree_sitter_javascript::LANGUAGE.into(),
+                &[
+                    tree_sitter_javascript::HIGHLIGHT_QUERY,
+                    tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
+                ],
+                &[],
+            ),
+            &[tree_sitter_javascript::TAGS_QUERY],
         ),
         grammar(
             "json",
@@ -119,12 +153,15 @@ pub fn native_grammars() -> Vec<NativeGrammar> {
             &[tree_sitter_json::HIGHLIGHTS_QUERY],
             &[],
         ),
-        grammar(
-            "markdown",
-            Language::Markdown,
-            tree_sitter_md::LANGUAGE.into(),
-            &[tree_sitter_md::HIGHLIGHT_QUERY_BLOCK],
-            &[tree_sitter_md::INJECTION_QUERY_BLOCK],
+        with_tags(
+            grammar(
+                "markdown",
+                Language::Markdown,
+                tree_sitter_md::LANGUAGE.into(),
+                &[tree_sitter_md::HIGHLIGHT_QUERY_BLOCK],
+                &[tree_sitter_md::INJECTION_QUERY_BLOCK],
+            ),
+            &[MARKDOWN_TAGS_QUERY],
         ),
         grammar(
             "markdown_inline",
@@ -133,33 +170,45 @@ pub fn native_grammars() -> Vec<NativeGrammar> {
             &[tree_sitter_md::HIGHLIGHT_QUERY_INLINE],
             &[tree_sitter_md::INJECTION_QUERY_INLINE],
         ),
-        grammar(
-            "php",
-            Language::Php,
-            tree_sitter_php::LANGUAGE_PHP.into(),
-            &[tree_sitter_php::HIGHLIGHTS_QUERY],
-            &[tree_sitter_php::INJECTIONS_QUERY, PHP_TEXT_INJECTION_QUERY],
+        with_tags(
+            grammar(
+                "php",
+                Language::Php,
+                tree_sitter_php::LANGUAGE_PHP.into(),
+                &[tree_sitter_php::HIGHLIGHTS_QUERY],
+                &[tree_sitter_php::INJECTIONS_QUERY, PHP_TEXT_INJECTION_QUERY],
+            ),
+            &[tree_sitter_php::TAGS_QUERY],
         ),
-        grammar(
-            "python",
-            Language::Python,
-            tree_sitter_python::LANGUAGE.into(),
-            &[tree_sitter_python::HIGHLIGHTS_QUERY],
-            &[],
+        with_tags(
+            grammar(
+                "python",
+                Language::Python,
+                tree_sitter_python::LANGUAGE.into(),
+                &[tree_sitter_python::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_python::TAGS_QUERY],
         ),
-        grammar(
-            "ruby",
-            Language::Ruby,
-            tree_sitter_ruby::LANGUAGE.into(),
-            &[tree_sitter_ruby::HIGHLIGHTS_QUERY],
-            &[],
+        with_tags(
+            grammar(
+                "ruby",
+                Language::Ruby,
+                tree_sitter_ruby::LANGUAGE.into(),
+                &[tree_sitter_ruby::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_ruby::TAGS_QUERY],
         ),
-        grammar(
-            "rust",
-            Language::Rust,
-            tree_sitter_rust::LANGUAGE.into(),
-            &[tree_sitter_rust::HIGHLIGHTS_QUERY],
-            &[],
+        with_tags(
+            grammar(
+                "rust",
+                Language::Rust,
+                tree_sitter_rust::LANGUAGE.into(),
+                &[tree_sitter_rust::HIGHLIGHTS_QUERY],
+                &[],
+            ),
+            &[tree_sitter_rust::TAGS_QUERY, RUST_TAGS_QUERY],
         ),
         grammar(
             "sql",
@@ -175,26 +224,38 @@ pub fn native_grammars() -> Vec<NativeGrammar> {
             &[tree_sitter_toml_ng::HIGHLIGHTS_QUERY],
             &[],
         ),
-        grammar(
-            "typescript",
-            Language::TypeScript,
-            tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+        with_tags(
+            grammar(
+                "typescript",
+                Language::TypeScript,
+                tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+                &[
+                    tree_sitter_javascript::HIGHLIGHT_QUERY,
+                    tree_sitter_typescript::HIGHLIGHTS_QUERY,
+                ],
+                &[],
+            ),
             &[
-                tree_sitter_javascript::HIGHLIGHT_QUERY,
-                tree_sitter_typescript::HIGHLIGHTS_QUERY,
+                tree_sitter_javascript::TAGS_QUERY,
+                tree_sitter_typescript::TAGS_QUERY,
             ],
-            &[],
         ),
-        grammar(
-            "tsx",
-            Language::Tsx,
-            tree_sitter_typescript::LANGUAGE_TSX.into(),
+        with_tags(
+            grammar(
+                "tsx",
+                Language::Tsx,
+                tree_sitter_typescript::LANGUAGE_TSX.into(),
+                &[
+                    tree_sitter_javascript::HIGHLIGHT_QUERY,
+                    tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
+                    tree_sitter_typescript::HIGHLIGHTS_QUERY,
+                ],
+                &[],
+            ),
             &[
-                tree_sitter_javascript::HIGHLIGHT_QUERY,
-                tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
-                tree_sitter_typescript::HIGHLIGHTS_QUERY,
+                tree_sitter_javascript::TAGS_QUERY,
+                tree_sitter_typescript::TAGS_QUERY,
             ],
-            &[],
         ),
         grammar(
             "xml",

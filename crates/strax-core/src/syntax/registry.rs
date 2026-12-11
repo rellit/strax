@@ -37,6 +37,8 @@ pub struct NativeGrammar {
     pub highlights: String,
     /// The injection query; empty for none.
     pub injections: String,
+    /// The definitions query for the function list; empty for none.
+    pub tags: String,
 }
 
 /// Why a grammar is not available. Paths name the file at fault.
@@ -262,6 +264,10 @@ impl Grammars {
                     text: &native.injections,
                     path: folder::injections_path(dir),
                 }),
+                tags: (!native.tags.is_empty()).then(|| QuerySource {
+                    text: &native.tags,
+                    path: folder::tags_path(dir),
+                }),
             };
             return GrammarConfig::build(parts, |name| self.injection_grammar(name));
         }
@@ -280,6 +286,10 @@ impl Grammars {
             injections: loaded.injections.as_deref().map(|text| QuerySource {
                 text,
                 path: folder::injections_path(&dir),
+            }),
+            tags: loaded.tags.as_deref().map(|text| QuerySource {
+                text,
+                path: folder::tags_path(&dir),
             }),
         };
         GrammarConfig::build(parts, |name| self.injection_grammar(name))

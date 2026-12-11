@@ -7,6 +7,7 @@
 //!           /grammar.toml     exported symbol and Strax language
 //!           /highlights.scm   highlight query
 //!           /injections.scm   injection query, if the grammar has one
+//!           /tags.scm         definitions for the function list, if any
 //!           /LICENSE          the grammar's licence
 //! ```
 //!
@@ -27,7 +28,8 @@ use std::time::Instant;
 use crate::wasm::{ALLOWED_IMPORTS, imports};
 use crate::workspace_root;
 
-/// A query file inside a grammar crate.
+/// A query file inside a grammar crate, or, for [`OWN`], in Strax's
+/// `grammars/` folder.
 struct QueryFile {
     krate: &'static str,
     path: &'static str,
@@ -55,6 +57,8 @@ struct GrammarSpec {
     highlights: &'static [QueryFile],
     /// Only where an embedded language matters for reading or typing.
     injections: &'static [QueryFile],
+    /// The definitions for the function list; joined like `highlights`.
+    tags: &'static [QueryFile],
 }
 
 const BASH: &str = "tree-sitter-bash";
@@ -77,6 +81,10 @@ const TOML: &str = "tree-sitter-toml-ng";
 const TYPESCRIPT: &str = "tree-sitter-typescript";
 const XML: &str = "tree-sitter-xml";
 const YAML: &str = "tree-sitter-yaml";
+/// Not a crate: Strax's own queries in `grammars/`, for grammars that ship
+/// no tags query (MIT, like Strax).
+const OWN: &str = "strax";
+const TAGS: &str = "queries/tags.scm";
 
 const HIGHLIGHTS: &str = "queries/highlights.scm";
 
@@ -96,32 +104,45 @@ const fn plain(
         language,
         highlights,
         injections: &[],
+        tags: &[],
     }
 }
 
 const GRAMMARS: &[GrammarSpec] = &[
-    plain(
-        "shell",
-        BASH,
-        "tree_sitter_bash",
-        "shell",
-        &[query(BASH, HIGHLIGHTS)],
-    ),
-    plain("c", C, "tree_sitter_c", "c", &[query(C, HIGHLIGHTS)]),
-    plain(
-        "cpp",
-        CPP,
-        "tree_sitter_cpp",
-        "cpp",
-        &[query(C, HIGHLIGHTS), query(CPP, HIGHLIGHTS)],
-    ),
-    plain(
-        "csharp",
-        C_SHARP,
-        "tree_sitter_c_sharp",
-        "csharp",
-        &[query(C_SHARP, HIGHLIGHTS)],
-    ),
+    GrammarSpec {
+        tags: &[query(OWN, "queries/shell/tags.scm")],
+        ..plain(
+            "shell",
+            BASH,
+            "tree_sitter_bash",
+            "shell",
+            &[query(BASH, HIGHLIGHTS)],
+        )
+    },
+    GrammarSpec {
+        tags: &[query(C, TAGS)],
+        ..plain("c", C, "tree_sitter_c", "c", &[query(C, HIGHLIGHTS)])
+    },
+    GrammarSpec {
+        tags: &[query(CPP, TAGS)],
+        ..plain(
+            "cpp",
+            CPP,
+            "tree_sitter_cpp",
+            "cpp",
+            &[query(C, HIGHLIGHTS), query(CPP, HIGHLIGHTS)],
+        )
+    },
+    GrammarSpec {
+        tags: &[query(C_SHARP, TAGS)],
+        ..plain(
+            "csharp",
+            C_SHARP,
+            "tree_sitter_c_sharp",
+            "csharp",
+            &[query(C_SHARP, HIGHLIGHTS)],
+        )
+    },
     plain(
         "css",
         CSS,
@@ -129,7 +150,10 @@ const GRAMMARS: &[GrammarSpec] = &[
         "css",
         &[query(CSS, HIGHLIGHTS)],
     ),
-    plain("go", GO, "tree_sitter_go", "go", &[query(GO, HIGHLIGHTS)]),
+    GrammarSpec {
+        tags: &[query(GO, TAGS)],
+        ..plain("go", GO, "tree_sitter_go", "go", &[query(GO, HIGHLIGHTS)])
+    },
     GrammarSpec {
         injections: &[query(HTML, "queries/injections.scm")],
         ..plain(
@@ -140,23 +164,29 @@ const GRAMMARS: &[GrammarSpec] = &[
             &[query(HTML, HIGHLIGHTS)],
         )
     },
-    plain(
-        "java",
-        JAVA,
-        "tree_sitter_java",
-        "java",
-        &[query(JAVA, HIGHLIGHTS)],
-    ),
-    plain(
-        "javascript",
-        JAVASCRIPT,
-        "tree_sitter_javascript",
-        "javascript",
-        &[
-            query(JAVASCRIPT, HIGHLIGHTS),
-            query(JAVASCRIPT, "queries/highlights-jsx.scm"),
-        ],
-    ),
+    GrammarSpec {
+        tags: &[query(JAVA, TAGS)],
+        ..plain(
+            "java",
+            JAVA,
+            "tree_sitter_java",
+            "java",
+            &[query(JAVA, HIGHLIGHTS)],
+        )
+    },
+    GrammarSpec {
+        tags: &[query(JAVASCRIPT, TAGS)],
+        ..plain(
+            "javascript",
+            JAVASCRIPT,
+            "tree_sitter_javascript",
+            "javascript",
+            &[
+                query(JAVASCRIPT, HIGHLIGHTS),
+                query(JAVASCRIPT, "queries/highlights-jsx.scm"),
+            ],
+        )
+    },
     plain(
         "json",
         JSON,
@@ -178,6 +208,7 @@ const GRAMMARS: &[GrammarSpec] = &[
             MARKDOWN,
             "tree-sitter-markdown/queries/injections.scm",
         )],
+        tags: &[query(OWN, "queries/markdown/tags.scm")],
     },
     GrammarSpec {
         id: "markdown_inline",
@@ -193,6 +224,7 @@ const GRAMMARS: &[GrammarSpec] = &[
             MARKDOWN,
             "tree-sitter-markdown-inline/queries/injections.scm",
         )],
+        tags: &[],
     },
     GrammarSpec {
         id: "php",
@@ -207,28 +239,38 @@ const GRAMMARS: &[GrammarSpec] = &[
             query(PHP, "queries/injections.scm"),
             query(PHP, "queries/injections-text.scm"),
         ],
+        tags: &[query(PHP, TAGS)],
     },
-    plain(
-        "python",
-        PYTHON,
-        "tree_sitter_python",
-        "python",
-        &[query(PYTHON, HIGHLIGHTS)],
-    ),
-    plain(
-        "ruby",
-        RUBY,
-        "tree_sitter_ruby",
-        "ruby",
-        &[query(RUBY, HIGHLIGHTS)],
-    ),
-    plain(
-        "rust",
-        RUST,
-        "tree_sitter_rust",
-        "rust",
-        &[query(RUST, HIGHLIGHTS)],
-    ),
+    GrammarSpec {
+        tags: &[query(PYTHON, TAGS)],
+        ..plain(
+            "python",
+            PYTHON,
+            "tree_sitter_python",
+            "python",
+            &[query(PYTHON, HIGHLIGHTS)],
+        )
+    },
+    GrammarSpec {
+        tags: &[query(RUBY, TAGS)],
+        ..plain(
+            "ruby",
+            RUBY,
+            "tree_sitter_ruby",
+            "ruby",
+            &[query(RUBY, HIGHLIGHTS)],
+        )
+    },
+    GrammarSpec {
+        tags: &[query(RUST, TAGS), query(OWN, "queries/rust/tags.scm")],
+        ..plain(
+            "rust",
+            RUST,
+            "tree_sitter_rust",
+            "rust",
+            &[query(RUST, HIGHLIGHTS)],
+        )
+    },
     plain(
         "sql",
         SQL,
@@ -251,6 +293,7 @@ const GRAMMARS: &[GrammarSpec] = &[
         language: "typescript",
         highlights: &[query(JAVASCRIPT, HIGHLIGHTS), query(TYPESCRIPT, HIGHLIGHTS)],
         injections: &[],
+        tags: &[query(JAVASCRIPT, TAGS), query(TYPESCRIPT, TAGS)],
     },
     GrammarSpec {
         id: "tsx",
@@ -264,6 +307,7 @@ const GRAMMARS: &[GrammarSpec] = &[
             query(TYPESCRIPT, HIGHLIGHTS),
         ],
         injections: &[],
+        tags: &[query(JAVASCRIPT, TAGS), query(TYPESCRIPT, TAGS)],
     },
     GrammarSpec {
         id: "xml",
@@ -273,6 +317,7 @@ const GRAMMARS: &[GrammarSpec] = &[
         language: "xml",
         highlights: &[query(XML, "queries/xml/highlights.scm")],
         injections: &[],
+        tags: &[],
     },
     plain(
         "yaml",
@@ -518,17 +563,8 @@ fn build_one(
     )?;
     check_imports(&module)?;
     write_query(&dir.join("highlights.scm"), grammar.highlights, packages)?;
-    let injections = dir.join("injections.scm");
-    if grammar.injections.is_empty() {
-        match fs::remove_file(&injections) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(io(&injections, &error));
-            }
-            _ => {}
-        }
-    } else {
-        write_query(&injections, grammar.injections, packages)?;
-    }
+    write_optional_query(&dir.join("injections.scm"), grammar.injections, packages)?;
+    write_optional_query(&dir.join("tags.scm"), grammar.tags, packages)?;
     write(&dir.join("grammar.toml"), &manifest(grammar, package))?;
     write(&dir.join("LICENSE"), &license(grammar.krate, package)?)?;
     let size = fs::metadata(&module).map_or(0, |metadata| metadata.len());
@@ -608,6 +644,22 @@ fn check_imports(module: &Path) -> Result<(), String> {
 }
 
 /// Joins query files like the compiled-in grammars of the tests do.
+/// Writes a query a grammar may not have; removes the file of an earlier
+/// build if it has none.
+fn write_optional_query(
+    path: &Path,
+    files: &[QueryFile],
+    packages: &HashMap<String, Package>,
+) -> Result<(), String> {
+    if !files.is_empty() {
+        return write_query(path, files, packages);
+    }
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(io(path, &error)),
+        _ => Ok(()),
+    }
+}
+
 fn write_query(
     path: &Path,
     files: &[QueryFile],
@@ -615,7 +667,11 @@ fn write_query(
 ) -> Result<(), String> {
     let mut parts = Vec::new();
     for file in files {
-        let source = package(packages, file.krate)?.root.join(file.path);
+        let source = if file.krate == OWN {
+            workspace_root().join("grammars").join(file.path)
+        } else {
+            package(packages, file.krate)?.root.join(file.path)
+        };
         parts.push(fs::read_to_string(&source).map_err(|error| io(&source, &error))?);
     }
     write(path, &parts.join("\n"))

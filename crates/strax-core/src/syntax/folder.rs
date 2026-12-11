@@ -8,7 +8,8 @@
 //!   file extensions, file names, comment tokens) without breaking this one.
 //! - `grammar.wasm`: the parser, compiled for tree-sitter's Wasm loader
 //!   (`cargo xtask build-grammars`).
-//! - `highlights.scm` and optionally `injections.scm`: the queries.
+//! - `highlights.scm` and optionally `injections.scm` and `tags.scm` (the
+//!   definitions for the function list): the queries.
 //!
 //! The parser runs in wasmtime. One engine serves the whole process; it is
 //! created when the first WebAssembly grammar is loaded, never earlier. A
@@ -33,6 +34,7 @@ pub(crate) const MANIFEST_FILE: &str = "grammar.toml";
 const MODULE_FILE: &str = "grammar.wasm";
 const HIGHLIGHTS_FILE: &str = "highlights.scm";
 const INJECTIONS_FILE: &str = "injections.scm";
+const TAGS_FILE: &str = "tags.scm";
 
 /// tree-sitter names a grammar's language function `tree_sitter_<name>`
 /// and loads it by `<name>`.
@@ -54,6 +56,7 @@ pub(crate) struct Folder {
     pub ts_language: tree_sitter::Language,
     pub highlights: String,
     pub injections: Option<String>,
+    pub tags: Option<String>,
 }
 
 /// Reads the grammar folder `dir` and loads its parser into `store`,
@@ -63,12 +66,8 @@ pub(crate) fn read(dir: &Path, store: &mut Option<WasmStore>) -> Result<Folder, 
     let manifest_path = dir.join(MANIFEST_FILE);
     let manifest = Manifest::parse(&read_text(&manifest_path)?, &manifest_path)?;
     let highlights = read_text(&dir.join(HIGHLIGHTS_FILE))?;
-    let injections_path = dir.join(INJECTIONS_FILE);
-    let injections = match fs::read_to_string(&injections_path) {
-        Ok(text) => Some(text),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(io_error(&injections_path, &error)),
-    };
+    let injections = read_optional(&dir.join(INJECTIONS_FILE))?;
+    let tags = read_optional(&dir.join(TAGS_FILE))?;
     let module_path = dir.join(MODULE_FILE);
     let bytes = fs::read(&module_path).map_err(|error| io_error(&module_path, &error))?;
     let ts_language = load_language(&module_path, &manifest.symbol, &bytes, store)?;
@@ -77,7 +76,17 @@ pub(crate) fn read(dir: &Path, store: &mut Option<WasmStore>) -> Result<Folder, 
         ts_language,
         highlights,
         injections,
+        tags,
     })
+}
+
+/// The text of a query file a grammar folder may leave out.
+fn read_optional(path: &Path) -> Result<Option<String>, GrammarError> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(io_error(path, &error)),
+    }
 }
 
 /// The path of a query file in the grammar folder `dir`, for messages.
@@ -88,6 +97,11 @@ pub(crate) fn highlights_path(dir: &Path) -> PathBuf {
 /// See [`highlights_path`].
 pub(crate) fn injections_path(dir: &Path) -> PathBuf {
     dir.join(INJECTIONS_FILE)
+}
+
+/// See [`highlights_path`].
+pub(crate) fn tags_path(dir: &Path) -> PathBuf {
+    dir.join(TAGS_FILE)
 }
 
 impl Manifest {

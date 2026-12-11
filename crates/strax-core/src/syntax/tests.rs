@@ -738,6 +738,7 @@ fn a_query_error_names_the_file_line_and_column() {
         grammar: tree_sitter_rust::LANGUAGE.into(),
         highlights: "(identifier) @variable\n\n  (no_such_node) @keyword\n".into(),
         injections: String::new(),
+        tags: String::new(),
     };
     let grammars = Grammars::with_native(vec![broken]);
     let Err(GrammarError::Query {
@@ -1097,4 +1098,179 @@ fn a_tree_of_an_older_text_is_not_used_for_the_context() {
     document.apply(crate::Command::InsertText("y".into()));
     let inside = "yx = \"\"\"\nab".chars().count();
     assert_eq!(document.context_at(inside).scope, Scope::Code);
+}
+
+/// The definitions of `text` as (name, kind, line, depth).
+fn definitions(language: Language, text: &str) -> Vec<(String, DefinitionKind, usize, usize)> {
+    let (syntax, rope) = parsed(language, text);
+    let found = syntax.tree().definitions(&rope);
+    found
+        .into_iter()
+        .map(|definition| {
+            (
+                definition.name,
+                definition.kind,
+                definition.line,
+                definition.depth,
+            )
+        })
+        .collect()
+}
+
+fn names(language: Language, text: &str) -> Vec<String> {
+    let found = definitions(language, text);
+    found.into_iter().map(|(name, ..)| name).collect()
+}
+
+#[test]
+fn rust_functions_structs_and_traits_are_definitions() {
+    let text = "struct Point { x: i32 }\n\ntrait Shape {}\n\nfn main() {\n    helper();\n}\n";
+    assert_eq!(
+        definitions(Language::Rust, text),
+        [
+            ("Point".to_string(), DefinitionKind::Class, 0, 0),
+            ("Shape".to_string(), DefinitionKind::Interface, 2, 0),
+            ("main".to_string(), DefinitionKind::Function, 4, 0),
+        ]
+    );
+}
+
+#[test]
+fn a_definition_matched_by_two_patterns_is_listed_once() {
+    let text = "trait Shape {\n    fn area(&self) -> f64 { 0.0 }\n}\n";
+    let found = definitions(Language::Rust, text);
+    assert_eq!(
+        found,
+        [
+            ("Shape".to_string(), DefinitionKind::Interface, 0, 0),
+            ("area".to_string(), DefinitionKind::Method, 1, 1),
+        ]
+    );
+}
+
+#[test]
+fn methods_inside_a_class_are_one_level_deeper() {
+    let text = "class Greeter:\n    def hello(self):\n        pass\n\ndef main():\n    pass\n";
+    assert_eq!(
+        definitions(Language::Python, text),
+        [
+            ("Greeter".to_string(), DefinitionKind::Class, 0, 0),
+            ("hello".to_string(), DefinitionKind::Function, 1, 1),
+            ("main".to_string(), DefinitionKind::Function, 4, 0),
+        ]
+    );
+}
+
+#[test]
+fn calls_and_other_references_are_not_definitions() {
+    let text = "fn main() {\n    helper();\n    println!(\"x\");\n}\n";
+    assert_eq!(names(Language::Rust, text), ["main"]);
+}
+
+#[test]
+fn the_predicates_of_a_tags_query_hold() {
+    let text = "class A {\n  constructor() {}\n  run() {}\n}\n";
+    assert_eq!(names(Language::JavaScript, text), ["A", "run"]);
+}
+
+#[test]
+fn typescript_has_the_definitions_of_javascript_and_its_own() {
+    let text = "interface Shape { size: number }\nfunction main() {}\n";
+    assert_eq!(names(Language::TypeScript, text), ["Shape", "main"]);
+}
+
+#[test]
+fn markdown_headings_are_definitions_with_their_level_as_depth() {
+    let text =
+        "# Title\n\ntext\n\n## Part *one*\n\nSetext\n------\n\n```rust\nfn hidden() {}\n```\n";
+    assert_eq!(
+        definitions(Language::Markdown, text),
+        [
+            ("Title".to_string(), DefinitionKind::Heading, 0, 0),
+            ("Part *one*".to_string(), DefinitionKind::Heading, 4, 1),
+            ("Setext".to_string(), DefinitionKind::Heading, 6, 1),
+        ]
+    );
+}
+
+#[test]
+fn shell_functions_are_definitions() {
+    let text = "greet() {\n  echo hi\n}\nfunction leave {\n  exit\n}\n";
+    assert_eq!(names(Language::Bash, text), ["greet", "leave"]);
+}
+
+#[test]
+fn javascript_in_a_script_element_brings_its_definitions() {
+    let text = "<p>x</p>\n<script>\nfunction start() {}\n</script>\n";
+    assert_eq!(names(Language::Html, text), ["start"]);
+}
+
+#[test]
+fn a_language_without_a_tags_query_has_no_definitions() {
+    assert!(names(Language::Json, "{\"a\": 1}").is_empty());
+}
+
+#[test]
+fn a_definition_name_over_lines_is_joined_with_spaces() {
+    let text = "Two\nlines\n===\n";
+    assert_eq!(names(Language::Markdown, text), ["Two lines"]);
+}
+
+#[test]
+fn a_grammar_folder_brings_its_tags_query() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let dir = json_folder(root.path(), "json");
+    fs::write(
+        dir.join("tags.scm"),
+        "(pair key: (string (string_content) @name)) @definition.field\n",
+    )
+    .expect("write");
+    let mut parser = SyntaxParser::new(Grammars::new(vec![root.path().into()]));
+    let (syntax, rope) = parsed_with(&mut parser, Language::Json, "{\"alpha\": 1}\n");
+    let found = syntax.tree().definitions(&rope);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].name, "alpha");
+    assert_eq!(found[0].kind, DefinitionKind::Field);
+}
+
+#[test]
+fn a_current_tree_comes_with_its_text_for_the_definitions() {
+    let (mut document, tree) = document_in_multiline_string();
+    assert!(document.current_syntax().is_none());
+    document.set_syntax_tree(tree, document.text_revision());
+    let (tree, text) = document.current_syntax().expect("the tree is current");
+    assert_eq!(text.to_string(), document.contents());
+    let found = tree.definitions(&text);
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].name.as_str(), found[0].line), ("x", 0));
+}
+
+#[test]
+fn a_tree_of_an_older_text_is_not_current() {
+    let (mut document, tree) = document_in_multiline_string();
+    document.set_syntax_tree(tree, document.text_revision());
+    document.apply(crate::Command::InsertText("y".into()));
+    assert!(document.current_syntax().is_none());
+}
+
+#[test]
+fn methods_of_a_rust_impl_block_belong_to_it() {
+    let text = "struct Window;\n\nimpl Window {\n    fn show(&self) {}\n}\n";
+    let (syntax, rope) = parsed(Language::Rust, text);
+    let found = syntax.tree().definitions(&rope);
+    let named: Vec<(&str, DefinitionKind, usize, Option<usize>)> = found
+        .iter()
+        .map(|definition| {
+            let name = definition.name.as_str();
+            (name, definition.kind, definition.depth, definition.parent)
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("Window", DefinitionKind::Class, 0, None),
+            ("Window", DefinitionKind::Implementation, 0, None),
+            ("show", DefinitionKind::Method, 1, Some(1)),
+        ]
+    );
 }

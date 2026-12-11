@@ -9,6 +9,7 @@
 //! [`SyntaxParser`], whose WebAssembly store all its documents share.
 
 mod context;
+mod definitions;
 mod folder;
 mod grammar;
 mod highlight;
@@ -27,6 +28,7 @@ use ropey::Rope;
 use tree_sitter::{InputEdit, Point};
 
 use crate::language::{Context, Language, Scope};
+pub use definitions::{Definition, DefinitionKind};
 use grammar::GrammarConfig;
 use highlight::Canvas;
 pub use highlight::{Highlight, HighlightSpan};
@@ -181,6 +183,28 @@ impl SyntaxTree {
             }
         }
         canvas.into_spans(rope, start..end)
+    }
+
+    /// The definitions of the document (functions, classes, Markdown
+    /// headings) in the order of the text, from the grammars' tags queries.
+    /// Embedded languages count only where the file's language has no tags
+    /// query (JavaScript in HTML), not in a Markdown code block. Walks the
+    /// whole tree: call it off the UI thread.
+    pub fn definitions(&self, rope: &Rope) -> Vec<Definition> {
+        let mut found = Vec::new();
+        let file_has_tags = self
+            .layers
+            .first()
+            .is_some_and(|layer| layer.grammar.tags.is_some());
+        for layer in &self.layers {
+            if file_has_tags && layer.depth > 0 {
+                break;
+            }
+            if let Some(tags) = &layer.grammar.tags {
+                definitions::find_in(layer, tags, rope, &mut found);
+            }
+        }
+        definitions::sorted(found, rope)
     }
 
     /// The innermost language at the cursor position `char_idx` (JavaScript
