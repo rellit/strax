@@ -308,3 +308,41 @@ fn a_file_compared_with_itself_loads_once() {
     assert_eq!(sides, [(0, 0), (0, 0)]);
     assert_eq!(diff_loads(&windows, sides), []);
 }
+
+#[test]
+fn a_read_only_tab_comes_back_read_only() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    let path = folder.path().join("notes.txt");
+    fs::write(&path, "text").expect("write");
+    let request = LoadRequest {
+        path: Some(path),
+        read_only: true,
+        ..LoadRequest::default()
+    };
+    let document = load(&request, &Settings::default())
+        .document
+        .expect("loaded");
+    assert!(document.is_read_only());
+}
+
+#[test]
+fn a_file_the_user_may_not_write_opens_read_only() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    let path = folder.path().join("protected.txt");
+    fs::write(&path, "text").expect("write");
+    let mut permissions = fs::metadata(&path).expect("metadata").permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&path, permissions).expect("protect");
+    if fs::OpenOptions::new().append(true).open(&path).is_ok() {
+        // Running as root (or an administrator), who may write anyway.
+        return;
+    }
+    let request = LoadRequest {
+        path: Some(path),
+        ..LoadRequest::default()
+    };
+    let document = load(&request, &Settings::default())
+        .document
+        .expect("loaded");
+    assert!(document.is_read_only());
+}

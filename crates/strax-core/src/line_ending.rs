@@ -167,6 +167,9 @@ impl Document {
     /// `target` from then on. Builds the converted text in one pass instead of
     /// editing each line, so large files convert in well under a second.
     pub(crate) fn convert_line_endings(&mut self, target: LineEnding) -> bool {
+        if self.read_only {
+            return false;
+        }
         let stats = self.line_ending_stats;
         if stats.count(target) == stats.total() {
             let changed = self.line_ending != target;

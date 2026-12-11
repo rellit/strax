@@ -199,6 +199,10 @@ impl App {
                 self.save_as_dialog(window, tab, false)
             }),
             UiAction::SaveAll => self.save_all(),
+            UiAction::ReadOnly => {
+                self.toggle_read_only(id);
+                Task::none()
+            }
             UiAction::NewWindow => self.open_window(WindowPlan::default()).1,
             UiAction::Settings => self.open_settings_dialog(id),
             UiAction::Updates => self.on_update_event(id, super::updates::UpdateEvent::Open),
@@ -483,6 +487,18 @@ impl App {
         }
     }
 
+    /// Protects the focused tab's text from changes, or allows them again.
+    pub(super) fn toggle_read_only(&mut self, id: window::Id) {
+        let Some(tab) = self.focused_tab_mut(id) else {
+            return;
+        };
+        if let Some(document) = tab.document_mut() {
+            let read_only = !document.is_read_only();
+            document.set_read_only(read_only);
+            tab.notice = None;
+        }
+    }
+
     /// Reads the file of a tab again in `encoding`. Unsaved changes are
     /// lost; the tab must have a file.
     fn reopen_with(&mut self, id: window::Id, tab_id: TabId, encoding: TextEncoding) {
@@ -492,9 +508,11 @@ impl App {
         let Some(path) = tab.document().and_then(Document::path).map(PathBuf::from) else {
             return;
         };
+        let read_only = tab.document().is_some_and(Document::is_read_only);
         match Document::open_with_encoding(&path, encoding) {
             Ok(mut document) => {
                 strax_app::loader::apply_settings(&mut document, &self.settings);
+                document.set_read_only(read_only);
                 if let Some(tab) = self.tab_mut(id, tab_id) {
                     tab.view.keep_position(&document);
                     tab.content = Content::Ready(Box::new(document));

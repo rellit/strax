@@ -231,7 +231,7 @@ Entscheidung: **nativ in der App, mit dem `sftp` von OpenSSH** statt einer Wasm-
 
 Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles außer 'bewusst nicht' einbauen und testen...“. Bewusst nicht gebaut werden eine Plugin-Verwaltung (Nicht-Ziel) und ein Ausführen-Menü (das Terminal je Tab deckt es ab). Die Meilensteine M23 bis M33 sind die übrigen Punkte des Vergleichs.
 
-- [ ] Schreibschutz je Tab, umschaltbar; Dateien ohne Schreibrecht öffnen schreibgeschützt. Der Kern lehnt jede Textänderung ab, Cursor und Auswahl bewegen sich weiter.
+- [x] Schreibschutz je Tab, umschaltbar; Dateien ohne Schreibrecht öffnen schreibgeschützt. Der Kern lehnt jede Textänderung ab, Cursor und Auswahl bewegen sich weiter.
 - [ ] Zahlenfolgen an allen Cursorn einfügen (Start, Schritt, Stellen, Basis), wie der Spalteneditor von Notepad++.
 - [ ] Prüfsummen MD5, SHA-1, SHA-256 und SHA-512 der Auswahl oder der Bytes, die Speichern schreiben würde; eigene Implementierung gegen die Prüfvektoren der Standards, keine Abhängigkeit.
 - [ ] Datum und Uhrzeit in einigen Formaten einfügen (ISO 8601 und weitere), die Ortszeit vom Betriebssystem.
@@ -288,6 +288,8 @@ Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles
 ## Fortschritt
 
 **M1 (3. Dezember 2026):** JetBrains Mono ist eingebettet, iced_graphics gepatcht (`patches/iced_graphics/STRAX-PATCH.md`), die Oberflächenschrift kommt aus einer Datei (hier Adwaita Sans), die Systemschriften lädt ein Thread nach dem ersten Frame (hier 456 ms kalt, unsichtbar für den Start). Belege: Tests `system_fonts_are_read_only_when_asked_for` und `release_licenses_carry_the_font_license` (`crates/strax-app/src/fonts.rs`); Xvfb-Bildschirmfoto mit Thai, Devanagari und Arabisch nach dem Nachladen geprüft. Messung Linux, 20 Läufe, `utf8-100k.txt`, Median bis editierbar: Software warm 58,8 ms, kalt 80,8 ms (vorher etwa 411 ms); GPU warm 91,6 ms, kalt 120,3 ms; `auto` = Software, 61,8 ms; RSS mit Software 24,4 MiB (`docs/measurements/`). Programmgröße 11 701 752 Bytes (+1,1 MB Schrift). Ohne installierte CJK-Schrift bleiben CJK-Zeichen Kästchen; das ist richtig so.
+
+**M23 (11. Dezember 2026):** Schreibschutz: `Document::set_read_only` und `refuses` im Kern; `transact_with_meta`, Rückgängig, Wiederholen und das Umwandeln der Zeilenenden lehnen ab, `replace_with_bytes` (Datei neu gelesen, Hex gespeichert) nicht (8 Tests in `tests/read_only.rs`). Die Sitzung speichert `read_only`; der Loader schützt Dateien ohne Schreibrecht (`access(W_OK)` unter Unix, Attribut unter Windows; 2 Tests). Menü › Read-only, Feld in der Statusleiste, Hinweis beim Tippen.
 
 ## Blocker
 

@@ -88,6 +88,8 @@ pub struct Document {
     pub(crate) syntax_tree: Option<(SyntaxTree, u64)>,
     /// The whole text as one string for searching, built on demand.
     snapshot: RefCell<Option<(u64, Arc<str>)>>,
+    /// No command changes the text; see [`Document::set_read_only`].
+    pub(crate) read_only: bool,
 }
 
 impl Default for Document {
@@ -153,6 +155,7 @@ impl Document {
             text_changes: None,
             syntax_tree: None,
             snapshot: RefCell::new(None),
+            read_only: false,
         }
     }
 
@@ -193,6 +196,29 @@ impl Document {
     /// Width of a tab in columns.
     pub fn tab_width(&self) -> usize {
         self.indentation.width()
+    }
+
+    /// Whether the text is protected: commands that would change it, undo
+    /// and redo included, do nothing, while cursors and selections still
+    /// move.
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    /// Whether `command` would change the text of this read-only document
+    /// and is therefore refused: the user interface says why nothing
+    /// happened.
+    pub fn refuses(&self, command: &Command) -> bool {
+        self.read_only && command.changes_text()
+    }
+
+    /// Protects the text from changes, or allows them again. Undo and redo
+    /// keep their steps for when changes are allowed again.
+    pub fn set_read_only(&mut self, read_only: bool) {
+        if self.read_only != read_only {
+            self.read_only = read_only;
+            self.revision += 1;
+        }
     }
 
     /// Unsaved changes: the text differs from the last saved (or loaded) state.

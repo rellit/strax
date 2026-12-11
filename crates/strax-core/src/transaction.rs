@@ -121,6 +121,9 @@ impl Document {
         after: impl FnOnce(&Applied, &Selections) -> Selections,
         meta: Meta,
     ) -> bool {
+        if self.read_only {
+            return false;
+        }
         let meta_before = self.meta();
         let before = self.selections.clone();
         let mut edits = Vec::new();
@@ -270,6 +273,9 @@ impl Document {
     }
 
     pub(crate) fn undo(&mut self) -> bool {
+        if self.read_only {
+            return false;
+        }
         let Some(entry) = self.history.pop_undo() else {
             return false;
         };
@@ -285,6 +291,9 @@ impl Document {
     }
 
     pub(crate) fn redo(&mut self) -> bool {
+        if self.read_only {
+            return false;
+        }
         let Some(entry) = self.history.pop_redo() else {
             return false;
         };

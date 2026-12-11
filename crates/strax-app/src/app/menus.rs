@@ -219,6 +219,8 @@ impl App {
         };
         let hint = match item.action {
             UiAction::OpenRecent => Some("▸".to_string()),
+            // A switched-on toggle says so.
+            _ if state.on => Some("On".to_string()),
             _ => item.shortcut.map(|shortcut| shortcut.label()),
         };
         // A release that waits is named in the menu too.
@@ -231,7 +233,7 @@ impl App {
             label,
             hint,
             event,
-            checked: false,
+            checked: state.on,
             key_tip: tip,
         }
         .view(look)

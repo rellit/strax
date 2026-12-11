@@ -90,6 +90,9 @@ use self::workspace::{Answer, Content, Tab, Window};
 /// The smallest and largest zoom of the editor text, in percent.
 const ZOOM_MIN: u16 = 50;
 const ZOOM_MAX: u16 = 400;
+/// Shown in the editor when a key would change a read-only text.
+const READ_ONLY_NOTICE: &str =
+    "This tab is read-only. Switch it off with Read-only in the menu or the status bar.";
 
 /// Everything `main` prepared before the windows exist.
 pub struct Boot {
@@ -780,6 +783,10 @@ impl App {
         let Content::Ready(document) = &mut tab.content else {
             return;
         };
+        if document.refuses(&command) {
+            tab.notice = Some(READ_ONLY_NOTICE.into());
+            return;
+        }
         let text_before = document.text_revision();
         if !document.apply(command) {
             return;
@@ -908,6 +915,7 @@ impl App {
                     .and_then(|folder| recovery::path_of(folder, name))
             }),
             cursor: tab.restored.cursor,
+            read_only: tab.restored.read_only,
             remote,
         };
         let receiver = startup::load_later(request, settings);

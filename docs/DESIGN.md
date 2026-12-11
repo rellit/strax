@@ -72,7 +72,7 @@ Seit dem 4. Dezember 2026 ist die Kopfzeile die Titelleiste; die des Systems ent
 
 Das Logo ist der Menüknopf und öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Es ist ein flacher Knopf, 42 px hoch wie Suchen rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier erst ein in Akzentfarbe gefüllter Knopf **Datei**, der neben den Reiter-Pillen wie ein gewählter Reiter aussah, dann kurz ein Knopf ☰ neben dem Logo. Auf Tims Wunsch ist seither das Logo selbst der Menüknopf.
 
-Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Vom Server öffnen … (KeyTip V, siehe „Dateien auf einem Server“) · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Neues Fenster · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Nach Updates suchen (KeyTip U; heißt „Update to 0.2.0 …“, solange eine neuere Version bereitsteht) · Beenden
+Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Vom Server öffnen … (KeyTip V, siehe „Dateien auf einem Server“) · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Schreibgeschützt (KeyTip K, Schalter; zeigt rechts „On“, siehe „Schreibschutz“) · Neues Fenster · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Nach Updates suchen (KeyTip U; heißt „Update to 0.2.0 …“, solange eine neuere Version bereitsteht) · Beenden
 
 Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
 
@@ -344,6 +344,11 @@ Gestaltet mit M13 (3. Dezember 2026). Ein Vergleich ist ein Tab wie jeder andere
 - Rechts, Reihenfolge wie im Konzept: Position (`Zeile 15, Spalte 9` bzw. `3 Auswahlen`) · Sprache · Einrückung · Zeichensatz · Zeilenende · Zoom (nur wenn nicht 100 %).
 - Jedes Feld ist ein flacher Knopf (32 px hoch, 8 px Radius) und öffnet seine Auswahl. Die Sprache hebt sich als Chip ab (`accent.soft` / `accent.strong`).
 - Ein geratener Zeichensatz erscheint als „Windows-1252 (geraten)“; „Gemischt“ bei gemischten Zeilenenden in `syntax.number` (orange), damit es auffällt.
+- Ein schreibgeschützter Tab zeigt vor der Position das Feld „Read-only“ in `syntax.number`; ein Klick hebt den Schutz auf.
+
+### Schreibschutz
+
+Auftrag von Tim (11. Dezember 2026, M23). Ein schreibgeschützter Tab lässt Cursor, Auswahl, Suchen und Kopieren zu, aber keine Änderung am Text, auch kein Rückgängig. Eine Taste, die etwas ändern würde, zeigt den Hinweis „This tab is read-only …“ über dem Text. Ein- und ausgeschaltet wird er im Menü oder mit einem Klick auf das Feld der Statusleiste; die Sitzung merkt ihn sich. Dateien, die der Benutzer nicht schreiben darf (unter Unix ohne Schreibrecht, unter Windows mit dem Attribut „Schreibgeschützt“), öffnen schreibgeschützt. Ändert sich die Datei auf der Platte, folgt der Text trotzdem.
 
 ## Einstellungen
 

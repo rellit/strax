@@ -4,7 +4,7 @@
 
 use std::fmt;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use strax_core::{Command, Document, Indentation, Loaded, Settings, SshPath, TextEncoding};
@@ -24,6 +24,9 @@ pub struct LoadRequest {
     pub cursor: (usize, usize),
     /// `path` is the copy of a file on a server, fetched first.
     pub remote: Option<RemoteRequest>,
+    /// The tab was read-only. A file the user may not write opens
+    /// read-only anyway.
+    pub read_only: bool,
 }
 
 /// A file on a server whose copy is loaded (GOAL.md, M22).
@@ -114,6 +117,10 @@ pub fn load(request: &LoadRequest, settings: &Settings) -> LoadResult {
             }
         }
         apply_settings(&mut document, settings);
+        let write_protected = request.path.as_deref().is_some_and(is_write_protected);
+        if request.read_only || write_protected {
+            document.set_read_only(true);
+        }
         let (line, column) = request.cursor;
         if (line, column) != (0, 0) {
             document.apply(Command::PlaceCursor {
@@ -216,6 +223,39 @@ fn open(request: &LoadRequest, settings: &Settings) -> Result<Document, NotLoade
         }
         Err(error) => Err(NotLoaded::failed(format!("{}: {error}", path.display()))),
     }
+}
+
+/// Whether the file exists and the user may not write it: no write
+/// permission on Unix, the read-only attribute on Windows.
+pub fn is_write_protected(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    if metadata.permissions().readonly() {
+        return true;
+    }
+    may_not_write(path)
+}
+
+/// Unix: the permission bits of the owner, group and others, and who the
+/// user is, decide; `access` asks the system that decides.
+#[cfg(unix)]
+fn may_not_write(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(name) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: `name` is a valid NUL-terminated string that lives for the
+    // call; `access` only reads it.
+    let result = unsafe { libc::access(name.as_ptr(), libc::W_OK) };
+    result != 0
+}
+
+/// Windows: only the read-only attribute counts; rights in access control
+/// lists show when saving.
+#[cfg(not(unix))]
+fn may_not_write(_path: &Path) -> bool {
+    false
 }
 
 /// New documents get the line ending of `default_eol`. On an empty

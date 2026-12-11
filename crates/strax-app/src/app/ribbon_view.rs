@@ -115,6 +115,7 @@ impl App {
                 state.on = settings.show_invisibles == strax_core::Invisibles::All;
             }
             UiAction::LineEndingMarks => state.on = settings.show_line_endings,
+            UiAction::ReadOnly => state.on = document.is_some_and(Document::is_read_only),
             UiAction::FileTree => state.on = window.folder.is_some() && window.file_tree_open,
             UiAction::Terminal => {
                 state.enabled = window.active().is_some();
@@ -581,6 +582,7 @@ fn is_toggle(action: UiAction) -> bool {
             | UiAction::Whitespace
             | UiAction::LineEndingMarks
             | UiAction::RecordMacro
+            | UiAction::ReadOnly
     )
 }
 

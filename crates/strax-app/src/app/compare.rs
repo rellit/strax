@@ -909,6 +909,7 @@ impl App {
             cursor: (0, 0),
             // The copy as saved here, not the server's file.
             remote: None,
+            read_only: false,
         };
         let receiver = startup::load_later(request, self.settings.clone());
         Task::perform(receiver, move |result| Message::Loaded {

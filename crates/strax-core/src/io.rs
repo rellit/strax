@@ -141,6 +141,9 @@ impl Document {
             encoding: info,
             ..self.meta()
         };
+        // The file on disk changed, or the hex editor saved it: the text
+        // follows it, also when the user may not change it.
+        let read_only = std::mem::replace(&mut self.read_only, false);
         self.transact_with_meta(
             EditKind::Other,
             false,
@@ -151,6 +154,7 @@ impl Document {
             },
             meta,
         );
+        self.read_only = read_only;
         true
     }
 

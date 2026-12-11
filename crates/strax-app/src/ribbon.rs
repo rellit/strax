@@ -94,6 +94,7 @@ pub enum UiAction {
     SaveWithEncoding,
     ReopenWithEncoding,
     SaveAll,
+    ReadOnly,
     NewWindow,
     Settings,
     Updates,
@@ -862,6 +863,14 @@ pub const MENU: &[Option<Item>] = &[
         "L",
         None,
         "Saves every tab with changes.",
+    )),
+    Some(small(
+        UiAction::ReadOnly,
+        "Read-only",
+        Icon::Lock,
+        "K",
+        None,
+        "Protects the tab's text from changes, or allows them again. Files you may not write open read-only.",
     )),
     None,
     Some(small(

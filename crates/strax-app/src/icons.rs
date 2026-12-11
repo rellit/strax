@@ -70,6 +70,8 @@ pub enum Icon {
     Terminal,
     /// "0x": the bytes of a tab in hexadecimal.
     Hex,
+    /// A padlock: a read-only tab.
+    Lock,
     Window,
     Settings,
     /// A new release: an arrow down into a tray.
@@ -82,7 +84,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 59] = [
+    pub const ALL: [Icon; 60] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -135,6 +137,7 @@ impl Icon {
         Icon::Folder,
         Icon::Terminal,
         Icon::Hex,
+        Icon::Lock,
         Icon::Window,
         Icon::Settings,
         Icon::Update,
@@ -243,6 +246,7 @@ impl Icon {
                 "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M7 9l3 3-3 3 M12 15h5"
             }
             Icon::Hex => "M8 7a3 5 0 1 0 0 10a3 5 0 1 0 0-10z M14 11l5 6 M19 11l-5 6",
+            Icon::Lock => "M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3 M12 15v2",
             Icon::Window => {
                 "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 8h18"
             }

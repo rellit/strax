@@ -416,6 +416,7 @@ fn load_request(tab: &TabState, folders: Option<&Folders>) -> LoadRequest {
             folders.and_then(|folders| recovery::path_of(&folders.recovery_dir(), name))
         }),
         cursor: tab.cursor,
+        read_only: tab.read_only,
         remote: folders.and_then(|folders| {
             let folders = folders.remote_folders();
             let file = folders.file_of(tab.path.as_ref()?)?;

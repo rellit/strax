@@ -264,6 +264,7 @@ impl Tab {
             encoding: (encoding.origin == EncodingOrigin::Chosen)
                 .then(|| encoding.encoding.name().to_string())
                 .or_else(|| self.restored.encoding.clone()),
+            read_only: document.is_read_only(),
         }
     }
 }

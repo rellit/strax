@@ -303,6 +303,7 @@ impl App {
                     .and_then(|folder| recovery::path_of(folder, name))
             }),
             cursor: tab.restored.cursor,
+            read_only: tab.restored.read_only,
             // Right here, on the thread of the window: no network.
             remote: None,
         };

@@ -27,6 +27,8 @@ pub struct TabState {
     pub language: Option<String>,
     /// An encoding chosen by hand ("Reopen with"), if any.
     pub encoding: Option<String>,
+    /// The tab was read-only (GOAL.md, M23).
+    pub read_only: bool,
 }
 
 /// One window with its tabs.
@@ -159,6 +161,7 @@ fn read_window(table: &mut ConfigTable<'_, '_>) -> WindowState {
             scroll_line: tab.integer("scroll_line", 0..=i64::MAX).unwrap_or(0) as usize,
             language: tab.string("language"),
             encoding: tab.string("encoding"),
+            read_only: tab.bool("read_only").unwrap_or(false),
         });
     });
     window.active = active.min(window.tabs.len().saturating_sub(1));
@@ -190,6 +193,9 @@ fn write_window(out: &mut String, window: &WindowState) {
         let _ = writeln!(out, "line = {}", tab.cursor.0);
         let _ = writeln!(out, "column = {}", tab.cursor.1);
         let _ = writeln!(out, "scroll_line = {}", tab.scroll_line);
+        if tab.read_only {
+            let _ = writeln!(out, "read_only = true");
+        }
     }
 }
 
@@ -245,6 +251,7 @@ mod tests {
                             backup: Some("untitled-1".into()),
                             language: Some("rust".into()),
                             encoding: Some("windows-1252".into()),
+                            read_only: true,
                             ..TabState::default()
                         },
                     ],

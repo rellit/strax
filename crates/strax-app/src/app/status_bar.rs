@@ -6,6 +6,7 @@ use iced::font::Weight;
 use iced::widget::{Row, Space, button, container, row, text};
 use iced::{Alignment, Border, Color, Element, Length};
 
+use strax_app::ribbon::UiAction;
 use strax_core::{Document, Indentation};
 
 use super::chrome::{Origin, Picker, Popup, UiEvent};
@@ -96,6 +97,19 @@ impl App {
             ]
         });
         let mut right = Row::new().spacing(2).align_y(Alignment::Center);
+        if tab
+            .and_then(Tab::document)
+            .is_some_and(Document::is_read_only)
+        {
+            // A click switches it off again.
+            let toggle = ui(UiEvent::Action(UiAction::ReadOnly));
+            right = right.push(field(
+                "Read-only".into(),
+                Some(toggle),
+                look,
+                Style::Warning,
+            ));
+        }
         if let Some(fields) = tab.and_then(Tab::document).map(Fields::of) {
             right = right
                 .push(field(fields.position, None, look, Style::Plain))

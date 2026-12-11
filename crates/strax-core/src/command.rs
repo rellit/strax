@@ -168,6 +168,32 @@ pub struct ClipboardText {
     pub whole_lines: bool,
 }
 
+impl Command {
+    /// Whether the command changes the text (or would, given a selection):
+    /// editing, pasting, undo and redo, conversions and replacing. Moving
+    /// cursors, selecting and finding do not.
+    pub fn changes_text(&self) -> bool {
+        !matches!(
+            self,
+            Command::Move { .. }
+                | Command::PlaceCursor { .. }
+                | Command::SelectAll
+                | Command::ToggleCursor { .. }
+                | Command::AddCursorAbove
+                | Command::AddCursorBelow
+                | Command::AddNextOccurrence
+                | Command::SkipOccurrence
+                | Command::SelectAllOccurrences
+                | Command::CursorsAtLineEnds
+                | Command::ColumnSelect { .. }
+                | Command::UndoCursor
+                | Command::SingleCursor
+                | Command::FindNext(_)
+                | Command::FindPrevious(_)
+        )
+    }
+}
+
 impl From<ClipboardText> for Paste {
     fn from(copied: ClipboardText) -> Self {
         Paste {
