@@ -16,6 +16,7 @@ mod completion;
 mod config;
 mod context;
 mod cursors;
+mod custom_language;
 mod date_time;
 mod diff;
 mod document;
@@ -63,6 +64,10 @@ pub use checksum::Checksum;
 pub use command::{ClipboardText, Command, Motion, Paste};
 pub use completion::WordCompletion;
 pub use config::{Problem, Severity};
+pub use custom_language::{
+    CustomHighlighter, CustomId, LANGUAGE_TEMPLATE, LanguageDefinition, LineState,
+    custom_language_id, install_custom_languages,
+};
 pub use date_time::{DateFormat, LocalTime};
 pub use diff::{
     BlockEdit, Cancelled, DiffOptions, Direction, Hunk, InlineDiff, LineBoundary, LineDiff,

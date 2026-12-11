@@ -5,6 +5,7 @@
 //! press are applied as one transaction, so one undo step takes back the
 //! typed character together with what was added.
 
+use crate::custom_language::custom_quotes;
 use crate::document::Document;
 use crate::grapheme::prev_boundary;
 use crate::history::EditKind;
@@ -135,6 +136,24 @@ pub(crate) fn rules(language: Language) -> Rules {
             ..PLAIN
         },
         Language::Makefile | Language::Diff => PLAIN,
+        Language::Custom(custom) => Rules {
+            quotes: custom_quote_set(custom_quotes(custom)),
+            ..PLAIN
+        },
+    }
+}
+
+/// The quotes `"`, `'` and `` ` `` an own language closes, as a list.
+fn custom_quote_set([double, single, back]: [bool; 3]) -> &'static [char] {
+    match (double, single, back) {
+        (false, false, false) => &[],
+        (true, false, false) => &['"'],
+        (false, true, false) => &['\''],
+        (true, true, false) => &['"', '\''],
+        (false, false, true) => &['`'],
+        (true, false, true) => &['"', '`'],
+        (false, true, true) => &['\'', '`'],
+        (true, true, true) => &['"', '\'', '`'],
     }
 }
 

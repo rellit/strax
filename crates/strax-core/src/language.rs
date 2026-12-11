@@ -2,6 +2,12 @@
 //! tokens, and the syntactic context of a position.
 
 use std::path::Path;
+use std::sync::Arc;
+
+use crate::custom_language::{
+    CustomId, LanguageDefinition, custom_comment_tokens, custom_definition, custom_detect,
+    custom_id, custom_id_of, custom_languages, custom_name, custom_saved,
+};
 
 /// A language or file format Strax knows. `PlainText` for everything else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -49,6 +55,8 @@ pub enum Language {
     R,
     Swift,
     Zig,
+    /// An own language from a file in the config folder (GOAL.md, M32).
+    Custom(CustomId),
 }
 
 /// How a language writes comments.
@@ -102,6 +110,7 @@ impl Language {
     /// The name shown in the status bar.
     pub fn name(self) -> &'static str {
         match self {
+            Language::Custom(custom) => custom_name(custom),
             Language::PlainText => "Text",
             Language::Bash => "Shell",
             Language::C => "C",
@@ -144,6 +153,7 @@ impl Language {
     /// A stable lower-case identifier, used in settings and the session.
     pub fn id(self) -> &'static str {
         match self {
+            Language::Custom(custom) => custom_id(custom),
             Language::PlainText => "text",
             Language::Bash => "shell",
             Language::C => "c",
@@ -183,18 +193,46 @@ impl Language {
         }
     }
 
-    /// The language with this [`id`](Self::id).
+    /// The language with this [`id`](Self::id): a built-in one, or an own
+    /// language whose file has been read.
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL
             .iter()
             .copied()
             .find(|language| language.id() == id)
+            .or_else(|| custom_id_of(id).map(Language::Custom))
     }
 
-    /// Detects the language from the file name, then from the first line
-    /// (shebang, XML declaration). Unknown files are plain text.
+    /// The language a session names: as [`from_id`](Self::from_id), and
+    /// an own language whose file is not read yet takes its colours once
+    /// it is.
+    pub fn from_saved_id(id: &str) -> Self {
+        Self::from_id(id)
+            .or_else(|| custom_saved(id).map(Language::Custom))
+            .unwrap_or_default()
+    }
+
+    /// The own languages whose files have been read, by name.
+    pub fn custom_languages() -> Vec<Self> {
+        let mut languages = custom_languages();
+        languages.sort_by_key(|language| language.name().to_lowercase());
+        languages
+    }
+
+    /// What the file of an own language says; `None` for built-in
+    /// languages and own ones whose file is not read.
+    pub fn definition(self) -> Option<Arc<LanguageDefinition>> {
+        match self {
+            Language::Custom(custom) => custom_definition(custom),
+            _ => None,
+        }
+    }
+
+    /// Detects the language from the file name (own languages first),
+    /// then from the first line (shebang, XML declaration). Unknown files
+    /// are plain text.
     pub fn detect(path: Option<&Path>, first_line: &str) -> Self {
-        path.and_then(Self::from_path)
+        path.and_then(|path| custom_detect(path).or_else(|| Self::from_path(path)))
             .or_else(|| Self::from_first_line(first_line))
             .unwrap_or_default()
     }
@@ -310,6 +348,7 @@ impl Language {
             block: Some(("<!--", "-->")),
         };
         match self {
+            Language::Custom(custom) => custom_comment_tokens(custom),
             Language::C
             | Language::Cpp
             | Language::CSharp

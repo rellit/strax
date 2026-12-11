@@ -469,7 +469,8 @@ fn snippet(language: Language) -> Option<&'static str> {
         | Language::PowerShell
         | Language::R
         | Language::Swift
-        | Language::Zig => return None,
+        | Language::Zig
+        | Language::Custom(_) => return None,
         Language::Bash => {
             r#"# note: deploy step {i}
 deploy_{i}() {

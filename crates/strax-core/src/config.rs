@@ -240,6 +240,45 @@ impl<'a, 'r> Table<'a, 'r> {
         Some(strings)
     }
 
+    /// An array of delimiters: a string stands for itself at both ends, a
+    /// list of two strings for a start and an end. Empty and other items
+    /// are skipped with a warning.
+    pub fn delimiters(&mut self, key: &str) -> Option<Vec<(String, String)>> {
+        let value = self.value(key)?;
+        let Some(array) = value.get_ref().as_array() else {
+            self.wrong_type(key, "a list of strings and pairs of strings");
+            return None;
+        };
+        let mut delimiters = Vec::new();
+        for item in array.iter() {
+            let found = match item.get_ref() {
+                DeValue::String(text) => Some((text.to_string(), text.to_string())),
+                DeValue::Array(pair) => match pair
+                    .iter()
+                    .map(|end| end.get_ref().as_str())
+                    .collect::<Vec<_>>()[..]
+                {
+                    [Some(start), Some(end)] => Some((start.to_string(), end.to_string())),
+                    _ => None,
+                },
+                _ => None,
+            };
+            match found {
+                Some((start, end)) if !start.is_empty() && !end.is_empty() => {
+                    delimiters.push((start, end));
+                }
+                _ => {
+                    let message = format!(
+                        "'{}' may only contain non-empty strings and pairs [\"start\", \"end\"]",
+                        self.key_name(key)
+                    );
+                    self.reader.warn(item.span().start, message);
+                }
+            }
+        }
+        Some(delimiters)
+    }
+
     /// An array of whole numbers within `range`; other items are skipped
     /// with a warning.
     pub fn integers(
