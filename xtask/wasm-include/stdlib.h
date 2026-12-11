@@ -13,3 +13,6 @@ void free(void *pointer);
 
 /* Traps; tree-sitter then abandons the parse. */
 #define abort() __builtin_trap()
+
+/* Traps like abort (tree-sitter-swift exits when it cannot allocate). */
+#define exit(code) __builtin_trap()

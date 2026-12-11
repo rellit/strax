@@ -9,13 +9,8 @@ typedef struct FILE FILE;
 #define stdout ((FILE *)0)
 #define stderr ((FILE *)0)
 
-static inline int fprintf(FILE *stream, const char *format, ...) {
-  (void)stream;
-  (void)format;
-  return 0;
-}
-
-static inline int printf(const char *format, ...) {
-  (void)format;
-  return 0;
-}
+/* Macros rather than functions: clang turns a call of fprintf with a plain
+   string into a call of fwrite, which the runtime does not have
+   (tree-sitter-swift). */
+#define fprintf(stream, ...) ((void)(stream), 0)
+#define printf(...) 0

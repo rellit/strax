@@ -62,21 +62,35 @@ struct GrammarSpec {
 }
 
 const BASH: &str = "tree-sitter-bash";
+const BATCH: &str = "tree-sitter-batch";
 const C: &str = "tree-sitter-c";
+const CMAKE: &str = "tree-sitter-cmake";
 const CPP: &str = "tree-sitter-cpp";
 const C_SHARP: &str = "tree-sitter-c-sharp";
 const CSS: &str = "tree-sitter-css";
+const DART: &str = "tree-sitter-dart";
+const DIFF: &str = "tree-sitter-diff";
+const ELIXIR: &str = "tree-sitter-elixir";
 const GO: &str = "tree-sitter-go";
+const HASKELL: &str = "tree-sitter-haskell";
 const HTML: &str = "tree-sitter-html";
+const INI: &str = "tree-sitter-ini";
 const JAVA: &str = "tree-sitter-java";
 const JAVASCRIPT: &str = "tree-sitter-javascript";
 const JSON: &str = "tree-sitter-json";
+const LUA: &str = "tree-sitter-lua";
+const MAKE: &str = "tree-sitter-make";
 const MARKDOWN: &str = "tree-sitter-md";
+const PASCAL: &str = "tree-sitter-pascal";
 const PHP: &str = "tree-sitter-php";
+const POWERSHELL: &str = "tree-sitter-powershell";
 const PYTHON: &str = "tree-sitter-python";
+const R: &str = "tree-sitter-r";
 const RUBY: &str = "tree-sitter-ruby";
 const RUST: &str = "tree-sitter-rust";
 const SQL: &str = "tree-sitter-sequel";
+const SWIFT: &str = "tree-sitter-swift";
+const ZIG: &str = "tree-sitter-zig";
 const TOML: &str = "tree-sitter-toml-ng";
 const TYPESCRIPT: &str = "tree-sitter-typescript";
 const XML: &str = "tree-sitter-xml";
@@ -325,6 +339,114 @@ const GRAMMARS: &[GrammarSpec] = &[
         "tree_sitter_yaml",
         "yaml",
         &[query(YAML, HIGHLIGHTS)],
+    ),
+    // GOAL.md, M32: more languages, each with the crate's own queries.
+    plain(
+        "batch",
+        BATCH,
+        "tree_sitter_batch",
+        "batch",
+        &[query(BATCH, HIGHLIGHTS)],
+    ),
+    plain(
+        "cmake",
+        CMAKE,
+        "tree_sitter_cmake",
+        "cmake",
+        &[query(CMAKE, HIGHLIGHTS)],
+    ),
+    GrammarSpec {
+        tags: &[query(DART, TAGS)],
+        ..plain(
+            "dart",
+            DART,
+            "tree_sitter_dart",
+            "dart",
+            &[query(DART, HIGHLIGHTS)],
+        )
+    },
+    plain(
+        "diff",
+        DIFF,
+        "tree_sitter_diff",
+        "diff",
+        &[query(DIFF, HIGHLIGHTS)],
+    ),
+    GrammarSpec {
+        tags: &[query(ELIXIR, TAGS)],
+        ..plain(
+            "elixir",
+            ELIXIR,
+            "tree_sitter_elixir",
+            "elixir",
+            &[query(ELIXIR, HIGHLIGHTS)],
+        )
+    },
+    plain(
+        "haskell",
+        HASKELL,
+        "tree_sitter_haskell",
+        "haskell",
+        &[query(HASKELL, HIGHLIGHTS)],
+    ),
+    plain(
+        "ini",
+        INI,
+        "tree_sitter_ini",
+        "ini",
+        &[query(INI, HIGHLIGHTS)],
+    ),
+    GrammarSpec {
+        tags: &[query(LUA, TAGS)],
+        ..plain(
+            "lua",
+            LUA,
+            "tree_sitter_lua",
+            "lua",
+            &[query(LUA, HIGHLIGHTS)],
+        )
+    },
+    plain(
+        "makefile",
+        MAKE,
+        "tree_sitter_make",
+        "makefile",
+        &[query(MAKE, HIGHLIGHTS)],
+    ),
+    plain(
+        "pascal",
+        PASCAL,
+        "tree_sitter_pascal",
+        "pascal",
+        &[query(PASCAL, HIGHLIGHTS)],
+    ),
+    plain(
+        "powershell",
+        POWERSHELL,
+        "tree_sitter_powershell",
+        "powershell",
+        &[query(POWERSHELL, HIGHLIGHTS)],
+    ),
+    GrammarSpec {
+        tags: &[query(R, TAGS)],
+        ..plain("r", R, "tree_sitter_r", "r", &[query(R, HIGHLIGHTS)])
+    },
+    GrammarSpec {
+        tags: &[query(SWIFT, TAGS)],
+        ..plain(
+            "swift",
+            SWIFT,
+            "tree_sitter_swift",
+            "swift",
+            &[query(SWIFT, HIGHLIGHTS)],
+        )
+    },
+    plain(
+        "zig",
+        ZIG,
+        "tree_sitter_zig",
+        "zig",
+        &[query(ZIG, HIGHLIGHTS)],
     ),
 ];
 
