@@ -123,7 +123,20 @@ impl Document {
         if lines > 0 && line == last_line {
             return (self.len_chars(), None);
         }
-        let target = line.saturating_add_signed(lines).min(last_line);
+        let target = if self.folds.is_empty() {
+            line.saturating_add_signed(lines).min(last_line)
+        } else {
+            match self.visible_line_away(line, lines) {
+                Some(target) => target,
+                // Only folded lines below: to the end of this line.
+                None => {
+                    return (
+                        self.text.line_to_char(line) + self.line_content_len(line),
+                        None,
+                    );
+                }
+            }
+        };
         (self.char_at_visual_column(target, goal), Some(goal))
     }
 

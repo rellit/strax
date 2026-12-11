@@ -24,6 +24,7 @@ mod enter;
 pub mod extension;
 mod folder;
 mod folder_search;
+mod folding;
 mod fuzzy;
 mod git;
 mod grapheme;

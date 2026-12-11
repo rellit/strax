@@ -176,17 +176,21 @@ impl Document {
         if let Some(log) = &mut self.text_changes {
             log.push(at, removed_len, inserted);
         }
-        // Bookmarks follow their lines; without any this costs nothing.
-        let bookmarks_before = (!self.bookmarks.is_empty()).then(|| {
+        // Bookmarks and folds follow their lines; without any this costs
+        // nothing.
+        let marks_before = (!self.bookmarks.is_empty() || !self.folds.is_empty()).then(|| {
             let start_line = self.text.char_to_line(at);
             let pushed = removed_len == 0 && self.text.line_to_char(start_line) == at;
             let end_line = self.text.char_to_line(at + removed_len);
             (start_line, end_line, self.text.len_lines(), pushed)
         });
         self.splice_text(at, removed_len, removed, inserted);
-        if let Some((start_line, end_line, lines_before, pushed)) = bookmarks_before {
+        if let Some((start_line, end_line, lines_before, pushed)) = marks_before {
             let delta = self.text.len_lines() as isize - lines_before as isize;
-            self.move_bookmarks(start_line, end_line, delta, pushed);
+            if !self.bookmarks.is_empty() {
+                self.move_bookmarks(start_line, end_line, delta, pushed);
+            }
+            self.move_folds(start_line, end_line, delta, pushed);
         }
     }
 
@@ -340,6 +344,7 @@ impl Document {
                 self.line_ending_stats = *stats_before;
                 self.text_replaced();
                 self.keep_bookmarks_in_text();
+                self.keep_folds_in_text();
             }
             Edits::Group(group) => {
                 for edits in group.iter().rev() {
@@ -364,6 +369,7 @@ impl Document {
                 self.line_ending_stats = *stats_after;
                 self.text_replaced();
                 self.keep_bookmarks_in_text();
+                self.keep_folds_in_text();
             }
             Edits::Group(group) => {
                 for edits in group {

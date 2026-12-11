@@ -151,6 +151,13 @@ pub enum Command {
         heads: Vec<(usize, usize)>,
         extend: bool,
     },
+    /// Fold the innermost block around every cursor, or unfold it on its
+    /// first line (GOAL.md, M28).
+    ToggleFold,
+    /// Fold or unfold the block that starts at this line (a click beside it).
+    ToggleFoldAt(usize),
+    FoldAll,
+    UnfoldAll,
     /// Replace the letters before every cursor with this word where they
     /// start it, as one undo step (word completion).
     CompleteWord(String),
@@ -230,6 +237,10 @@ impl Command {
                 | Command::InvertBookmarks
                 | Command::ClearBookmarks
                 | Command::SetHeads { .. }
+                | Command::ToggleFold
+                | Command::ToggleFoldAt(_)
+                | Command::FoldAll
+                | Command::UnfoldAll
         )
     }
 }

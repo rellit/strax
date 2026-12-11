@@ -93,6 +93,11 @@ pub struct Document {
     pub(crate) read_only: bool,
     /// Bookmarked lines; they move with the text (`bookmarks.rs`).
     pub(crate) bookmarks: BTreeSet<usize>,
+    /// First lines of folded blocks; they move with the text (`folding.rs`).
+    pub(crate) folds: BTreeSet<usize>,
+    /// The lines the folds hide, for the text revision, language, tab
+    /// width and folds they were worked out for: every command asks.
+    pub(crate) hidden: RefCell<Option<crate::folding::HiddenLines>>,
 }
 
 impl Default for Document {
@@ -160,6 +165,8 @@ impl Document {
             snapshot: RefCell::new(None),
             read_only: false,
             bookmarks: BTreeSet::new(),
+            folds: BTreeSet::new(),
+            hidden: RefCell::new(None),
         }
     }
 
@@ -345,6 +352,7 @@ impl Document {
         ) {
             self.auto_closers.clear();
         }
+        let text_revision = self.text_revision;
         let changed = match command {
             Command::InsertText(text) => self.type_text(text),
             Command::Newline => self.newline(),
@@ -406,7 +414,14 @@ impl Document {
             Command::DeleteUnbookmarkedLines => self.delete_lines_by_bookmark(false),
             Command::CompleteWord(word) => self.complete_word(&word),
             Command::SetHeads { heads, extend } => self.set_heads(&heads, extend),
+            Command::ToggleFold => self.toggle_folds(),
+            Command::ToggleFoldAt(line) => self.toggle_fold_at(line),
+            Command::FoldAll => self.fold_all(),
+            Command::UnfoldAll => self.unfold_all(),
         };
+        let folds_changed =
+            !self.folds.is_empty() && self.keep_folds(self.text_revision != text_revision);
+        let changed = changed || folds_changed;
         if changed {
             self.revision += 1;
         }
