@@ -9,13 +9,16 @@
 
 mod compare;
 mod draw;
+mod fold_marks;
 mod geometry;
 mod input;
+mod line_layout;
 mod rows;
 mod shaping;
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use iced::advanced::input_method::{self, InputMethod};
@@ -34,9 +37,10 @@ use crate::measure::FrameProbe;
 use crate::theme::EditorTheme;
 
 pub use self::compare::CompareMarks;
+use self::geometry::Geometry;
 pub use self::geometry::ViewState;
-use self::geometry::{Geometry, Wrap, WrapCache};
 use self::input::{Drag, Hover};
+use self::line_layout::{LineLayout, Rows, WrapCache};
 use self::shaping::{Cache, DocumentRevision};
 
 /// How long the caret is shown, then hidden, while it blinks.
@@ -252,11 +256,20 @@ struct State {
     zoom_wheel: f32,
     /// A character with a name under the mouse, for the tooltip.
     hover: Option<Hover>,
+    /// The mouse is over the line numbers: the blocks that can fold show
+    /// their marks.
+    over_gutter: bool,
     blink: Blink,
     /// Filled while drawing, which only gets `&State`.
     cache: RefCell<Cache>,
     /// Where the rows of wrapped lines start.
     wraps: RefCell<WrapCache>,
+    /// The lines folded away, for the document identity and revision.
+    hidden: Memo<(u64, u64), Rc<[Range<usize>]>>,
+    /// The visible lines that start a block, for the document identity,
+    /// revision and visible lines (the marks while the mouse is over the
+    /// line numbers).
+    fold_starts: Memo<(u64, u64, Range<usize>), Rc<[usize]>>,
     /// Where in their rows the cursors were before moving by rows.
     row_goal: Option<rows::RowGoal>,
 }
@@ -271,9 +284,12 @@ impl Default for State {
             chord: None,
             zoom_wheel: 0.0,
             hover: None,
+            over_gutter: false,
             blink: Blink::default(),
             cache: RefCell::default(),
             wraps: RefCell::default(),
+            hidden: Memo::default(),
+            fold_starts: Memo::default(),
             row_goal: None,
         }
     }
@@ -288,7 +304,46 @@ struct Blink {
     revision: Cell<Option<DocumentRevision>>,
 }
 
+/// A value worked out for a key and kept until it is asked for with
+/// another key.
+struct Memo<K, V>(RefCell<Option<(K, V)>>);
+
+impl<K, V> Default for Memo<K, V> {
+    fn default() -> Self {
+        Self(RefCell::new(None))
+    }
+}
+
+impl<K: PartialEq, V: Clone> Memo<K, V> {
+    /// The value for `key`, from `work_out` when the key changed.
+    fn get(&self, key: K, work_out: impl FnOnce(&K) -> V) -> V {
+        let mut memo = self.0.borrow_mut();
+        if let Some((_, value)) = memo.as_ref().filter(|(cached, _)| *cached == key) {
+            return value.clone();
+        }
+        let value = work_out(&key);
+        *memo = Some((key, value.clone()));
+        value
+    }
+}
+
 impl State {
+    /// The lines folded away in `document` (GOAL.md, M28), worked out once
+    /// per revision.
+    /// The lines of `visible` that start a block, worked out once per
+    /// revision and scroll position.
+    fn fold_starts(&self, document: &Document, visible: Range<usize>) -> Rc<[usize]> {
+        let key = (document.identity(), document.revision(), visible);
+        self.fold_starts.get(key, |(_, _, visible)| {
+            document.fold_starts(visible.clone()).into()
+        })
+    }
+
+    fn hidden_lines(&self, document: &Document) -> Rc<[Range<usize>]> {
+        let key = (document.identity(), document.revision());
+        self.hidden.get(key, |_| document.hidden_lines().into())
+    }
+
     fn geometry(
         &self,
         bounds: Rectangle,
@@ -323,31 +378,34 @@ impl Editor<'_> {
         let geometry = state
             .geometry(bounds, self.theme, document, self.top_inset)
             .with_gaps(self.compare.as_ref().map(CompareMarks::gaps));
-        if !self.wraps() {
+        // The sides of a comparison stand line by line.
+        if self.compare.is_some() {
             return geometry;
         }
-        let wrap = Wrap::layout(
-            self.view,
-            document,
-            &geometry,
-            &mut state.wraps.borrow_mut(),
-        );
-        geometry.with_wrap(Some(wrap))
-    }
-
-    /// Whether lines wrap here: asked for, and not a side of a comparison.
-    fn wraps(&self) -> bool {
-        self.wrap && self.compare.is_none()
-    }
-
-    /// Scrolls by rows when lines wrap.
-    fn scroll_wrapped(&self, state: &State, document: &Document, geometry: &Geometry, rows: f64) {
-        let width = geometry.wrap_width();
+        let hidden = state.hidden_lines(document);
+        if !self.wrap && hidden.is_empty() {
+            return geometry;
+        }
+        let width = self.wrap.then(|| geometry.wrap_width());
         let mut wraps = state.wraps.borrow_mut();
-        self.view
-            .scroll_wrapped(rows, document.len_lines(), &mut |line| {
-                wraps.starts(document, line, width).len()
-            });
+        let mut rows = Rows::new(document, &mut wraps, width, &hidden);
+        let layout = LineLayout::new(self.view, &geometry, &mut rows, hidden.clone());
+        geometry.with_layout(Some(layout))
+    }
+
+    /// Runs `f` with the rows of the lines as `geometry` lays them out.
+    fn with_rows<R>(
+        &self,
+        state: &State,
+        document: &Document,
+        geometry: &Geometry,
+        f: impl FnOnce(&mut Rows<'_>) -> R,
+    ) -> R {
+        let hidden = state.hidden_lines(document);
+        let wraps = geometry.layout.as_ref().is_some_and(|layout| layout.wraps);
+        let width = wraps.then(|| geometry.wrap_width());
+        let mut cache = state.wraps.borrow_mut();
+        f(&mut Rows::new(document, &mut cache, width, &hidden))
     }
 
     /// Before a frame: keeps the text in place across zoom steps and the
@@ -362,12 +420,12 @@ impl Editor<'_> {
         shell: &mut Shell<'_, EditorEvent>,
     ) {
         let view = self.view;
-        let wrapped;
-        let geometry = if geometry.wrap.is_some() {
-            self.follow_wrapped(state, document, geometry);
+        let laid_out;
+        let geometry = if geometry.layout.is_some() {
+            self.follow_layout(state, document, geometry);
             // The layout of this frame, after scrolling.
-            wrapped = self.geometry(state, geometry.bounds, document);
-            &wrapped
+            laid_out = self.geometry(state, geometry.bounds, document);
+            &laid_out
         } else {
             // A bar opened over the cursor line scrolls the text (DESIGN.md).
             let inset_changed = view.follow_inset(geometry);
@@ -397,19 +455,31 @@ impl Editor<'_> {
         }
     }
 
-    /// `before_frame` with wrapped lines: the bar at the top scrolls by
-    /// rows, a zoom step keeps the top line, and changes show the cursor.
-    fn follow_wrapped(&self, state: &State, document: &Document, geometry: &Geometry) {
+    /// `before_frame` with wrapped or folded lines: the bar at the top
+    /// scrolls by rows, a zoom step keeps the top line, and changes show
+    /// the cursor.
+    fn follow_layout(&self, state: &State, document: &Document, geometry: &Geometry) {
         let view = self.view;
+        let wraps = geometry.layout.as_ref().is_some_and(|layout| layout.wraps);
         let shift = view.inset_shift(geometry);
-        if let Some(rows) = shift {
-            self.scroll_wrapped(state, document, geometry, rows);
+        if let Some(shift) = shift {
+            self.with_rows(state, document, geometry, |rows| {
+                view.scroll_rows(shift, rows);
+            });
         }
         view.note_drawn(geometry);
         if view.take_revision(document) || shift.is_some() {
-            view.reveal_wrapped(document, geometry, &mut state.wraps.borrow_mut());
+            self.with_rows(state, document, geometry, |rows| {
+                view.reveal_row(document, geometry, rows);
+            });
+            if !wraps {
+                view.reveal_x(document, geometry, self.theme);
+            }
         }
-        view.clamp_wrapped(document);
+        view.clamp_rows(document, wraps);
+        if !wraps {
+            view.clamp_x(document, geometry, view.y(geometry.line_height));
+        }
     }
 
     /// Tells the application when other lines are on screen.
@@ -568,9 +638,16 @@ impl Widget<EditorEvent, Theme, iced::Renderer> for Editor<'_> {
         let view = self.view;
         let line_height = geometry.line_height;
         let (old_x, old_y) = (view.scroll_x(), view.y(line_height));
-        if geometry.wrap.is_some() {
-            self.scroll_wrapped(state, document, &geometry, dy / f64::from(line_height));
-            view.clamp_wrapped(document);
+        if let Some(layout) = &geometry.layout {
+            let wraps = layout.wraps;
+            self.with_rows(state, document, &geometry, |rows| {
+                view.scroll_rows(dy / f64::from(line_height), rows);
+            });
+            if !wraps {
+                view.set_scroll_x(old_x + dx as f32);
+                view.clamp_x(document, &geometry, view.y(line_height));
+            }
+            view.clamp_rows(document, wraps);
         } else {
             view.set_scroll_x(old_x + dx as f32);
             view.set_y(old_y + dy, line_height);

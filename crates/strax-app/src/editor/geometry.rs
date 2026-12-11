@@ -1,16 +1,16 @@
 //! Where things are inside the editor, and the scroll position of a tab.
 
 use std::cell::Cell;
-use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
 use iced::Rectangle;
 
 use strax_app::compare::{Gaps, Row};
-use strax_app::display::{DisplayLine, RowStart, cell_of, row_starts};
+use strax_app::display::{DisplayLine, RowStart, cell_of};
 use strax_core::Document;
 
+use super::line_layout::{LineLayout, WrappedLine};
 use crate::theme::EditorTheme;
 
 /// Cells shaped beyond the visible part of a line, on each side. Windows are
@@ -18,8 +18,6 @@ use crate::theme::EditorTheme;
 const CELL_MARGIN: usize = 32;
 /// Wrapped rows are at least this many cells wide, also in a narrow window.
 const MIN_WRAP_CELLS: usize = 8;
-/// Row starts of this many lines are kept at most.
-const WRAP_CACHE_LIMIT: usize = 8192;
 
 /// The scroll position of one tab. The application keeps it with the tab,
 /// so it survives switching tabs and, as a line, restarts.
@@ -226,16 +224,6 @@ impl ViewState {
         self.drawn.replace(now) != now
     }
 
-    /// Keeps the scroll position inside the document when lines wrap; they
-    /// never scroll sideways.
-    pub(super) fn clamp_wrapped(&self, document: &Document) {
-        self.set_scroll_x(0.0);
-        let last = document.len_lines().saturating_sub(1) as f64;
-        if self.top_row() >= last + 1.0 {
-            self.scroll_to_row(last);
-        }
-    }
-
     /// Keeps the scroll position inside the document.
     pub(super) fn clamp(&self, document: &Document, geometry: &Geometry) {
         let line_height = geometry.line_height;
@@ -243,8 +231,12 @@ impl ViewState {
         let max_y = rows.saturating_sub(1) as f64 * f64::from(line_height);
         let scroll_y = self.y(line_height).clamp(0.0, max_y);
         self.set_y(scroll_y, line_height);
+        self.clamp_x(document, geometry, scroll_y);
+    }
 
-        // Horizontally, as far as the longest visible line needs.
+    /// Keeps the horizontal position as far as the longest visible line
+    /// needs.
+    pub(super) fn clamp_x(&self, document: &Document, geometry: &Geometry, scroll_y: f64) {
         let visible = geometry.visible_lines(scroll_y, document.len_lines());
         let widest = document
             .lines(visible.start, visible.len())
@@ -265,7 +257,7 @@ impl ViewState {
         geometry: &Geometry,
         theme: &EditorTheme,
     ) {
-        let (line, column) = document.cursor_line_col();
+        let (line, _) = document.cursor_line_col();
         let line_height = f64::from(geometry.line_height);
         let padding_top = f64::from(geometry.padding_top);
         let top = padding_top + geometry.row_of(line) as f64 * line_height;
@@ -276,7 +268,12 @@ impl ViewState {
         } else if top + line_height > scroll_y + view {
             self.set_y(top + line_height - view, geometry.line_height);
         }
+        self.reveal_x(document, geometry, theme);
+    }
 
+    /// Scrolls sideways just enough to show the primary cursor.
+    pub(super) fn reveal_x(&self, document: &Document, geometry: &Geometry, theme: &EditorTheme) {
+        let (line, column) = document.cursor_line_col();
         let cell = cell_of(&document.line(line).text, column, document.tab_width());
         let x = cell as f32 * geometry.char_width;
         let width = geometry.text_clip.width - geometry.padding_right;
@@ -301,236 +298,6 @@ impl ViewState {
     }
 }
 
-/// Scrolling with wrapped lines (GOAL.md, M27). The position is the top
-/// line plus the share of its rows above the view, so it stays when the
-/// width changes; only lines near the view are ever wrapped.
-impl ViewState {
-    /// The top line and how many of its rows (with a fraction) are above
-    /// the view.
-    pub(super) fn wrapped_top(
-        &self,
-        len_lines: usize,
-        rows: &mut impl FnMut(usize) -> usize,
-    ) -> (usize, f64) {
-        let top = self.top_row().max(0.0);
-        let last = len_lines.saturating_sub(1);
-        let line = top.floor() as usize;
-        if line > last {
-            return (last, 0.0);
-        }
-        (line, (top - top.floor()) * rows(line) as f64)
-    }
-
-    fn set_wrapped_top(&self, line: usize, row: f64, rows: usize) {
-        let share = (row / rows.max(1) as f64).clamp(0.0, 1.0 - 1.0e-9);
-        self.position.top_line.set(line as f64 + share);
-    }
-
-    /// Scrolls by rows, across lines; it stops at the first row and with
-    /// the last row at the top.
-    pub(super) fn scroll_wrapped(
-        &self,
-        delta: f64,
-        len_lines: usize,
-        rows: &mut impl FnMut(usize) -> usize,
-    ) {
-        let (mut line, mut row) = self.wrapped_top(len_lines, rows);
-        row += delta;
-        while row < 0.0 && line > 0 {
-            line -= 1;
-            row += rows(line) as f64;
-        }
-        row = row.max(0.0);
-        loop {
-            let count = rows(line) as f64;
-            if line + 1 >= len_lines {
-                row = row.min(count - 1.0);
-                break;
-            }
-            if row < count {
-                break;
-            }
-            row -= count;
-            line += 1;
-        }
-        self.set_wrapped_top(line, row, rows(line));
-    }
-
-    /// Scrolls just enough to show the row of the primary cursor.
-    pub(super) fn reveal_wrapped(
-        &self,
-        document: &Document,
-        geometry: &Geometry,
-        wraps: &mut WrapCache,
-    ) {
-        let width = geometry.wrap_width();
-        let len = document.len_lines();
-        let (line, column) = document.cursor_line_col();
-        let cursor_row = {
-            let starts = wraps.starts(document, line, width);
-            row_of(&starts, column) as f64
-        };
-        let mut rows = |line| wraps.starts(document, line, width).len();
-        let (top_line, top_row) = self.wrapped_top(len, &mut rows);
-        let view_rows = f64::from(
-            (geometry.bounds.height - geometry.padding_top - geometry.padding_bottom)
-                / geometry.line_height,
-        );
-        if line < top_line || (line == top_line && cursor_row < top_row) {
-            self.set_wrapped_top(line, cursor_row, rows(line));
-            return;
-        }
-        // Rows from the top of the view to the cursor row, up to a screen.
-        let mut distance = -top_row;
-        let mut current = top_line;
-        while current < line && distance <= view_rows {
-            distance += rows(current) as f64;
-            current += 1;
-        }
-        if current == line && distance + cursor_row + 1.0 <= view_rows {
-            return;
-        }
-        // The cursor row becomes the last one on screen.
-        let mut row = cursor_row + 1.0 - view_rows;
-        let mut target = line;
-        while row < 0.0 && target > 0 {
-            target -= 1;
-            row += rows(target) as f64;
-        }
-        self.set_wrapped_top(target, row.max(0.0), rows(target));
-    }
-}
-
-/// One line of a wrapped view on screen.
-#[derive(Debug, Clone)]
-pub(super) struct WrappedLine {
-    pub line: usize,
-    /// Where its rows start; the first at column 0.
-    pub starts: Rc<[RowStart]>,
-    /// The top of its first row, also when that is above the view.
-    pub top: f32,
-    /// The cells of its rows on screen, to shape.
-    pub window: Range<usize>,
-}
-
-impl WrappedLine {
-    /// The row a column is drawn in.
-    pub fn row_of(&self, column: usize) -> usize {
-        row_of(&self.starts, column)
-    }
-
-    pub fn rows(&self) -> usize {
-        self.starts.len()
-    }
-
-    /// The top of one of its rows.
-    pub fn row_top(&self, row: usize, line_height: f32) -> f32 {
-        self.top + row as f32 * line_height
-    }
-}
-
-/// The row of `starts` a column is drawn in; a column where a row starts
-/// belongs to that row.
-pub(super) fn row_of(starts: &[RowStart], column: usize) -> usize {
-    starts
-        .partition_point(|start| start.column <= column)
-        .saturating_sub(1)
-}
-
-/// The lines on screen when long lines wrap (GOAL.md, M27), from the first
-/// one that is partly visible.
-#[derive(Debug, Clone)]
-pub(super) struct Wrap {
-    pub lines: Vec<WrappedLine>,
-}
-
-impl Wrap {
-    /// Wraps the lines from the view's top line down to the bottom of the
-    /// editor, and the lines above whose rows show in the top padding.
-    pub fn layout(
-        view: &ViewState,
-        document: &Document,
-        geometry: &Geometry,
-        wraps: &mut WrapCache,
-    ) -> Self {
-        let width = geometry.wrap_width();
-        let len = document.len_lines();
-        let line_height = geometry.line_height;
-        let (mut line, row) =
-            view.wrapped_top(len, &mut |line| wraps.starts(document, line, width).len());
-        let mut top = geometry.bounds.y + geometry.padding_top - row as f32 * line_height;
-        while top > geometry.bounds.y && line > 0 {
-            line -= 1;
-            top -= wraps.starts(document, line, width).len() as f32 * line_height;
-        }
-        let bottom = geometry.bounds.y + geometry.bounds.height;
-        let mut lines = Vec::new();
-        while line < len && top < bottom {
-            let starts = wraps.starts(document, line, width);
-            let rows = starts.len();
-            let first = ((geometry.bounds.y - top) / line_height).floor().max(0.0) as usize;
-            let last = (((bottom - top) / line_height).floor() as usize).min(rows - 1);
-            let start = starts[first.min(rows - 1)].cell;
-            let end = starts.get(last + 1).map_or(usize::MAX, |start| start.cell);
-            lines.push(WrappedLine {
-                line,
-                starts,
-                top,
-                window: start..end,
-            });
-            top += rows as f32 * line_height;
-            line += 1;
-        }
-        Self { lines }
-    }
-
-    /// The wrapped line `line`, if it is on screen.
-    pub fn get(&self, line: usize) -> Option<&WrappedLine> {
-        let first = self.lines.first()?.line;
-        self.lines.get(line.checked_sub(first)?)
-    }
-
-    /// The line and its row at a y position, clamped to the lines on screen.
-    pub fn row_at(&self, y: f32, line_height: f32) -> Option<(&WrappedLine, usize)> {
-        let index = self
-            .lines
-            .partition_point(|wrapped| wrapped.top <= y)
-            .saturating_sub(1);
-        let wrapped = self.lines.get(index)?;
-        let row = ((y - wrapped.top) / line_height).floor().max(0.0) as usize;
-        Some((wrapped, row.min(wrapped.rows() - 1)))
-    }
-}
-
-/// Row starts of lines, kept while the text, the width and the tab width
-/// stay the same; any edit forgets them, and only lines near the view are
-/// wrapped again.
-#[derive(Debug, Default)]
-pub(super) struct WrapCache {
-    key: Option<(u64, u64, usize, usize)>,
-    rows: HashMap<usize, Rc<[RowStart]>>,
-}
-
-impl WrapCache {
-    pub fn starts(&mut self, document: &Document, line: usize, width: usize) -> Rc<[RowStart]> {
-        let tab_width = document.tab_width();
-        let key = (
-            document.identity(),
-            document.text_revision(),
-            width,
-            tab_width,
-        );
-        if self.key != Some(key) || self.rows.len() > WRAP_CACHE_LIMIT {
-            self.rows.clear();
-            self.key = Some(key);
-        }
-        self.rows
-            .entry(line)
-            .or_insert_with(|| row_starts(&document.line(line).text, tab_width, width).into())
-            .clone()
-    }
-}
-
 /// Where things are inside the widget for the current size and scroll position.
 pub(super) struct Geometry {
     pub bounds: Rectangle,
@@ -549,8 +316,9 @@ pub(super) struct Geometry {
     /// The placeholder rows of a side of a comparison; without them every
     /// line is a row of its own.
     pub gaps: Option<Gaps>,
-    /// The lines on screen when long lines wrap.
-    pub wrap: Option<Wrap>,
+    /// The lines on screen when long lines wrap or blocks are folded;
+    /// without, every line is a row of its own.
+    pub layout: Option<LineLayout>,
 }
 
 impl Geometry {
@@ -581,27 +349,39 @@ impl Geometry {
                 height: bounds.height,
             },
             gaps: None,
-            wrap: None,
+            layout: None,
         }
     }
 
-    /// The same geometry with wrapped lines.
-    pub fn with_wrap(mut self, wrap: Option<Wrap>) -> Self {
-        self.wrap = wrap;
+    /// The same geometry laid out line by line.
+    pub fn with_layout(mut self, layout: Option<LineLayout>) -> Self {
+        self.layout = layout;
         self
+    }
+
+    /// The layout when long lines wrap.
+    fn wrap(&self) -> Option<&LineLayout> {
+        self.layout.as_ref().filter(|layout| layout.wraps)
     }
 
     /// When lines wrap: the line under a y position, where its row there
     /// starts and the column where the next row starts, if one follows.
     pub fn row_at(&self, y: f32) -> Option<(usize, RowStart, Option<usize>)> {
-        let (wrapped, row) = self.wrap.as_ref()?.row_at(y, self.line_height)?;
+        let (wrapped, row) = self.wrap()?.row_at(y, self.line_height)?;
         let end = wrapped.starts.get(row + 1).map(|next| next.column);
         Some((wrapped.line, wrapped.starts[row], end))
     }
 
     /// The wrapped line `line`, when lines wrap and it is on screen.
     pub fn wrapped(&self, line: usize) -> Option<&WrappedLine> {
-        self.wrap.as_ref()?.get(line)
+        self.wrap()?.get(line)
+    }
+
+    /// Whether `line` is folded away.
+    pub fn is_hidden(&self, line: usize) -> bool {
+        self.layout
+            .as_ref()
+            .is_some_and(|layout| layout.is_hidden(line))
     }
 
     /// Cells of a wrapped row: what fits the text area.
@@ -612,11 +392,10 @@ impl Geometry {
 
     /// The cells of `line` to shape: those of its rows on screen when lines
     /// wrap, else the window for the horizontal scroll position.
-    pub fn window_of(&self, line: usize, scroll_x: f32) -> Range<usize> {
-        match self.wrapped(line) {
-            Some(wrapped) => wrapped.window.clone(),
-            None if self.wrap.is_some() => 0..0,
-            None => self.cell_window(scroll_x),
+    pub fn window_of(&self, line: usize, scroll_x: f32) -> Option<Range<usize>> {
+        match &self.layout {
+            Some(layout) => layout.get(line).map(|wrapped| wrapped.window.clone()),
+            None => Some(self.cell_window(scroll_x)),
         }
     }
 
@@ -646,22 +425,31 @@ impl Geometry {
     }
 
     pub fn line_top(&self, line: usize, scroll_y: f64) -> f32 {
-        if let Some(wrap) = &self.wrap {
-            return self.wrapped_line_top(wrap, line);
+        if let Some(layout) = &self.layout {
+            return self.laid_out_line_top(layout, line);
         }
         self.row_top(self.row_of(line), scroll_y)
     }
 
-    /// The top of a line when lines wrap: lines off screen lie far above
-    /// or below it, the line right after the last one right below it.
-    fn wrapped_line_top(&self, wrap: &Wrap, line: usize) -> f32 {
-        if let Some(wrapped) = wrap.get(line) {
-            return wrapped.top;
+    /// The top of a line in a layout. A line folded away has no height:
+    /// its top is that of the next line on screen. Lines off screen lie
+    /// far above or below; the line right after the last one is right
+    /// below it.
+    fn laid_out_line_top(&self, layout: &LineLayout, line: usize) -> f32 {
+        let Some(first) = layout.lines.first() else {
+            return self.bounds.y - 1.0e6;
+        };
+        if line < first.line {
+            return self.bounds.y - 1.0e6;
         }
-        match wrap.lines.last() {
-            Some(last) if line == last.line + 1 => last.row_top(last.rows(), self.line_height),
-            Some(last) if line > last.line => self.bounds.y + self.bounds.height + 1.0e6,
-            _ => self.bounds.y - 1.0e6,
+        if let Some(below) = layout.at_or_below(line) {
+            return below.top;
+        }
+        match layout.lines.last() {
+            Some(last) if line == last.line + 1 || layout.is_hidden(line) => {
+                last.row_top(last.rows(), self.line_height)
+            }
+            _ => self.bounds.y + self.bounds.height + 1.0e6,
         }
     }
 
@@ -675,9 +463,9 @@ impl Geometry {
     /// the line after it.
     pub fn line_at(&self, y: f32, scroll_y: f64, len_lines: usize) -> usize {
         if let Some((wrapped, _)) = self
-            .wrap
+            .layout
             .as_ref()
-            .and_then(|wrap| wrap.row_at(y, self.line_height))
+            .and_then(|layout| layout.row_at(y, self.line_height))
         {
             return wrapped.line;
         }
@@ -700,8 +488,8 @@ impl Geometry {
 
     /// Lines that are at least partly visible.
     pub fn visible_lines(&self, scroll_y: f64, len_lines: usize) -> Range<usize> {
-        if let Some(wrap) = &self.wrap {
-            return match (wrap.lines.first(), wrap.lines.last()) {
+        if let Some(layout) = &self.layout {
+            return match (layout.lines.first(), layout.lines.last()) {
                 (Some(first), Some(last)) => first.line..last.line + 1,
                 _ => 0..0,
             };

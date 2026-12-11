@@ -171,13 +171,14 @@ impl Cache {
 
     /// Shapes the visible lines that are new or changed and forgets the
     /// others. Unchanged lines are reused, so scrolling by one line shapes one.
-    /// `window_of` gives the cells to shape of each line.
+    /// `window_of` gives the cells to shape of each line; lines without
+    /// (folded away) are left out.
     pub fn shape_visible(
         &mut self,
         source: LineSource<'_>,
         theme: &EditorTheme,
         visible: Range<usize>,
-        window_of: impl Fn(usize) -> Range<usize>,
+        window_of: impl Fn(usize) -> Option<Range<usize>>,
     ) {
         let document = source.document;
         let text_revision = document.text_revision();
@@ -192,6 +193,12 @@ impl Cache {
             .clone()
             .zip(document.lines(visible.start, visible.len()))
         {
+            let Some(window) = window_of(index) else {
+                // Folded away: nothing of it is drawn.
+                self.lines.remove(&index);
+                self.numbers.remove(&index);
+                continue;
+            };
             let selected = match source.invisibles {
                 Invisibles::Selection => selected_columns(document, index, source.selections),
                 _ => Vec::new(),
@@ -199,7 +206,7 @@ impl Cache {
             let key = LineKey {
                 document: document.identity(),
                 text_revision,
-                window: window_of(index),
+                window,
                 invisibles: source.invisibles,
                 line_endings: source.line_endings,
                 selected,

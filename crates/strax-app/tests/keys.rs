@@ -405,6 +405,23 @@ fn ctrl_k_then_ctrl_d_skips_an_occurrence() {
 }
 
 #[test]
+fn ctrl_k_chords_fold_and_unfold() {
+    let prefix = chord_prefix(&shortcut('k')).expect("Ctrl+K starts a chord");
+    let cases = [
+        ('l', Command::ToggleFold),
+        ('0', Command::FoldAll),
+        ('j', Command::UnfoldAll),
+    ];
+    for (key, command) in cases {
+        assert_eq!(
+            chord_action(prefix, &shortcut(key)),
+            Some(Action::Edit(command)),
+            "{key}"
+        );
+    }
+}
+
+#[test]
 fn alt_typing_is_still_text() {
     assert_eq!(
         action(&alt(text("@")), PAGE),

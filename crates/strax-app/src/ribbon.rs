@@ -134,6 +134,8 @@ pub enum UiAction {
     // Language
     LanguageMenu,
     ToggleLineComment,
+    FoldAll,
+    UnfoldAll,
     ToggleBlockComment,
     // Tools
     CompareWithFile,
@@ -175,15 +177,28 @@ pub struct Shortcut {
     pub shift: bool,
     pub alt: bool,
     pub key: &'static str,
+    /// The key pressed with Ctrl (Cmd) before, for two-key shortcuts
+    /// such as Ctrl+K Ctrl+0.
+    pub after: Option<&'static str>,
 }
 
 impl Shortcut {
-    const fn command(key: &'static str) -> Self {
+    /// `key` with Ctrl, or Cmd on macOS.
+    pub const fn command(key: &'static str) -> Self {
         Self {
             command: true,
             shift: false,
             alt: false,
             key,
+            after: None,
+        }
+    }
+
+    /// Ctrl+K, then `key` with Ctrl (Cmd+K and Cmd on macOS).
+    const fn after_k(key: &'static str) -> Self {
+        Self {
+            after: Some("K"),
+            ..Self::command(key)
         }
     }
 
@@ -200,6 +215,7 @@ impl Shortcut {
             shift: true,
             alt: true,
             key,
+            after: None,
         }
     }
 
@@ -233,6 +249,14 @@ impl Shortcut {
     /// The combination as text, in the macOS form or the form of the other
     /// systems.
     pub fn label_for(self, macos: bool) -> String {
+        if let Some(first) = self.after {
+            let first = Self::command(first).label_for(macos);
+            let then = Self {
+                after: None,
+                ..self
+            };
+            return format!("{first} {}", then.label_for(macos));
+        }
         if macos {
             let mut label = String::new();
             if self.alt {
@@ -705,6 +729,27 @@ const LANGUAGE: &[Group] = &[
             ),
         ],
     },
+    Group {
+        name: "Folding",
+        items: &[
+            small(
+                UiAction::FoldAll,
+                "Fold all",
+                Icon::FoldAll,
+                "F",
+                Some(Shortcut::after_k("0")),
+                "Folds every block: indented lines, in Markdown the text under a heading. Ctrl+K Ctrl+L folds the block at the cursor.",
+            ),
+            small(
+                UiAction::UnfoldAll,
+                "Unfold all",
+                Icon::UnfoldAll,
+                "U",
+                Some(Shortcut::after_k("J")),
+                "Shows every folded block again.",
+            ),
+        ],
+    },
 ];
 
 const TOOLS: &[Group] = &[
@@ -1032,7 +1077,10 @@ mod tests {
             labels(RibbonTab::Encoding),
             ["Character set", "Line ending", "Indentation"]
         );
-        assert_eq!(labels(RibbonTab::Language), ["Language", "Comments"]);
+        assert_eq!(
+            labels(RibbonTab::Language),
+            ["Language", "Comments", "Folding"]
+        );
         assert_eq!(
             labels(RibbonTab::Tools),
             ["Text", "Convert", "Bytes", "Macro"]

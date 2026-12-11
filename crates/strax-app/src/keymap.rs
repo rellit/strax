@@ -211,6 +211,10 @@ pub fn chord_action(prefix: char, press: &KeyPress<'_>) -> Option<Action> {
     }
     match (prefix, press.latin?.to_ascii_lowercase()) {
         ('k', 'd') => Some(Action::Edit(Command::SkipOccurrence)),
+        // Folding as in VS Code (GOAL.md, M28).
+        ('k', 'l') => Some(Action::Edit(Command::ToggleFold)),
+        ('k', '0') => Some(Action::Edit(Command::FoldAll)),
+        ('k', 'j') => Some(Action::Edit(Command::UnfoldAll)),
         _ => None,
     }
 }

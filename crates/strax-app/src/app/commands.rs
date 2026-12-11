@@ -274,6 +274,8 @@ impl App {
             }
             UiAction::ToggleLineComment => self.command(id, Command::ToggleLineComment),
             UiAction::ToggleBlockComment => self.command(id, Command::ToggleBlockComment),
+            UiAction::FoldAll => self.command(id, Command::FoldAll),
+            UiAction::UnfoldAll => self.command(id, Command::UnfoldAll),
             UiAction::RemoveDuplicateLines => self.command(id, Command::RemoveDuplicateLines),
             UiAction::TrimTrailingWhitespace => self.command(id, Command::TrimTrailingWhitespace),
             UiAction::RemoveEmptyLines => self.command(id, Command::RemoveEmptyLines),

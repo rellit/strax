@@ -15,8 +15,9 @@ use iced::{Border, Color, Pixels, Point, Rectangle, Size, Vector, alignment};
 
 use strax_core::{CursorShape, Document, LineChange, LineChangeKind, Selection};
 
-use super::geometry::{Geometry, WrappedLine};
+use super::geometry::Geometry;
 use super::input::Hover;
+use super::line_layout::WrappedLine;
 use super::shaping::{Cache, LineSource, ShapedLine};
 use super::{CompletionMarks, Editor, State};
 use crate::theme::{EditorTheme, color};
@@ -115,6 +116,8 @@ impl Editor<'_> {
         });
         if self.compare.is_some() {
             cache.prepare_signs(&super::compare::SIGNS, theme);
+        } else {
+            cache.prepare_signs(&super::fold_marks::SIGNS, theme);
         }
         let bracket = bracket_pair(&mut cache, document);
         let frame = Frame {
@@ -151,6 +154,11 @@ impl Editor<'_> {
         frame.text(renderer);
         if let Some(marks) = &self.compare {
             frame.compare_signs(renderer, marks);
+        } else {
+            let starts = state
+                .over_gutter
+                .then(|| state.fold_starts(document, frame.visible.clone()));
+            frame.fold_marks(renderer, starts.as_deref().unwrap_or_default());
         }
         if carets && theme.cursor_shape == CursorShape::Block {
             frame.block_letters(renderer, selections);
@@ -347,7 +355,7 @@ impl Frame<'_> {
 
     /// Where a column of a visible line is drawn: its x and the top of its
     /// row (a line has several when lines wrap).
-    fn place(&self, line: usize, column: usize) -> Option<(f32, f32)> {
+    pub fn place(&self, line: usize, column: usize) -> Option<(f32, f32)> {
         let shaped = self.cache.lines.get(&line)?;
         Some(match self.geometry.wrapped(line) {
             Some(wrapped) => {
@@ -445,6 +453,9 @@ impl Frame<'_> {
         let x = self.geometry.bounds.x + BOOKMARK_OFFSET;
         let accent = color(self.theme.source.ui.accent);
         for &line in marked {
+            if self.geometry.is_hidden(line) {
+                continue;
+            }
             let top = self.geometry.line_top(line, self.scroll_y);
             let y = top + (self.geometry.line_height - size) / 2.0;
             let dot = Rectangle::new(Point::new(x, y), Size::new(size, size));

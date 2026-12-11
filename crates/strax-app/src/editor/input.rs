@@ -10,6 +10,7 @@ use iced::{Event, Pixels, Point, keyboard, mouse};
 use strax_app::keymap::{self, Action};
 use strax_core::{Command, Document, Motion, describe_char};
 
+use super::fold_marks;
 use super::geometry::{Geometry, ZoomAnchor};
 use super::shaping::ShapedLine;
 use super::{Editor, EditorEvent, State};
@@ -283,6 +284,15 @@ impl Editor<'_> {
             act(shell, Action::Edit(Command::ToggleBookmarkOn(line)));
             return;
         }
+        // Right of them, where the marks of folding show (M28).
+        if self.compare.is_none()
+            && fold_marks::is_on_marks(geometry, point.x)
+            && (document.folds().contains(&line) || document.starts_fold(line))
+        {
+            state.drag = None;
+            act(shell, Action::Edit(Command::ToggleFoldAt(line)));
+            return;
+        }
         if modifiers.alt() {
             state.drag = None;
             act(shell, Action::Edit(Command::ToggleCursor { line, column }));
@@ -348,6 +358,14 @@ impl Editor<'_> {
         geometry: &Geometry,
         shell: &mut Shell<'_, EditorEvent>,
     ) {
+        let over_gutter = self.compare.is_none()
+            && point.is_some_and(|point| {
+                geometry.bounds.contains(point) && point.x < geometry.text_clip.x
+            });
+        if over_gutter != state.over_gutter {
+            state.over_gutter = over_gutter;
+            shell.request_redraw();
+        }
         let found = point.and_then(|point| self.named_char_at(state, point, document, geometry));
         let same = match (&state.hover, &found) {
             (Some(hover), Some((line, column, _))) => {
@@ -456,7 +474,9 @@ impl Editor<'_> {
         let shaped = match cache.lines.get(&line) {
             Some(shaped) => shaped,
             None => {
-                let window = geometry.window_of(line, scroll_x);
+                let window = geometry
+                    .window_of(line, scroll_x)
+                    .unwrap_or_else(|| geometry.cell_window(scroll_x));
                 fresh = ShapedLine::plain(document, line, window, self.theme);
                 &fresh
             }

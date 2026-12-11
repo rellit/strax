@@ -498,6 +498,7 @@ impl App {
                 shift,
                 alt: false,
                 key: "F2",
+                after: None,
             }
             .label()
         };

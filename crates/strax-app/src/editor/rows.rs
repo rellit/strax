@@ -6,7 +6,8 @@ use strax_app::display::{cell_of, column_in_row};
 use strax_app::keymap::Action;
 use strax_core::{Command, Document, Motion};
 
-use super::geometry::{Geometry, WrapCache, row_of};
+use super::geometry::Geometry;
+use super::line_layout::{Rows, row_of};
 use super::{Editor, State};
 
 /// How far into their rows the cursors were before a row move, so they
@@ -46,34 +47,38 @@ impl Editor<'_> {
             Motion::PageDown(lines) => lines.max(1) as isize,
             _ => return None,
         };
-        geometry.wrap.as_ref()?;
-        let width = geometry.wrap_width();
-        let mut wraps = state.wraps.borrow_mut();
+        if !geometry.layout.as_ref().is_some_and(|layout| layout.wraps) {
+            return None;
+        }
         let goals = state.row_goal.take().filter(|goal| {
             goal.revision == document.revision() && goal.cells.len() == document.selections().len()
         });
-        let mut heads = Vec::new();
-        let mut cells = Vec::new();
-        for (index, selection) in document.selections().iter().enumerate() {
-            let (line, column) = document.char_to_line_col(selection.head);
-            let starts = wraps.starts(document, line, width);
-            let row = row_of(&starts, column);
-            let goal = goals.as_ref().map_or_else(
-                || {
-                    let text = document.line(line).text;
-                    cell_of(&text, column, document.tab_width()) - starts[row].cell
-                },
-                |goal| goal.cells[index],
-            );
-            let from = RowPlace { line, row };
-            heads.push(match step(from, rows, document, &mut wraps, width) {
-                Some(to) => place_in_row(to, goal, document, &mut wraps, width),
-                // Past the first or last row: to the start or end.
-                None if rows < 0 => (0, 0),
-                None => (usize::MAX, usize::MAX),
-            });
-            cells.push(goal);
-        }
+        let (heads, cells) = self.with_rows(state, document, geometry, |lines| {
+            let mut heads = Vec::new();
+            let mut cells = Vec::new();
+            for (index, selection) in document.selections().iter().enumerate() {
+                let (line, column) = document.char_to_line_col(selection.head);
+                let starts = lines.starts(line);
+                let row = row_of(&starts, column);
+                let goal = goals.as_ref().map_or_else(
+                    || {
+                        let text = document.line(line).text;
+                        cell_of(&text, column, document.tab_width()) - starts[row].cell
+                    },
+                    |goal| goal.cells[index],
+                );
+                let from = RowPlace { line, row };
+                heads.push(match step(from, rows, lines) {
+                    Some(to) => place_in_row(to, goal, document, lines),
+                    // Past the first row: to the start; past the last row
+                    // (or only folded lines below): to the end of the line.
+                    None if rows < 0 => (0, 0),
+                    None => (line, usize::MAX),
+                });
+                cells.push(goal);
+            }
+            (heads, cells)
+        });
         state.row_goal = Some(RowGoal {
             revision: document.revision() + 1,
             cells,
@@ -82,31 +87,32 @@ impl Editor<'_> {
     }
 }
 
-/// The place `rows` rows away, stopping at the first and last row; `None`
-/// when it is already there.
-fn step(
-    from: RowPlace,
-    rows: isize,
-    document: &Document,
-    wraps: &mut WrapCache,
-    width: usize,
-) -> Option<RowPlace> {
-    let mut rows_of = |line| wraps.starts(document, line, width).len();
-    let last_line = document.len_lines() - 1;
+/// The place `rows` rows away, stopping at the first and last row and
+/// stepping over folded lines; `None` when it is already there.
+fn step(from: RowPlace, rows: isize, lines: &mut Rows<'_>) -> Option<RowPlace> {
     let mut line = from.line;
     let mut row = from.row as isize + rows;
     while row < 0 && line > 0 {
-        line -= 1;
-        row += rows_of(line) as isize;
+        line = lines.shown(line - 1);
+        row += lines.of(line) as isize;
     }
     let mut row = row.max(0) as usize;
-    while row >= rows_of(line) && line < last_line {
-        row -= rows_of(line);
-        line += 1;
+    loop {
+        let count = lines.of(line);
+        let next = lines.next(line);
+        if row < count || next >= lines.len_lines() {
+            break;
+        }
+        row -= count;
+        line = next;
+    }
+    let count = lines.of(line);
+    if count == 0 {
+        return None;
     }
     let to = RowPlace {
         line,
-        row: row.min(rows_of(line) - 1),
+        row: row.min(count - 1),
     };
     (to != from).then_some(to)
 }
@@ -117,10 +123,9 @@ fn place_in_row(
     place: RowPlace,
     goal: usize,
     document: &Document,
-    wraps: &mut WrapCache,
-    width: usize,
+    lines: &mut Rows<'_>,
 ) -> (usize, usize) {
-    let starts = wraps.starts(document, place.line, width);
+    let starts = lines.starts(place.line);
     let text = document.line(place.line).text;
     let start = starts[place.row];
     let last = match starts.get(place.row + 1) {
@@ -136,6 +141,7 @@ mod tests {
     use strax_core::Loaded;
 
     use super::*;
+    use crate::editor::line_layout::WrapCache;
 
     /// Rows of five cells: "aaaa bbbb cccc" wraps into three.
     const WIDTH: usize = 5;
@@ -150,11 +156,13 @@ mod tests {
     fn moved(text: &str, from: (usize, usize), rows: isize) -> Option<(usize, usize)> {
         let document = document(text);
         let mut wraps = WrapCache::default();
+        let mut lines = Rows::new(&document, &mut wraps, Some(WIDTH), &[]);
         let line = from.0;
-        let row = row_of(&wraps.starts(&document, line, WIDTH), from.1);
-        let goal = from.1 - wraps.starts(&document, line, WIDTH)[row].column;
-        step(RowPlace { line, row }, rows, &document, &mut wraps, WIDTH)
-            .map(|to| place_in_row(to, goal, &document, &mut wraps, WIDTH))
+        let starts = lines.starts(line);
+        let row = row_of(&starts, from.1);
+        let goal = from.1 - starts[row].column;
+        step(RowPlace { line, row }, rows, &mut lines)
+            .map(|to| place_in_row(to, goal, &document, &mut lines))
     }
 
     #[test]
