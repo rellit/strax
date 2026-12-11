@@ -20,6 +20,17 @@ pub enum RendererChoice {
     Software,
 }
 
+/// The language of the interface (`interface_language`, GOAL.md, M33).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InterfaceLanguageChoice {
+    /// The language of the system, English where Strax has no
+    /// translation.
+    #[default]
+    System,
+    English,
+    German,
+}
+
 /// Where the tabs are (`tab_position`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TabPosition {
@@ -108,6 +119,7 @@ pub struct KeyEntry {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub renderer: RendererChoice,
+    pub interface_language: InterfaceLanguageChoice,
     /// Theme name: a built-in one (`dark`, `light`, `high-contrast`) or a file
     /// in the `themes` folder without `.toml`.
     pub theme: String,
@@ -163,6 +175,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             renderer: RendererChoice::Auto,
+            interface_language: InterfaceLanguageChoice::System,
             theme: "dark".into(),
             theme_light: None,
             theme_dark: None,
@@ -194,6 +207,7 @@ impl Default for Settings {
 
 const KEYS: &[&str] = &[
     "renderer",
+    "interface_language",
     "theme",
     "theme_light",
     "theme_dark",
@@ -236,6 +250,9 @@ pub const SETTINGS_TEMPLATE: &str = r#"# Strax settings. Remove the '#' in front
 # Renderer: "auto" (software on Linux and in remote sessions, else GPU),
 # "gpu" or "software". Takes effect at the next start.
 # renderer = "auto"
+
+# Language of the interface: "system", "en" (English) or "de" (German).
+# interface_language = "system"
 
 # Theme: "dark", "light", "high-contrast" or the name of a file in the
 # themes folder (without .toml). theme_light and theme_dark replace it
@@ -372,6 +389,16 @@ impl Settings {
             ],
         ) {
             self.renderer = value;
+        }
+        if let Some(value) = table.choice(
+            "interface_language",
+            &[
+                ("system", InterfaceLanguageChoice::System),
+                ("en", InterfaceLanguageChoice::English),
+                ("de", InterfaceLanguageChoice::German),
+            ],
+        ) {
+            self.interface_language = value;
         }
         if let Some(value) = table.string("theme").filter(|name| !name.is_empty()) {
             self.theme = value;
@@ -643,6 +670,17 @@ mod tests {
         assert_eq!(settings.zoom_step, 25);
         assert_eq!(settings.default_eol.line_ending(), LineEnding::CrLf);
         assert_eq!(settings.renderer, RendererChoice::Gpu);
+    }
+
+    #[test]
+    fn the_interface_follows_the_system_unless_a_language_is_named() {
+        assert_eq!(
+            Settings::default().interface_language,
+            InterfaceLanguageChoice::System
+        );
+        let (settings, problems) = Settings::parse("interface_language = \"de\"\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(settings.interface_language, InterfaceLanguageChoice::German);
     }
 
     #[test]

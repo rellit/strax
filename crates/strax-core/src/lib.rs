@@ -101,8 +101,8 @@ pub use search::{Matcher, SearchError, SearchQuery};
 pub use selection::{Selection, Selections};
 pub use session::{RECENT_LIMIT, Session, TabState, WindowState};
 pub use settings::{
-    DefaultEol, EffectiveSettings, Invisibles, KeyEntry, LanguageSettings, RemoteMode,
-    RendererChoice, SETTINGS_TEMPLATE, Settings, TabPosition, set_setting,
+    DefaultEol, EffectiveSettings, InterfaceLanguageChoice, Invisibles, KeyEntry, LanguageSettings,
+    RemoteMode, RendererChoice, SETTINGS_TEMPLATE, Settings, TabPosition, set_setting,
 };
 pub use ssh_path::{SshPath, SshPathError, sftp_argument, sftp_failure};
 pub use syntax::{
