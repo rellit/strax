@@ -17,6 +17,7 @@ mod injection;
 mod input;
 mod layer;
 mod parser;
+mod predicates;
 mod registry;
 
 use std::collections::HashMap;

@@ -256,18 +256,11 @@ impl Grammars {
                 serial,
                 language: Some(native.language),
                 ts_language: native.grammar.clone(),
-                highlights: QuerySource {
-                    text: &native.highlights,
-                    path: folder::highlights_path(dir),
-                },
-                injections: (!native.injections.is_empty()).then(|| QuerySource {
-                    text: &native.injections,
-                    path: folder::injections_path(dir),
-                }),
-                tags: (!native.tags.is_empty()).then(|| QuerySource {
-                    text: &native.tags,
-                    path: folder::tags_path(dir),
-                }),
+                highlights: QuerySource::new(&native.highlights, folder::highlights_path(dir)),
+                injections: (!native.injections.is_empty())
+                    .then(|| QuerySource::new(&native.injections, folder::injections_path(dir))),
+                tags: (!native.tags.is_empty())
+                    .then(|| QuerySource::new(&native.tags, folder::tags_path(dir))),
             };
             return GrammarConfig::build(parts, |name| self.injection_grammar(name));
         }
@@ -279,18 +272,15 @@ impl Grammars {
             serial,
             language: loaded.manifest.language,
             ts_language: loaded.ts_language,
-            highlights: QuerySource {
-                text: &loaded.highlights,
-                path: folder::highlights_path(&dir),
-            },
-            injections: loaded.injections.as_deref().map(|text| QuerySource {
-                text,
-                path: folder::injections_path(&dir),
-            }),
-            tags: loaded.tags.as_deref().map(|text| QuerySource {
-                text,
-                path: folder::tags_path(&dir),
-            }),
+            highlights: QuerySource::new(&loaded.highlights, folder::highlights_path(&dir)),
+            injections: loaded
+                .injections
+                .as_deref()
+                .map(|text| QuerySource::new(text, folder::injections_path(&dir))),
+            tags: loaded
+                .tags
+                .as_deref()
+                .map(|text| QuerySource::new(text, folder::tags_path(&dir))),
         };
         GrammarConfig::build(parts, |name| self.injection_grammar(name))
     }

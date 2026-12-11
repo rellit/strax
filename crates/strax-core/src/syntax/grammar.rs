@@ -2,6 +2,7 @@
 //! one language needs. Built once per process by the registry
 //! ([`Grammars`](super::Grammars)) and shared by all documents.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -9,13 +10,26 @@ use tree_sitter::{Query, QueryError, QueryErrorKind};
 
 use super::definitions::Tags;
 use super::highlight::{CaptureEffect, capture_effect};
+use super::predicates::portable_query;
 use super::registry::GrammarError;
 use crate::language::Language;
 
 /// The text of a query file and where it came from, for error messages.
 pub(crate) struct QuerySource<'a> {
-    pub text: &'a str,
+    /// With Neovim's predicates in tree-sitter's form (`predicates.rs`);
+    /// pattern positions of the compiled query refer to this text.
+    pub text: Cow<'a, str>,
     pub path: PathBuf,
+}
+
+impl<'a> QuerySource<'a> {
+    /// The query `text` of the file at `path`, ready for tree-sitter.
+    pub fn new(text: &'a str, path: PathBuf) -> Self {
+        Self {
+            text: portable_query(text),
+            path,
+        }
+    }
 }
 
 /// What a grammar is built from.
@@ -55,7 +69,7 @@ impl GrammarConfig {
         resolve: impl Fn(&str) -> Option<Arc<str>>,
     ) -> Result<Self, GrammarError> {
         let source = parts.highlights;
-        let highlights = Query::new(&parts.ts_language, source.text)
+        let highlights = Query::new(&parts.ts_language, &source.text)
             .map_err(|error| query_error(&source.path, &error))?;
         let capture_effects = highlights
             .capture_names()
@@ -131,8 +145,8 @@ impl Injections {
         source: &QuerySource<'_>,
         resolve: impl Fn(&str) -> Option<Arc<str>>,
     ) -> Result<Self, GrammarError> {
-        let mut query =
-            Query::new(language, source.text).map_err(|error| query_error(&source.path, &error))?;
+        let mut query = Query::new(language, &source.text)
+            .map_err(|error| query_error(&source.path, &error))?;
         let mut patterns = Vec::with_capacity(query.pattern_count());
         let mut unsupported = Vec::new();
         for index in 0..query.pattern_count() {

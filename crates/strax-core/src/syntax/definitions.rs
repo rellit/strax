@@ -114,8 +114,8 @@ impl Tags {
         language: &tree_sitter::Language,
         source: &QuerySource<'_>,
     ) -> Result<Self, GrammarError> {
-        let mut query =
-            Query::new(language, source.text).map_err(|error| query_error(&source.path, &error))?;
+        let mut query = Query::new(language, &source.text)
+            .map_err(|error| query_error(&source.path, &error))?;
         for index in 0..query.pattern_count() {
             let start = query.start_byte_for_pattern(index);
             let end = query.end_byte_for_pattern(index);
