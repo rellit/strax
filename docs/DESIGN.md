@@ -113,6 +113,7 @@ Der Update-Dialog (Knopf in der Kopfzeile oder Menü › Nach Updates suchen) si
 | Start | Suchen | Suchen (groß), Ersetzen, Gehe zu Zeile | beschlossen |
 | Start | Suchen | In Dateien suchen (im Ordner des Fensters, sonst im Ordner der Datei oder einem gewählten) | freigegeben |
 | Start | Zeilen | Duplizieren, Löschen | freigegeben |
+| Start | Einfügen | Datum und Uhrzeit (Auswahl der Formate mit der aktuellen Zeit als Beschriftung), Zahlen (Formular wie der Spalteneditor von Notepad++) | beauftragt (Tim, 11. Dezember 2026, M23); in Start statt Werkzeuge, weil Werkzeuge sonst nicht in 1200 px passt (gemessen auf Xvfb) und Notepad++ beides im Menü Bearbeiten führt |
 | Ansicht | Bereiche | Dateibaum, Terminal | beschlossen (Terminal am 5. Dezember 2026 beauftragt, M17; beide am 6. Dezember 2026 aus „Anzeigen“ hierher, weil es dort um Zeichen geht, nicht um die Oberfläche, Tim) |
 | Ansicht | Anzeigen | Leerraum, Zeilenenden | beschlossen (Zeilenumbruch und abschaltbare Zeilennummern nicht freigegeben) |
 | Ansicht | Schriftgröße | Größer, Kleiner, 100 % | beschlossen |
@@ -123,7 +124,7 @@ Der Update-Dialog (Knopf in der Kopfzeile oder Menü › Nach Updates suchen) si
 | Sprache | Sprache | aktuelle Sprache (groß); ihre Liste beginnt mit „Detect automatically“ | beschlossen |
 | Sprache | Kommentare | Zeile kommentieren, Block kommentieren | freigegeben |
 | Werkzeuge | Text | Sortieren, Groß/klein, Duplikate entfernen, Leerzeichen am Zeilenende entfernen, Leerzeilen entfernen | freigegeben |
-| Werkzeuge | Umwandeln | Base64, URL-Kodierung, JSON formatieren | freigegeben |
+| Werkzeuge | Umwandeln | Base64, URL-Kodierung, JSON formatieren, Prüfsumme (MD5, SHA-1, SHA-256, SHA-512) | freigegeben; Prüfsumme beauftragt (Tim, 11. Dezember 2026, M23) |
 | Werkzeuge | Bytes | Hex-Editor (groß) | beauftragt (5. Dezember 2026 als Hex-Ansicht, M18; am 6. Dezember 2026 aus Ansicht › Anzeigen hierher, für Tim ein Werkzeug) |
 | Werkzeuge | Makro | Aufnehmen, Abspielen | freigegeben |
 
@@ -345,6 +346,16 @@ Gestaltet mit M13 (3. Dezember 2026). Ein Vergleich ist ein Tab wie jeder andere
 - Jedes Feld ist ein flacher Knopf (32 px hoch, 8 px Radius) und öffnet seine Auswahl. Die Sprache hebt sich als Chip ab (`accent.soft` / `accent.strong`).
 - Ein geratener Zeichensatz erscheint als „Windows-1252 (geraten)“; „Gemischt“ bei gemischten Zeilenenden in `syntax.number` (orange), damit es auffällt.
 - Ein schreibgeschützter Tab zeigt vor der Position das Feld „Read-only“ in `syntax.number`; ein Klick hebt den Schutz auf.
+
+### Einfügen und Prüfsummen
+
+Auftrag von Tim (11. Dezember 2026, M23), nach dem Vorbild von Notepad++.
+
+- **Datum und Uhrzeit:** Die Auswahl zeigt jedes Format mit der aktuellen Zeit als Beschriftung (`2026-12-11`, `2026-12-11 14:03`, ISO 8601 mit Versatz, `11.12.2026 14:03`, `12/11/2026 2:03 PM`, RFC 2822, `14:03:27`, Unix-Sekunden); ein Klick fügt an jedem Cursor ein. Die Ortszeit kommt vom Betriebssystem (`localtime_r`, unter Windows `GetLocalTime`), der Kalender aus dem Kern.
+- **Zahlen:** ein Formular statt einer Liste: Start, Schritt, Wiederholung, Basis (Dez, Hex, Oct, Bin) und Auffüllen (keins, Nullen, Leerzeichen, jeweils auf die Breite der längsten Zahl). „Insert at every cursor“ oder Enter ersetzt jede Auswahl in der Reihenfolge des Texts durch die nächste Zahl, als ein Rückgängig-Schritt. Ein Feld ohne ganze Zahl wird in `syntax.number` umrandet, der Knopf ist dann aus. Die Felder bleiben bis zum Beenden erhalten.
+- **Prüfsumme:** von der Auswahl (als UTF-8, so wie Kopieren sie nimmt), sonst vom Text, wie Speichern ihn schreiben würde (Zeichensatz, BOM, Zeilenenden). Gerechnet wird in einem eigenen Thread; das Ergebnis steht unter dem Text und liegt in der Zwischenablage. MD5 und SHA-1 sind zum Vergleichen von Downloads da, nicht zum Schützen.
+
+Auf Xvfb geprüft (11. Dezember 2026): beide Reiter in 1200 px, Datum einfügen, Formular mit ungültigem Feld und Enter, SHA-256 der Datei.
 
 ### Schreibschutz
 

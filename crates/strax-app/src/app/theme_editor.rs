@@ -1107,7 +1107,7 @@ fn swatch_style(
     }
 }
 
-fn field_style(
+pub(super) fn field_style(
     look: Look,
     invalid: bool,
 ) -> impl Fn(&iced::Theme, text_input::Status) -> text_input::Style {

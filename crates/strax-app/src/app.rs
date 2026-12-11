@@ -20,6 +20,7 @@ mod folder_view;
 mod frame_bench;
 mod git;
 mod hex;
+mod insert;
 mod keys;
 mod list_card;
 mod look;
@@ -303,6 +304,8 @@ pub struct App {
     software: bool,
     macros: MacroRecorder,
     recorded_macro: Option<Macro>,
+    /// The fields of Tools › Insert › Numbers, kept between uses.
+    number_form: insert::NumberForm,
     /// What Strax put on the clipboard last, so Paste can give each cursor
     /// its part again.
     last_copy: Option<strax_core::ClipboardText>,
@@ -377,6 +380,7 @@ impl App {
             software,
             macros: MacroRecorder::default(),
             recorded_macro: None,
+            number_form: insert::NumberForm::default(),
             last_copy: None,
             interface_family: None,
             fonts_ready: false,

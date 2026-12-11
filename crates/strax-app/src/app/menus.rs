@@ -11,10 +11,13 @@ use strax_app::icons::Icon;
 use strax_app::paths;
 use strax_app::ribbon::{Item, MENU, UiAction};
 use strax_app::tabs::{TabId, folder_hints};
-use strax_core::{Case, Indentation, Language, LineEnding, TextEncoding, Transform};
+use strax_core::{
+    Case, Checksum, DateFormat, Indentation, Language, LineEnding, TextEncoding, Transform,
+};
 
 use super::chrome::{EncodingUse, Origin, Picker, Popup, TabCommand, TipLevel, UiEvent};
 use super::compare::CompareEvent;
+use super::insert::InsertEvent;
 use super::look::{self, Look};
 use super::ribbon_view::{key_tip, muted, ui};
 use super::workspace::{Content, Tab, Window};
@@ -278,6 +281,44 @@ impl App {
         let document = self.focused_tab_in(window).and_then(Tab::document);
         let choose = |event: UiEvent| ui(event);
         let entries: Vec<Element<'a, WindowEvent>> = match picker {
+            Picker::Numbers => return self.number_form(look),
+            Picker::DateTime => {
+                let now = strax_app::local_time::now();
+                DateFormat::ALL
+                    .iter()
+                    .map(|&format| {
+                        Entry::new(
+                            format.write(now),
+                            choose(UiEvent::Insert(InsertEvent::Date(format))),
+                        )
+                        .view(look)
+                    })
+                    .collect()
+            }
+            Picker::Checksum => {
+                let selected = document.is_some_and(|document| {
+                    document
+                        .selections()
+                        .iter()
+                        .any(|selection| !selection.is_empty())
+                });
+                let mut entries = vec![heading(
+                    if selected {
+                        "Of the selection (UTF-8)"
+                    } else {
+                        "Of the text as saving writes it"
+                    },
+                    look,
+                )];
+                entries.extend(Checksum::ALL.iter().map(|&kind| {
+                    Entry::new(
+                        kind.name(),
+                        choose(UiEvent::Insert(InsertEvent::Checksum(kind))),
+                    )
+                    .view(look)
+                }));
+                entries
+            }
             Picker::EncodingChoice => vec![
                 Entry::new(
                     "Reopen with character set …",
@@ -422,6 +463,7 @@ impl App {
             Picker::Encoding(_)
             | Picker::EncodingChoice
             | Picker::LineEnding
+            | Picker::DateTime
             | Picker::CompareTab => MENU_WIDTH,
             _ => PICKER_WIDTH,
         };

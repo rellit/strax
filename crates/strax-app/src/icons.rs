@@ -72,6 +72,12 @@ pub enum Icon {
     Hex,
     /// A padlock: a read-only tab.
     Lock,
+    /// A calendar sheet: insert date and time.
+    Calendar,
+    /// A numbered list: insert a number sequence.
+    Numbers,
+    /// A hash sign: checksums.
+    Checksum,
     Window,
     Settings,
     /// A new release: an arrow down into a tray.
@@ -84,7 +90,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 60] = [
+    pub const ALL: [Icon; 63] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -138,6 +144,9 @@ impl Icon {
         Icon::Terminal,
         Icon::Hex,
         Icon::Lock,
+        Icon::Calendar,
+        Icon::Numbers,
+        Icon::Checksum,
         Icon::Window,
         Icon::Settings,
         Icon::Update,
@@ -247,6 +256,13 @@ impl Icon {
             }
             Icon::Hex => "M8 7a3 5 0 1 0 0 10a3 5 0 1 0 0-10z M14 11l5 6 M19 11l-5 6",
             Icon::Lock => "M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3 M12 15v2",
+            Icon::Calendar => {
+                "M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M4 10h16 M8 4v4 M16 4v4"
+            }
+            Icon::Numbers => {
+                "M4.5 5L6 4v5 M10 7h10 M10 12h10 M10 17h10 M4 15.5a1.5 1.5 0 0 1 3 0c0 1-3 2.5-3 3.5h3"
+            }
+            Icon::Checksum => "M10 4L8 20 M16 4l-2 16 M5 9h15 M4 15h15",
             Icon::Window => {
                 "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 8h18"
             }

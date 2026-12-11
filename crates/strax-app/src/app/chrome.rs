@@ -9,6 +9,8 @@ use strax_app::ribbon::{RibbonTab, UiAction};
 use strax_app::tabs::TabId;
 use strax_core::{Case, Indentation, Language, LineEnding, TextEncoding, Transform};
 
+use super::insert::InsertEvent;
+
 /// The chrome state of one window.
 #[derive(Debug, Default)]
 pub struct Chrome {
@@ -88,6 +90,12 @@ pub enum Picker {
     Zoom,
     /// The other tab for "Compare with tab".
     CompareTab,
+    /// Tools › Insert › Date and time.
+    DateTime,
+    /// Tools › Convert › Checksum.
+    Checksum,
+    /// Tools › Insert › Numbers: a form, not a list.
+    Numbers,
 }
 
 /// What choosing a character set does.
@@ -143,6 +151,8 @@ pub enum UiEvent {
     Tab(TabId, TabCommand),
     /// A double click on the empty part of the tab bar.
     NewTab,
+    /// Tools › Insert and the checksums.
+    Insert(InsertEvent),
 }
 
 /// The entries of a tab's context menu.

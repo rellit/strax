@@ -145,6 +145,9 @@ pub enum UiAction {
     Base64,
     UrlEncoding,
     FormatJson,
+    Checksum,
+    InsertDateTime,
+    InsertNumbers,
     RecordMacro,
     PlayMacro,
     // Header
@@ -451,6 +454,27 @@ const HOME: &[Group] = &[
             ),
         ],
     },
+    Group {
+        name: "Insert",
+        items: &[
+            small(
+                UiAction::InsertDateTime,
+                "Date and time",
+                Icon::Calendar,
+                "T",
+                None,
+                "Inserts the date and time in a format you choose, in local time.",
+            ),
+            small(
+                UiAction::InsertNumbers,
+                "Numbers",
+                Icon::Numbers,
+                "U",
+                None,
+                "Inserts a number sequence at every cursor, like a column editor: start, step, repeat, base and padding.",
+            ),
+        ],
+    },
 ];
 
 const VIEW: &[Group] = &[
@@ -737,6 +761,14 @@ const TOOLS: &[Group] = &[
                 None,
                 "Indents JSON; numbers and key order stay exactly as they are.",
             ),
+            small(
+                UiAction::Checksum,
+                "Checksum",
+                Icon::Checksum,
+                "C",
+                None,
+                "MD5, SHA-1, SHA-256 or SHA-512 of the selection, else of the file as saving writes it; copied to the clipboard.",
+            ),
         ],
     },
     Group {
@@ -955,7 +987,15 @@ mod tests {
     fn the_ribbon_has_every_decided_and_approved_group() {
         assert_eq!(
             labels(RibbonTab::Home),
-            ["File", "Clipboard", "History", "Selection", "Find", "Lines"]
+            [
+                "File",
+                "Clipboard",
+                "History",
+                "Selection",
+                "Find",
+                "Lines",
+                "Insert"
+            ]
         );
         assert_eq!(
             labels(RibbonTab::View),

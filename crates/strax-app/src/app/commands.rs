@@ -94,6 +94,7 @@ impl App {
                 self.dismiss(id);
                 self.new_tab(id)
             }
+            UiEvent::Insert(event) => self.on_insert(id, event),
         }
     }
 
@@ -173,6 +174,9 @@ impl App {
             UiAction::Base64 => Some(Picker::Base64),
             UiAction::UrlEncoding => Some(Picker::Url),
             UiAction::CompareWithActiveTab => Some(Picker::CompareTab),
+            UiAction::InsertDateTime => Some(Picker::DateTime),
+            UiAction::Checksum => Some(Picker::Checksum),
+            UiAction::InsertNumbers => Some(Picker::Numbers),
             _ => None,
         };
         if let Some(picker) = picker {
@@ -301,7 +305,7 @@ impl App {
     /// Applies a command to the active document and closes popups.
     /// A command of the ribbon or a menu for the active document; Undo
     /// and Redo act on the bytes while the hex editor is shown.
-    fn command(&mut self, id: window::Id, command: Command) -> Task<Message> {
+    pub(super) fn command(&mut self, id: window::Id, command: Command) -> Task<Message> {
         self.dismiss(id);
         if self.edits_bytes(id) {
             return match command {
