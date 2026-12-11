@@ -23,6 +23,7 @@ use super::find_in_files::{FindEvent, FindView};
 use super::keys::KeyInput;
 use super::quick_open::{FileListing, QuickOpenEvent, QuickOpenView};
 use super::{App, Message, WindowEvent};
+use crate::key_event;
 
 /// What has the keyboard besides the chrome and the fields.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -271,6 +272,19 @@ fn key_press(input: &KeyInput) -> KeyPress<'static> {
         Key::Named(Named::PageUp) => Some(NamedKey::PageUp),
         Key::Named(Named::PageDown) => Some(NamedKey::PageDown),
         Key::Named(Named::F3) => Some(NamedKey::F3),
+        // Free for own shortcuts (`key_bindings`).
+        Key::Named(
+            named @ (Named::F1
+            | Named::F4
+            | Named::F5
+            | Named::F6
+            | Named::F8
+            | Named::F9
+            | Named::F10
+            | Named::F11
+            | Named::F12
+            | Named::Insert),
+        ) => key_event::named_key(*named),
         _ => None,
     };
     KeyPress {

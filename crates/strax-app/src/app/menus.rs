@@ -8,6 +8,7 @@ use iced::widget::{Column, Space, button, column, container, row, scrollable, te
 use iced::{Alignment, Element, Length};
 
 use strax_app::icons::Icon;
+use strax_app::key_bindings;
 use strax_app::paths;
 use strax_app::ribbon::{Item, MENU, Shortcut, UiAction};
 use strax_app::tabs::{TabId, folder_hints};
@@ -227,7 +228,7 @@ impl App {
             UiAction::OpenRecent => Some("▸".to_string()),
             // A switched-on toggle says so.
             _ if state.on => Some("On".to_string()),
-            _ => item.shortcut.map(|shortcut| shortcut.label()),
+            _ => key_bindings::shortcut_label(item.action, item.shortcut),
         };
         // A release that waits is named in the menu too.
         let label = match (item.action, self.offered_release()) {

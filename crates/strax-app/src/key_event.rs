@@ -30,26 +30,7 @@ pub fn key_press<'a>(
     text: Option<&'a str>,
 ) -> KeyPress<'a> {
     let named = match key {
-        keyboard::Key::Named(named) => match named {
-            Named::Enter => Some(NamedKey::Enter),
-            Named::Tab => Some(NamedKey::Tab),
-            Named::Backspace => Some(NamedKey::Backspace),
-            Named::Delete => Some(NamedKey::Delete),
-            Named::ArrowLeft => Some(NamedKey::ArrowLeft),
-            Named::ArrowRight => Some(NamedKey::ArrowRight),
-            Named::ArrowUp => Some(NamedKey::ArrowUp),
-            Named::ArrowDown => Some(NamedKey::ArrowDown),
-            Named::Home => Some(NamedKey::Home),
-            Named::End => Some(NamedKey::End),
-            Named::PageUp => Some(NamedKey::PageUp),
-            Named::PageDown => Some(NamedKey::PageDown),
-            Named::Escape => Some(NamedKey::Escape),
-            Named::Space => Some(NamedKey::Space),
-            Named::F2 => Some(NamedKey::F2),
-            Named::F3 => Some(NamedKey::F3),
-            Named::F7 => Some(NamedKey::F7),
-            _ => None,
-        },
+        keyboard::Key::Named(named) => named_key(*named),
         _ => None,
     };
     KeyPress {
@@ -63,4 +44,38 @@ pub fn key_press<'a>(
         },
         text,
     }
+}
+
+/// The key as the keymap names it, for keys that type nothing.
+pub fn named_key(named: Named) -> Option<NamedKey> {
+    Some(match named {
+        Named::Enter => NamedKey::Enter,
+        Named::Tab => NamedKey::Tab,
+        Named::Backspace => NamedKey::Backspace,
+        Named::Delete => NamedKey::Delete,
+        Named::ArrowLeft => NamedKey::ArrowLeft,
+        Named::ArrowRight => NamedKey::ArrowRight,
+        Named::ArrowUp => NamedKey::ArrowUp,
+        Named::ArrowDown => NamedKey::ArrowDown,
+        Named::Home => NamedKey::Home,
+        Named::End => NamedKey::End,
+        Named::PageUp => NamedKey::PageUp,
+        Named::PageDown => NamedKey::PageDown,
+        Named::Escape => NamedKey::Escape,
+        Named::Space => NamedKey::Space,
+        Named::F2 => NamedKey::F2,
+        Named::F3 => NamedKey::F3,
+        Named::F7 => NamedKey::F7,
+        Named::Insert => NamedKey::Insert,
+        Named::F1 => NamedKey::F1,
+        Named::F4 => NamedKey::F4,
+        Named::F5 => NamedKey::F5,
+        Named::F6 => NamedKey::F6,
+        Named::F8 => NamedKey::F8,
+        Named::F9 => NamedKey::F9,
+        Named::F10 => NamedKey::F10,
+        Named::F11 => NamedKey::F11,
+        Named::F12 => NamedKey::F12,
+        _ => return None,
+    })
 }

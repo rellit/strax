@@ -36,6 +36,7 @@ use std::time::{Duration, Instant};
 
 use strax_app::folders::Folders;
 use strax_app::instance::{self, Handoff, Timeouts};
+use strax_app::key_bindings::{self, KeyBindings};
 use strax_app::loader::{LoadRequest, RemoteRequest};
 use strax_app::restore::{self, WindowPlan};
 use strax_app::settings_file::{self, SettingsRead};
@@ -224,6 +225,7 @@ fn read_settings(folders: Option<&Folders>) -> SettingsRead {
     folders.map_or_else(
         || SettingsRead {
             settings: Settings::default(),
+            keys: KeyBindings::default(),
             notice: Some("No configuration folder found; all settings use their defaults".into()),
             took: Duration::ZERO,
         },
@@ -275,6 +277,7 @@ fn prepare(
     // Fonts and documents load on their own threads while the main thread
     // creates the windows and the renderer.
     let opened = startup::load_in_background(requests, read.settings.clone());
+    key_bindings::install(read.keys);
     let notice = [read.notice, last.notice]
         .into_iter()
         .flatten()

@@ -12,6 +12,7 @@ use iced::widget::{
 use iced::{Alignment, Element, Length, Padding, Vector};
 
 use strax_app::icons::Icon;
+use strax_app::key_bindings;
 use strax_app::ribbon::{Group, Item, ItemSize, MENU_KEY_TIP, RibbonTab, UiAction};
 use strax_app::update::Release;
 use strax_core::{Document, Indentation, LineEnding};
@@ -552,9 +553,9 @@ fn item_tooltip<'a>(item: &'a Item, state: &ItemState, look: Look) -> Element<'a
             .size(look::TEXT_STATUS)
             .color(look.text),
     );
-    if let Some(shortcut) = item.shortcut {
+    if let Some(shortcut) = key_bindings::shortcut_label(item.action, item.shortcut) {
         heading = heading.push(
-            text(shortcut.label())
+            text(shortcut)
                 .font(look.font)
                 .size(look::TEXT_STATUS)
                 .color(look.text_muted),

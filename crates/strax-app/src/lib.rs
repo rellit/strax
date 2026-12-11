@@ -15,6 +15,7 @@ pub mod git;
 pub mod highlights;
 pub mod icons;
 pub mod instance;
+pub mod key_bindings;
 pub mod keymap;
 pub mod loader;
 pub mod local_time;

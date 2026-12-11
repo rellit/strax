@@ -471,6 +471,24 @@ Auftrag von Tim (11. Dezember 2026, M31), wie „Save Session“ und „Load Ses
 - **Ablage:** eine Datei je Sitzung, `sessions/<Name>.toml` im Datenordner, im Format von `session.toml`. Namen höchstens 100 Zeichen, ohne `/ \ : * ? " < > |`, ohne Punkt am Anfang und nicht die Gerätenamen von Windows (CON, NUL, COM1 …), damit dieselbe Sitzung auf jedem System als Datei geht. Löschen und Umbenennen: die Datei im Ordner.
 - **Nicht:** Fenstergröße und -lage, zweite Ansicht, Faltungen (merkt sich auch die eigene Sitzung nicht), Sitzungen an beliebiger Stelle speichern, Löschen in der Karte.
 
+### Eigene Tastenkürzel
+
+Auftrag von Tim (11. Dezember 2026, M31), wie der „Shortcut Mapper“ von Notepad++, aber als Abschnitt `[keys]` in `settings.toml` statt als Dialog: Die Einstellungen sind ohnehin eine Datei, die Strax beim Speichern übernimmt, und ein Dialog für rund 100 Befehle wäre mehr Oberfläche als Nutzen.
+
+```toml
+[keys]
+"Ctrl+Alt+P" = "print"
+"F5" = "insert_date_time"
+"Ctrl+R" = "none"
+```
+
+- **Tasten:** Ctrl, Shift, Alt (Option), Cmd (Windows- bzw. Super-Taste unter Windows und Linux) in beliebiger Reihenfolge und Schreibweise, mit `+` verbunden, dann ein Buchstabe, eine Ziffer oder ein Zeichen (die Taste ohne Shift, also `Ctrl+Shift+8`, nicht `Ctrl+*`), F1 bis F12, Enter, Tab, Space, Backspace, Delete, Insert, Escape, Home, End, PageUp, PageDown, Left, Right, Up, Down. Buchstaben, Ziffern, Zeichen und Space brauchen Ctrl, Alt oder Cmd, sonst tippen sie. Buchstaben gelten auf jeder Tastaturbelegung als der lateinische Buchstabe der Taste, wie die eingebauten Kürzel.
+- **Befehle:** jede Schaltfläche des Menübands und jeder Eintrag des Menüs unter einem festen englischen Namen, der sich mit den Beschriftungen (und der Übersetzung, M33) nicht ändert, dazu Befehle, die nur Tasten haben (`close_tab`, `next_tab`, `toggle_bookmark`, `toggle_fold`, `find_next` …), 96 insgesamt; die Vorlage von `settings.toml` listet sie. `none` schaltet ein eingebautes Kürzel ab. Öffnet ein Befehl eine Auswahl (Datum und Uhrzeit, Zeichensatz, Sprache …), erscheint sie am Menüknopf, weil das Menüband einen anderen Reiter zeigen oder eingeklappt sein kann.
+- **Vorrang:** Eigene Kürzel kommen vor den eingebauten, im Text, in der Hex- und Vergleichsansicht, in Suchfeld, Dateibaum und Schnell öffnen. Ein eigenes Kürzel auf Strg+K schaltet die Zweitastenkürzel Strg+K … ab. Im Terminal gelten sie nicht: Dort bekommt die Shell die Tasten.
+- **Anzeige:** Menü und Tooltips zeigen das eigene Kürzel eines Befehls; ein eingebautes Kürzel, dessen Tasten ein anderer Befehl bekommen hat oder das abgeschaltet ist, verschwindet dort.
+- **Fehler:** Unlesbare Tasten, unbekannte Befehle (mit dem nächstliegenden Namen: „unknown command 'pritn', perhaps 'print'“) und doppelte Tasten (die spätere Zeile gilt) erscheinen wie andere Fehler der Einstellungen mit Zeile über dem Text. Änderungen gelten beim Speichern der Datei.
+- **Nicht:** Zweitastenkürzel (Strg+K Strg+X) als eigene Kürzel, Befehle mit Argument (eine bestimmte Sprache, ein bestimmtes Datumsformat), Kürzel je Sprache, ein Dialog zum Belegen.
+
 ### Zweite Ansicht
 
 Auftrag von Tim (11. Dezember 2026, M29), wie „Clone to Other View“ und „Move to Other View“ in Notepad++. Der Textbereich teilt sich in zwei gleich breite Seiten mit einer Linie von 1 px in `ui.border` dazwischen.
@@ -896,3 +914,4 @@ Was nur Tim beurteilen kann, sobald es einen Build mit Menüband gibt:
 26. Dokumentkarte (M30) unter Windows, macOS und Linux, in Hell, Dunkel und hohem Kontrast: Sprache › Overview › Document map in einer langen Quelltextdatei. Ist die Karte mit 100 px zu breit oder zu schmal, sind 55 % Deckkraft der Balken und 7 % für den Ausschnitt richtig gewählt? Fühlen sich Klick, Ziehen und Mausrad auf der Karte flüssig an, auch über Remote Desktop? Bei geteilter Ansicht: Ist es verständlich, dass die Karte rechts außen die Seite mit der Tastatur zeigt, oder sollte jede Seite eine eigene Karte haben?
 27. Drucken (M31) unter Windows, macOS und Linux: Menü › Print … in einer langen Quelltextdatei und in einer Datei mit Umlauten. Öffnet sich das PDF im gewohnten Programm, und druckt es von dort richtig (auch auf einem Drucker mit Letter-Papier, wo A4 verkleinert wird)? Sind 9 pt und die Farben des hellen Themes auf Papier gut lesbar? Fehlt im Kopf etwas (Datum, Name statt vollem Pfad)? Wird „nur die Auswahl drucken“ gebraucht? Export as PDF: Ist der vorgeschlagene Name `<Datei>.pdf` richtig?
 28. Benannte Sitzungen (M31): Menü › Save session … mit zwei Fenstern (eines mit Ordner), dann alle Tabs schließen und Menü › Open session …. Ist der Platz in der Karte von Schnell öffnen verständlich, oder wird ein eigener Dialog erwartet? Stört es, dass neue Tabs ohne Datei nicht mitkommen? Werden Löschen und Umbenennen in der Karte gebraucht, oder reicht die Datei im Ordner `sessions` des Datenordners?
+29. Eigene Tastenkürzel (M31) unter Windows, macOS und Linux: in `settings.toml` einen Abschnitt `[keys]` anlegen, etwa `"F5" = "insert_date_time"`, `"Ctrl+Alt+P" = "print"` (macOS: `"Cmd+Alt+P"`) und `"Ctrl+R" = "none"`, speichern. Wirken die Kürzel sofort, auch mit deutscher Tastaturbelegung und bei Zeichen wie `Ctrl+#`? Sind die Befehlsnamen der Vorlage verständlich, und fehlt ein Befehl? Wird ein Dialog zum Belegen vermisst?

@@ -7,6 +7,9 @@
 
 use strax_core::{Command, Motion};
 
+use crate::key_bindings;
+use crate::ribbon::UiAction;
+
 /// Keys that are not text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NamedKey {
@@ -25,9 +28,19 @@ pub enum NamedKey {
     Escape,
     /// The space bar; without Ctrl it types a space.
     Space,
+    Insert,
+    F1,
     F2,
     F3,
+    F4,
+    F5,
+    F6,
     F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -135,11 +148,18 @@ pub enum Action {
     /// Ctrl+1 and Ctrl+2: the keyboard to the left or right side of the
     /// split view; Ctrl+2 opens it (GOAL.md, M29).
     FocusSide { right: bool },
+    /// A button or menu entry, from an own shortcut of the settings
+    /// (`key_bindings`).
+    Ui(UiAction),
 }
 
 /// The action for a key press. `page_lines` is how many lines Page Up and
 /// Page Down move.
+/// Own shortcuts of the settings come before the built-in ones.
 pub fn action(press: &KeyPress<'_>, page_lines: usize) -> Option<Action> {
+    if let Some(bound) = key_bindings::bound(press) {
+        return bound;
+    }
     let modifiers = press.modifiers;
     if let Some(action) = tab_switch(press) {
         return Some(action);
@@ -200,7 +220,11 @@ pub fn field_key(press: &KeyPress<'_>) -> FieldKey {
 
 /// The first key of a two-key shortcut (Ctrl+K), as the letter to pass to
 /// [`chord_action`] with the next key.
+/// Not if an own shortcut has the keys.
 pub fn chord_prefix(press: &KeyPress<'_>) -> Option<char> {
+    if key_bindings::bound(press).is_some() {
+        return None;
+    }
     let modifiers = press.modifiers;
     let plain_command = modifiers.command() && !modifiers.alt && !modifiers.shift;
     (plain_command && press.latin.map(|latin| latin.to_ascii_lowercase()) == Some('k'))
@@ -402,6 +426,17 @@ fn named(key: NamedKey, modifiers: Modifiers, page_lines: usize) -> Option<Actio
                 backward: modifiers.shift,
             });
         }
+        // Free for own shortcuts; Ctrl+F1 is taken by the chrome.
+        NamedKey::Insert
+        | NamedKey::F1
+        | NamedKey::F4
+        | NamedKey::F5
+        | NamedKey::F6
+        | NamedKey::F8
+        | NamedKey::F9
+        | NamedKey::F10
+        | NamedKey::F11
+        | NamedKey::F12 => return None,
         NamedKey::ArrowLeft if mac_command => Motion::LineStart,
         NamedKey::ArrowRight if mac_command => Motion::LineEnd,
         NamedKey::ArrowUp if mac_command => Motion::DocumentStart,

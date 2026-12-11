@@ -9,10 +9,15 @@ use std::time::{Duration, Instant};
 
 use strax_core::{Problem, SETTINGS_TEMPLATE, Settings, Severity, write_file_atomically};
 
+use crate::key_bindings::KeyBindings;
+
 /// The settings and how reading them went.
 #[derive(Debug, Clone)]
 pub struct SettingsRead {
     pub settings: Settings,
+    /// The own shortcuts of the `[keys]` table, to put into effect with
+    /// [`crate::key_bindings::install`].
+    pub keys: KeyBindings,
     /// What is wrong with the file, for the user; `None` when nothing is.
     pub notice: Option<String>,
     /// Reading and parsing (start-up measurement).
@@ -24,14 +29,20 @@ pub struct SettingsRead {
 pub fn read(path: &Path) -> SettingsRead {
     let start = Instant::now();
     let name = file_name(path);
-    let (settings, notice) = match fs::read_to_string(path) {
+    let (settings, keys, notice) = match fs::read_to_string(path) {
         Ok(text) => {
-            let (settings, problems) = Settings::parse(&text);
-            (settings, notice(&name, &problems))
+            let (settings, mut problems) = Settings::parse(&text);
+            let (keys, key_problems) = KeyBindings::new(&settings.keys);
+            problems.extend(key_problems);
+            problems.sort_by_key(|problem| problem.line);
+            (settings, keys, notice(&name, &problems))
         }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => (Settings::default(), None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            (Settings::default(), KeyBindings::default(), None)
+        }
         Err(error) => (
             Settings::default(),
+            KeyBindings::default(),
             Some(format!(
                 "{name} cannot be read ({error}); all settings use their defaults"
             )),
@@ -39,6 +50,7 @@ pub fn read(path: &Path) -> SettingsRead {
     };
     SettingsRead {
         settings,
+        keys,
         notice,
         took: start.elapsed(),
     }

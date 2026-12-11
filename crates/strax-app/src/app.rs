@@ -803,6 +803,7 @@ impl App {
             Action::TakeBlock { to_right } => self.take_block_at_cursor(id, to_right),
             Action::FocusSide { right } => self.focus_side(id, right),
             Action::FunctionList => self.open_function_list(id),
+            Action::Ui(action) => self.on_bound_ui_action(id, action),
         }
     }
 

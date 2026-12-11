@@ -154,35 +154,37 @@ impl App {
             Some(Popup::Menu { .. }) | Some(Popup::Picker(_, Origin::Menu)) => Origin::Menu,
             _ => Origin::Ribbon(action),
         };
+        self.open_picker_at(id, picker, origin);
+    }
+
+    fn open_picker_at(&mut self, id: window::Id, picker: Picker, origin: Origin) {
+        let Some(window) = self.window_mut(id) else {
+            return;
+        };
         window.chrome.key_tips = None;
         window.chrome.focus = None;
         window.chrome.popup = Some(Popup::Picker(picker, origin));
     }
 
-    fn on_ui_action(&mut self, id: window::Id, action: UiAction) -> Task<Message> {
-        let picker = match action {
-            UiAction::OpenRecent => {
-                self.toggle_popup(id, Popup::Menu { recent: true });
-                return Task::none();
+    /// A button or menu entry from an own shortcut of the settings. Its
+    /// picker opens at the menu button: the ribbon may show another tab or
+    /// be collapsed.
+    pub(super) fn on_bound_ui_action(&mut self, id: window::Id, action: UiAction) -> Task<Message> {
+        match picker_of(action) {
+            Some(picker) => {
+                self.open_picker_at(id, picker, Origin::Menu);
+                Task::none()
             }
-            UiAction::SaveWithEncoding => Some(Picker::Encoding(EncodingUse::Save)),
-            UiAction::ReopenWithEncoding => Some(Picker::Encoding(EncodingUse::Reopen)),
-            UiAction::EncodingMenu => Some(Picker::EncodingChoice),
-            UiAction::SortLines => Some(Picker::SortOrder),
-            UiAction::ChangeCase => Some(Picker::Case),
-            UiAction::IndentWidth => Some(Picker::IndentWidth),
-            UiAction::LanguageMenu => Some(Picker::Language),
-            UiAction::LineEndingMenu => Some(Picker::LineEnding),
-            UiAction::Base64 => Some(Picker::Base64),
-            UiAction::UrlEncoding => Some(Picker::Url),
-            UiAction::CompareWithActiveTab => Some(Picker::CompareTab),
-            UiAction::InsertDateTime => Some(Picker::DateTime),
-            UiAction::Checksum => Some(Picker::Checksum),
-            UiAction::InsertNumbers => Some(Picker::Numbers),
-            UiAction::Bookmarks => Some(Picker::Bookmarks),
-            _ => None,
-        };
-        if let Some(picker) = picker {
+            None => self.on_ui_action(id, action),
+        }
+    }
+
+    fn on_ui_action(&mut self, id: window::Id, action: UiAction) -> Task<Message> {
+        if action == UiAction::OpenRecent {
+            self.toggle_popup(id, Popup::Menu { recent: true });
+            return Task::none();
+        }
+        if let Some(picker) = picker_of(action) {
             self.open_picker(id, picker, action);
             return Task::none();
         }
@@ -697,4 +699,26 @@ impl App {
         }
         Task::batch(tasks)
     }
+}
+
+/// The picker a button or menu entry opens, if it opens one.
+fn picker_of(action: UiAction) -> Option<Picker> {
+    Some(match action {
+        UiAction::SaveWithEncoding => Picker::Encoding(EncodingUse::Save),
+        UiAction::ReopenWithEncoding => Picker::Encoding(EncodingUse::Reopen),
+        UiAction::EncodingMenu => Picker::EncodingChoice,
+        UiAction::SortLines => Picker::SortOrder,
+        UiAction::ChangeCase => Picker::Case,
+        UiAction::IndentWidth => Picker::IndentWidth,
+        UiAction::LanguageMenu => Picker::Language,
+        UiAction::LineEndingMenu => Picker::LineEnding,
+        UiAction::Base64 => Picker::Base64,
+        UiAction::UrlEncoding => Picker::Url,
+        UiAction::CompareWithActiveTab => Picker::CompareTab,
+        UiAction::InsertDateTime => Picker::DateTime,
+        UiAction::Checksum => Picker::Checksum,
+        UiAction::InsertNumbers => Picker::Numbers,
+        UiAction::Bookmarks => Picker::Bookmarks,
+        _ => return None,
+    })
 }
