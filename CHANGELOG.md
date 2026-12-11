@@ -6,6 +6,89 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+What Notepad++ has and Strax lacked, except a plugin manager and a Run
+menu (the terminal of each tab covers that), and the interface in German.
+Like 0.2, it has been used and measured on Linux only; Windows and macOS
+are built and tested by CI.
+
+### Added
+
+- Home starts with a large New button (Ctrl+N); the plus at the end of
+  the tab bar was easy to miss.
+- Read-only tabs: Menu › Read-only or the field in the status bar. Files
+  you may not write open read-only. Cursors and selections still move;
+  typing shows a notice.
+- Home › Insert puts the date and time (ISO 8601 and other formats, in
+  local time) or a number sequence at every cursor (start, step, repeat,
+  base, padding) into the text. Tools › Convert › Checksum copies the
+  MD5, SHA-1, SHA-256 or SHA-512 of the selection or of the file to the
+  clipboard.
+- Strax notices when an open file changes on disk. A tab without unsaved
+  changes reloads quietly and keeps its cursor and place; one with
+  changes asks. A deleted file is reported, and saving over a file that
+  changed elsewhere asks first. Menu › Follow file follows a growing file
+  such as a log, like `tail -f`; the tab is read-only meanwhile.
+- Bookmarks: Ctrl+F2 sets or removes one, F2 and Shift+F2 jump to the
+  next and previous. They follow your edits and stay in the session.
+  Home › Find › Bookmarks marks the lines with matches, copies, cuts or
+  deletes the marked lines, deletes the others, or removes all marks.
+- Word completion from the words of the document, after three letters or
+  with Ctrl+Space; no AI and no language server. Up and Down choose,
+  Enter or Tab take a word, Esc closes. `word_completion = false` turns
+  it off.
+- Word wrap (View › Show › Word wrap) at the width of the window and at
+  word boundaries. Up and Down move through the wrapped rows. Only the
+  lines on screen are wrapped, so large files stay fast.
+- Folding by indentation, and by headings in Markdown: marks in the
+  gutter, Ctrl+K Ctrl+L folds or unfolds, Ctrl+K Ctrl+0 folds all,
+  Ctrl+K Ctrl+J unfolds all. A cursor or a match in a folded block opens
+  it.
+- Split view (Menu › Split view, or Show beside in the menu of a tab):
+  the same file at two places, or two tabs, side by side. A click or
+  Ctrl+1 and Ctrl+2 choose the side the keys go to.
+- Function list (Ctrl+R, Language › Overview › Function list): the
+  definitions of the file from tree-sitter, or the headings of a
+  Markdown file, with a search; Enter jumps there.
+- Document map at the right edge (Language › Overview › Document map, or
+  the settings): the file in small, the visible part marked; click, drag
+  or scroll it. Off unless you turn it on.
+- Menu › Print … and Export as PDF …: A4 pages with the editor font
+  embedded, line numbers, syntax colours and a header with path and page
+  number. Print opens the PDF in the system's viewer.
+- Named sessions: Menu › Save session … keeps the open windows with their
+  files, Open session … brings them back.
+- Own shortcuts in `settings.toml`, section `[keys]`, such as
+  `"Ctrl+Alt+P" = "print"`, for every command of the ribbon and the menu;
+  `"none"` frees a built-in one. Mistakes are shown with their line and a
+  suggestion.
+- 14 more languages, 36 in all: Batch, CMake, Dart, Diff, Elixir,
+  Haskell, INI, Lua, Makefile, Pascal, PowerShell, R, Swift and Zig.
+- Own languages: a file in the `languages` folder of the config folder
+  names the extensions, keywords, comments, strings and numbers of a
+  language, and Strax colours its files at once. Define a language … at
+  the end of the language picker creates an example.
+- The interface in German. It follows the language of the system, or
+  `interface_language` (`system`, `en`, `de`) and its switch in the
+  settings. Messages about mistakes in `settings.toml`, themes and
+  language files stay English.
+
+### Changed
+
+- When the window is too narrow for the ribbon, the small buttons of a
+  group show only their icon, group by group from the right; their
+  tooltips keep the name and the shortcut. The ribbon scrolls only when
+  that is not enough.
+- Next occurrence has the key tip O; N is New now.
+- The language picker is sorted regardless of case.
+
+### Fixed
+
+- A language chosen by hand for a file was kept in the session but not
+  used again after a restart. Detect automatically now forgets the
+  choice.
+
 ## [0.2.0] - 2026-12-09
 
 Phase 2 of the concept: Git, files on SSH servers and the hex editor as

@@ -13,7 +13,7 @@ members = [
 # (window title, CLI help, xtask) derives the name from there.
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"

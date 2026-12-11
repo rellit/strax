@@ -229,7 +229,7 @@ Entscheidung: **nativ in der App, mit dem `sftp` von OpenSSH** statt einer Wasm-
 
 ### M23 – Kleine Werkzeuge wie in Notepad++
 
-Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles außer 'bewusst nicht' einbauen und testen...“. Bewusst nicht gebaut werden eine Plugin-Verwaltung (Nicht-Ziel) und ein Ausführen-Menü (das Terminal je Tab deckt es ab). Die Meilensteine M23 bis M33 sind die übrigen Punkte des Vergleichs.
+Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles außer 'bewusst nicht' einbauen und testen...“. Bewusst nicht gebaut werden eine Plugin-Verwaltung (Nicht-Ziel) und ein Ausführen-Menü (das Terminal je Tab deckt es ab). Die Meilensteine M23 bis M33 sind die übrigen Punkte des Vergleichs. Sie erscheinen als Version 0.3.0 (Tim, 11. Dezember 2026).
 
 - [x] Schreibschutz je Tab, umschaltbar; Dateien ohne Schreibrecht öffnen schreibgeschützt. Der Kern lehnt jede Textänderung ab, Cursor und Auswahl bewegen sich weiter.
 - [x] Zahlenfolgen an allen Cursorn einfügen (Start, Schritt, Stellen, Basis), wie der Spalteneditor von Notepad++.
