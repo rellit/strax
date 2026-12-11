@@ -9,12 +9,13 @@ use iced::{Alignment, Element, Length};
 
 use strax_app::icons::Icon;
 use strax_app::paths;
-use strax_app::ribbon::{Item, MENU, UiAction};
+use strax_app::ribbon::{Item, MENU, Shortcut, UiAction};
 use strax_app::tabs::{TabId, folder_hints};
 use strax_core::{
     Case, Checksum, DateFormat, Indentation, Language, LineEnding, TextEncoding, Transform,
 };
 
+use super::bookmarks::BookmarkEvent;
 use super::chrome::{EncodingUse, Origin, Picker, Popup, TabCommand, TipLevel, UiEvent};
 use super::compare::CompareEvent;
 use super::insert::InsertEvent;
@@ -27,6 +28,8 @@ use crate::icon::icon;
 const MENU_WIDTH: f32 = 330.0;
 const PICKER_WIDTH: f32 = 250.0;
 const LIST_HEIGHT: f32 = 380.0;
+/// The bookmarks picker: ten entries and two headings.
+const BOOKMARKS_HEIGHT: f32 = 420.0;
 /// The height of one entry with the space after it.
 const ENTRY_HEIGHT: f32 = 34.0;
 
@@ -282,6 +285,7 @@ impl App {
         let choose = |event: UiEvent| ui(event);
         let entries: Vec<Element<'a, WindowEvent>> = match picker {
             Picker::Numbers => return self.number_form(look),
+            Picker::Bookmarks => self.bookmark_entries(window, document, look),
             Picker::DateTime => {
                 let now = strax_app::local_time::now();
                 DateFormat::ALL
@@ -464,10 +468,75 @@ impl App {
             | Picker::EncodingChoice
             | Picker::LineEnding
             | Picker::DateTime
+            | Picker::Bookmarks
             | Picker::CompareTab => MENU_WIDTH,
             _ => PICKER_WIDTH,
         };
-        card(entries, width, look)
+        // The bookmark commands are one short list: all of it, unscrolled.
+        let height = match picker {
+            Picker::Bookmarks => BOOKMARKS_HEIGHT,
+            _ => LIST_HEIGHT,
+        };
+        card_up_to(entries, width, height, look)
+    }
+
+    /// Home › Find › Bookmarks: jumping, marking, and the bookmarked lines.
+    fn bookmark_entries<'a>(
+        &'a self,
+        window: &'a Window,
+        document: Option<&strax_core::Document>,
+        look: Look,
+    ) -> Vec<Element<'a, WindowEvent>> {
+        let any = document.is_some_and(|document| !document.bookmarks().is_empty());
+        let writable = document.is_some_and(|document| !document.is_read_only());
+        let entry = |label: String, event: BookmarkEvent, enabled: bool| {
+            Entry::new(label, ui(UiEvent::Bookmark(event))).enabled(enabled && document.is_some())
+        };
+        let key = |command: bool, shift: bool| {
+            Shortcut {
+                command,
+                shift,
+                alt: false,
+                key: "F2",
+            }
+            .label()
+        };
+        // The search bar belongs to the window, which the view knows only
+        // as a reference.
+        let search = self
+            .windows
+            .iter()
+            .find(|(_, open)| std::ptr::eq(open, window))
+            .and_then(|(id, _)| self.search_text(*id));
+        let matches = match search {
+            Some(text) => format!("Lines with “{}”", shortened(text, 24)),
+            None => "Lines with matches …".to_string(),
+        };
+        vec![
+            entry("Set or remove".into(), BookmarkEvent::Toggle, true)
+                .hint(key(true, false))
+                .view(look),
+            entry("Next".into(), BookmarkEvent::Next, any)
+                .hint(key(false, false))
+                .view(look),
+            entry("Previous".into(), BookmarkEvent::Previous, any)
+                .hint(key(false, true))
+                .view(look),
+            heading("Mark", look),
+            entry(matches, BookmarkEvent::LinesWithMatches, true).view(look),
+            entry("Invert".into(), BookmarkEvent::Invert, true).view(look),
+            entry("Remove all".into(), BookmarkEvent::Clear, any).view(look),
+            heading("Bookmarked lines", look),
+            entry("Copy".into(), BookmarkEvent::Copy, any).view(look),
+            entry("Cut".into(), BookmarkEvent::Cut, any && writable).view(look),
+            entry("Delete".into(), BookmarkEvent::Delete, any && writable).view(look),
+            entry(
+                "Delete the other lines".into(),
+                BookmarkEvent::DeleteOthers,
+                any && writable,
+            )
+            .view(look),
+        ]
     }
 
     fn encoding_entries<'a>(
@@ -643,5 +712,13 @@ pub(super) fn ending_name(ending: LineEnding) -> &'static str {
         LineEnding::Lf => "LF",
         LineEnding::CrLf => "CRLF",
         LineEnding::Cr => "CR",
+    }
+}
+
+/// `text` cut to at most `limit` characters, with an ellipsis when cut.
+fn shortened(text: &str, limit: usize) -> String {
+    match text.char_indices().nth(limit) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_string(),
     }
 }

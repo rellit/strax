@@ -167,9 +167,13 @@ impl Tab {
             return;
         }
         match result.document {
-            Ok(document) => {
+            Ok(mut document) => {
                 // A restored tab shows what it showed, not its cursor.
                 self.view.keep_position(&document);
+                let bookmarks = std::mem::take(&mut self.restored.bookmarks);
+                if !bookmarks.is_empty() {
+                    document.set_bookmarks(bookmarks);
+                }
                 if document.is_dirty() {
                     // The text came from the recovery copy.
                     self.backup_revision = Some(document.text_revision());
@@ -274,6 +278,7 @@ impl Tab {
                 .then(|| encoding.encoding.name().to_string())
                 .or_else(|| self.restored.encoding.clone()),
             read_only: document.is_read_only(),
+            bookmarks: document.bookmarks().iter().copied().collect(),
         }
     }
 }

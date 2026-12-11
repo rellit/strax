@@ -80,6 +80,8 @@ pub enum Icon {
     Checksum,
     /// Lines with an arrow down beside them: follow a growing file.
     Follow,
+    /// A bookmark ribbon: bookmarked lines.
+    Bookmark,
     Window,
     Settings,
     /// A new release: an arrow down into a tray.
@@ -92,7 +94,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 64] = [
+    pub const ALL: [Icon; 65] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -150,6 +152,7 @@ impl Icon {
         Icon::Numbers,
         Icon::Checksum,
         Icon::Follow,
+        Icon::Bookmark,
         Icon::Window,
         Icon::Settings,
         Icon::Update,
@@ -267,6 +270,7 @@ impl Icon {
             }
             Icon::Checksum => "M10 4L8 20 M16 4l-2 16 M5 9h15 M4 15h15",
             Icon::Follow => "M4 6h10 M4 10h10 M4 14h6 M18 7v11 M15 15l3 3 3-3",
+            Icon::Bookmark => "M7 4h10v16l-5-4-5 4z",
             Icon::Window => {
                 "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 8h18"
             }

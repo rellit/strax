@@ -243,7 +243,7 @@ Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles
 
 ### M25 – Lesezeichen
 
-- [ ] Lesezeichen je Zeile (Strg+F2, F2, Umschalt+F2) mit Marke am Rand; sie folgen dem Bearbeiten. Zeilen mit Suchtreffern markieren; markierte Zeilen kopieren, ausschneiden und löschen, nicht markierte löschen, alle entfernen. In der Sitzung gespeichert.
+- [x] Lesezeichen je Zeile (Strg+F2, F2, Umschalt+F2) mit Marke am Rand; sie folgen dem Bearbeiten. Zeilen mit Suchtreffern markieren; markierte Zeilen kopieren, ausschneiden und löschen, nicht markierte löschen, alle entfernen. In der Sitzung gespeichert.
 
 ### M26 – Wortvervollständigung
 
@@ -292,6 +292,8 @@ Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles
 **M23 (11. Dezember 2026):** Schreibschutz: `Document::set_read_only` und `refuses` im Kern; `transact_with_meta`, Rückgängig, Wiederholen und das Umwandeln der Zeilenenden lehnen ab, `replace_with_bytes` (Datei neu gelesen, Hex gespeichert) nicht (8 Tests in `tests/read_only.rs`). Die Sitzung speichert `read_only`; der Loader schützt Dateien ohne Schreibrecht (`access(W_OK)` unter Unix, Attribut unter Windows; 2 Tests). Menü › Read-only, Feld in der Statusleiste, Hinweis beim Tippen. Prüfsummen: `checksum.rs` (MD5, SHA-1, SHA-256, SHA-512 ohne Abhängigkeit; 10 Tests mit den Vektoren aus RFC 1321 und FIPS 180 sowie Längen um die Blockgrenzen, Werte aus Pythons `hashlib`). Zahlenfolgen: `NumberSequence` und `Command::InsertNumbers` (11 Tests). Datum: `DateFormat` mit eigenem Kalender (6 Tests: Schalttage, vor 1970, Versatz +05:30 und -10:00); die Ortszeit liest `local_time.rs` vom System. In der App `app/insert.rs` (Formular, Prüfsumme im eigenen Thread; 4 Tests).
 
 **M24 (11. Dezember 2026):** Kern: `Document::reload` ersetzt nur den Teil, der sich unterscheidet (gemeinsamer Anfang und gemeinsames Ende), als ein Schritt, und zählt als gespeichert; `append_from_disk` und `TailDecoder` (encoding_rs, hält geteilte Zeichen zurück) für das Folgen (11 Tests in `tests/reload.rs`). App: `app/file_watch.rs` mit `DiskStamp` (Zeit und Länge), einem notify-Beobachter auf den Ordnern der offenen Dateien ab dem ersten Bild, Neuladen, Rückfrage `ChangedOnDisk`, Hinweis bei gelöschter Datei, `Follow` (5 Tests: Stempel, Neuladen, Anhängen mit Mehrbyte-Zeichen, gekürzte Datei, Schreibschutz danach); Speichern fragt bei fremder Änderung (`OverwriteChanged`). Menü › Follow file, Feld „Following“ in der Statusleiste.
+
+**M25 (11. Dezember 2026):** Kern: `bookmarks.rs` mit Zeilenmenge im Dokument, die `splice` nachführt (nur wenn es Lesezeichen gibt und sich die Zeilenzahl oder ein Bereich über Zeilen ändert; Tippen in einer Zeile kostet nichts), Befehle zum Setzen, Springen, Markieren der Trefferzeilen, Umkehren, Entfernen und Löschen der markierten oder anderen Zeilen; Sitzung `bookmarks = [...]` (19 Tests in `tests/bookmarks.rs`, Sitzungs-Rundlauf). App: Strg+F2/F2/Umschalt+F2 im Keymap (Test in `tests/keys.rs`), Punkt am Rand, Klick am Rand, Auswahl Start › Suchen › Lesezeichen.
 
 ## Blocker
 

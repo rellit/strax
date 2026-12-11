@@ -13,6 +13,10 @@ use strax_core::{Command, Document, Motion, describe_char};
 use super::geometry::{Geometry, ZoomAnchor};
 use super::shaping::ShapedLine;
 use super::{Editor, EditorEvent, State};
+
+/// A click this close to the left edge, left of the line numbers, sets
+/// or removes the bookmark of the line (the padding there is 16 px).
+const BOOKMARK_MARGIN: f32 = 14.0;
 use crate::key_event::key_press;
 
 /// Lines scrolled per notch of the mouse wheel.
@@ -269,6 +273,12 @@ impl Editor<'_> {
             return;
         }
         let (line, column) = self.position_at(state, point, document, geometry);
+        // Left of the line numbers, where bookmarks show (GOAL.md, M25).
+        if self.compare.is_none() && point.x < geometry.bounds.x + BOOKMARK_MARGIN {
+            state.drag = None;
+            act(shell, Action::Edit(Command::ToggleBookmarkOn(line)));
+            return;
+        }
         if modifiers.alt() {
             state.drag = None;
             act(shell, Action::Edit(Command::ToggleCursor { line, column }));

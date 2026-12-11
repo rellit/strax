@@ -112,6 +112,7 @@ Der Update-Dialog (Knopf in der Kopfzeile oder Menü › Nach Updates suchen) si
 | Start | Auswahl | Nächstes Vorkommen (Strg+D), Alle Vorkommen (Strg+Umschalt+L); der Tooltip von „Alle Vorkommen“ nennt die Spaltenauswahl (Umschalt+Alt+Ziehen) | beschlossen |
 | Start | Suchen | Suchen (groß), Ersetzen, Gehe zu Zeile | beschlossen |
 | Start | Suchen | In Dateien suchen (im Ordner des Fensters, sonst im Ordner der Datei oder einem gewählten) | freigegeben |
+| Start | Suchen | Lesezeichen (klein, KeyTip B, öffnet eine Auswahl; siehe „Lesezeichen“) | beauftragt (M25) |
 | Start | Zeilen | Duplizieren, Löschen | freigegeben |
 | Start | Einfügen | Datum und Uhrzeit (Auswahl der Formate mit der aktuellen Zeit als Beschriftung), Zahlen (Formular wie der Spalteneditor von Notepad++) | beauftragt (Tim, 11. Dezember 2026, M23); in Start statt Werkzeuge, weil Werkzeuge sonst nicht in 1200 px passt (gemessen auf Xvfb) und Notepad++ beides im Menü Bearbeiten führt |
 | Ansicht | Bereiche | Dateibaum, Terminal | beschlossen (Terminal am 5. Dezember 2026 beauftragt, M17; beide am 6. Dezember 2026 aus „Anzeigen“ hierher, weil es dort um Zeichen geht, nicht um die Oberfläche, Tim) |
@@ -368,6 +369,19 @@ Auftrag von Tim (11. Dezember 2026, M24). Nach dem ersten Bild beobachtet Strax 
 - **Datei folgen** (Menü, wie `tail -f`): Der Tab liest die Datei neu, wird schreibgeschützt und hängt danach nur an, was dazukommt; ein Zeichen, dessen Bytes auf zwei Lesevorgänge fallen, erscheint erst vollständig. Steht der Cursor am Ende, folgt die Ansicht. Wird die Datei kürzer (geleert, rotiert), liest der Tab sie von vorn. Folgen geht nur ohne ungespeicherte Änderungen; Ausschalten stellt den Schreibschutz von vorher wieder her. Eine Taste, die etwas ändern würde, nennt „Following“ in der Statusleiste.
 
 Auf Xvfb geprüft (11. Dezember 2026): Anhängen von außen ohne Änderungen, Rückfrage mit Änderungen und „Reload“, Folgen mit drei angehängten Zeilen mit `✓`, Tippen während des Folgens.
+
+### Lesezeichen
+
+Auftrag von Tim (11. Dezember 2026, M25), wie in Notepad++. Ein Lesezeichen markiert eine Zeile; es ist kein Teil des Texts, ändert also weder den Verlauf noch den Speicherstand und geht auch in schreibgeschützten Tabs.
+
+- **Setzen:** Strg+F2 (macOS ⌘F2) setzt oder entfernt es in jeder Zeile mit Cursor, eine Zeile mit mehreren Cursorn nur einmal. Ein Klick in die 14 px links der Zeilennummern tut es für die angeklickte Zeile; der Cursor bleibt.
+- **Springen:** F2 zum nächsten, Umschalt+F2 zum vorigen, über das Textende hinweg; ein einzelner Cursor am Zeilenanfang.
+- **Marke:** ein Punkt von 8 px in `ui.accent` links neben der Zeilennummer, senkrecht in der Zeilenmitte. Kein eigener Theme-Schlüssel.
+- **Mitwandern:** Lesezeichen bleiben bei ihrer Zeile. Eingefügte Zeilen darüber schieben sie nach unten; Text, der am Anfang ihrer Zeile eingefügt wird (Enter dort), nimmt sie mit. Gelöschte Zeilen geben ihr Lesezeichen an die Zeile ab, in der das Löschen beginnt (wie Scintilla). Rückgängig schiebt sie zurück, holt gelöschte aber nicht wieder.
+- **Start › Suchen › Lesezeichen** öffnet eine Auswahl (420 px hoch, ohne Rollen): Setzen oder entfernen, Nächstes, Voriges; „Markieren“: Zeilen mit „Suchtext“ (die Zeilen, in denen ein Treffer der Suchleiste beginnt; ohne Suchtext öffnet es die Suchleiste mit einem Hinweis), Umkehren, Alle entfernen; „Markierte Zeilen“: Kopieren, Ausschneiden, Löschen, Die anderen Zeilen löschen. Kopiert wird zeilenweise, mit Zeilenende, auch nach der letzten Zeile; Einfügen setzt die Zeilen über die Cursorzeile wie bei Strg+C ohne Auswahl. Löschen ist ein Rückgängig-Schritt. Die leere Zeile nach einem abschließenden Zeilenumbruch zählt beim Umkehren und beim Löschen der anderen nicht mit, so bleibt der Umbruch erhalten.
+- **Sitzung:** `bookmarks = [3, 17]` je Tab (Zeilen ab 0).
+
+Auf Xvfb geprüft (11. Dezember 2026): Punkte am Rand, F2, „Lines with “ERROR”“ markiert zwei Zeilen mit Hinweis, „Delete the other lines“, Klick am Rand an und aus.
 
 ### Schreibschutz
 

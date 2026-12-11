@@ -23,6 +23,7 @@ pub enum NamedKey {
     PageUp,
     PageDown,
     Escape,
+    F2,
     F3,
     F7,
 }
@@ -366,6 +367,9 @@ fn named(key: NamedKey, modifiers: Modifiers, page_lines: usize) -> Option<Actio
         NamedKey::Backspace => return Some(Action::Edit(Command::Backspace)),
         NamedKey::Delete => return Some(Action::Edit(Command::Delete)),
         NamedKey::Escape => return Some(Action::Edit(Command::SingleCursor)),
+        NamedKey::F2 if jump => return Some(Action::Edit(Command::ToggleBookmark)),
+        NamedKey::F2 if modifiers.shift => return Some(Action::Edit(Command::PreviousBookmark)),
+        NamedKey::F2 => return Some(Action::Edit(Command::NextBookmark)),
         NamedKey::F3 if modifiers.shift => return Some(Action::FindPrevious),
         NamedKey::F3 => return Some(Action::FindNext),
         NamedKey::F7 => {

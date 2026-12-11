@@ -95,6 +95,7 @@ impl App {
                 self.new_tab(id)
             }
             UiEvent::Insert(event) => self.on_insert(id, event),
+            UiEvent::Bookmark(event) => self.on_bookmark(id, event),
         }
     }
 
@@ -177,6 +178,7 @@ impl App {
             UiAction::InsertDateTime => Some(Picker::DateTime),
             UiAction::Checksum => Some(Picker::Checksum),
             UiAction::InsertNumbers => Some(Picker::Numbers),
+            UiAction::Bookmarks => Some(Picker::Bookmarks),
             _ => None,
         };
         if let Some(picker) = picker {

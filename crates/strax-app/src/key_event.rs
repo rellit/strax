@@ -44,6 +44,7 @@ pub fn key_press<'a>(
             Named::PageUp => Some(NamedKey::PageUp),
             Named::PageDown => Some(NamedKey::PageDown),
             Named::Escape => Some(NamedKey::Escape),
+            Named::F2 => Some(NamedKey::F2),
             Named::F3 => Some(NamedKey::F3),
             Named::F7 => Some(NamedKey::F7),
             _ => None,

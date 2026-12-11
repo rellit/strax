@@ -9,6 +9,7 @@ use strax_app::ribbon::{RibbonTab, UiAction};
 use strax_app::tabs::TabId;
 use strax_core::{Case, Indentation, Language, LineEnding, TextEncoding, Transform};
 
+use super::bookmarks::BookmarkEvent;
 use super::insert::InsertEvent;
 
 /// The chrome state of one window.
@@ -96,6 +97,8 @@ pub enum Picker {
     Checksum,
     /// Tools › Insert › Numbers: a form, not a list.
     Numbers,
+    /// Home › Find › Bookmarks.
+    Bookmarks,
 }
 
 /// What choosing a character set does.
@@ -153,6 +156,8 @@ pub enum UiEvent {
     NewTab,
     /// Tools › Insert and the checksums.
     Insert(InsertEvent),
+    /// Home › Find › Bookmarks.
+    Bookmark(BookmarkEvent),
 }
 
 /// The entries of a tab's context menu.

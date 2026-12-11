@@ -6,6 +6,7 @@
 //! `view` tags with the window's id.
 
 mod background;
+mod bookmarks;
 mod chrome;
 mod closing;
 mod commands;

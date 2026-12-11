@@ -425,6 +425,22 @@ fn f7_goes_to_the_next_difference_and_shift_f7_to_the_previous_one() {
 }
 
 #[test]
+fn ctrl_f2_toggles_a_bookmark_and_f2_and_shift_f2_go_between_bookmarks() {
+    assert_eq!(
+        action(&command(named(NamedKey::F2)), PAGE),
+        Some(Action::Edit(Command::ToggleBookmark))
+    );
+    assert_eq!(
+        action(&named(NamedKey::F2), PAGE),
+        Some(Action::Edit(Command::NextBookmark))
+    );
+    assert_eq!(
+        action(&shift(named(NamedKey::F2)), PAGE),
+        Some(Action::Edit(Command::PreviousBookmark))
+    );
+}
+
+#[test]
 fn alt_arrows_take_a_block_over_only_in_a_comparison() {
     assert_eq!(
         compare_action(&alt(named(NamedKey::ArrowRight))),

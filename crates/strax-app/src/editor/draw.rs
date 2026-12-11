@@ -34,6 +34,10 @@ const CHANGE_MARK_OFFSET: f32 = 7.0;
 const CHANGE_MARK_WIDTH: f32 = 3.0;
 const CHANGE_DASH: f32 = 3.0;
 const CHANGE_GAP: f32 = 2.0;
+/// The dot of a bookmarked line: how far from the left edge and how wide,
+/// in the padding left of the line numbers (16 px).
+const BOOKMARK_OFFSET: f32 = 3.0;
+const BOOKMARK_SIZE: f32 = 8.0;
 
 impl Editor<'_> {
     /// Draws the whole widget.
@@ -127,6 +131,7 @@ impl Editor<'_> {
         frame.current_line(renderer);
         if self.compare.is_none() {
             frame.line_change_marks(renderer, self.line_changes);
+            frame.bookmarks(renderer);
         }
         if let Some(marks) = &self.compare {
             frame.compare_rows(renderer, marks);
@@ -279,6 +284,23 @@ impl Frame<'_> {
                 bounds.x + bounds.width,
             );
             fill(renderer, row, self.theme.current_line);
+        }
+    }
+
+    /// A dot in the accent colour left of the number of every bookmarked
+    /// line (GOAL.md, M25).
+    fn bookmarks(&self, renderer: &mut iced::Renderer) {
+        let marked = self.document.bookmarks().range(self.visible.clone());
+        let size = BOOKMARK_SIZE.min(self.geometry.line_height * 0.6);
+        let x = self.geometry.bounds.x + BOOKMARK_OFFSET;
+        let accent = color(self.theme.source.ui.accent);
+        for &line in marked {
+            let top = self.geometry.line_top(line, self.scroll_y);
+            let y = top + (self.geometry.line_height - size) / 2.0;
+            let dot = Rectangle::new(Point::new(x, y), Size::new(size, size));
+            if let Some(dot) = dot.intersection(&self.geometry.bounds) {
+                quad(renderer, dot, accent, Border::default().rounded(size / 2.0));
+            }
         }
     }
 
