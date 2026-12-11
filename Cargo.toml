@@ -70,6 +70,9 @@ etcetera = "0.11.0"
 # Cranelift already pulls in; see docs/DEPENDENCIES.md.
 sha2 = { version = "0.10.9", default-features = false }
 notify = "9.0.0"
+# Glyphs and metrics of the editor font for printing (src/print.rs in
+# strax-app); the version fontdb already pulls in, see docs/DEPENDENCIES.md.
+ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
 # xdg-desktop-portal on Linux (libdbus is loaded only when a dialog opens), no GTK.
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal", "wayland"] }
 iced = { version = "0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "x11", "wayland", "advanced", "canvas"] }

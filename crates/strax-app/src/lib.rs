@@ -21,6 +21,7 @@ pub mod local_time;
 pub mod logo;
 pub mod paths;
 pub mod persist;
+pub mod print;
 pub mod program;
 pub mod quick_open;
 pub mod random;

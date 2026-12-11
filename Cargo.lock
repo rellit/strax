@@ -3156,6 +3156,7 @@ dependencies = [
  "sha2",
  "strax-core",
  "tempfile",
+ "ttf-parser",
  "vt100",
  "wat",
  "windows-sys 0.61.2",
