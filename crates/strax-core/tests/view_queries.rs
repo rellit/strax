@@ -70,3 +70,16 @@ fn a_document_keeps_its_identity_while_it_is_edited() {
     assert_ne!(document.text_revision(), 0);
     assert_eq!(document.identity(), identity);
 }
+
+#[test]
+fn the_start_of_a_line_has_at_most_the_asked_characters() {
+    let document = doc("äbcdef\r\nxy|");
+    assert_eq!(document.line_start(0, 3), "äbc");
+    assert_eq!(document.line_start(1, 3), "xy");
+}
+
+#[test]
+fn the_start_of_a_short_line_leaves_out_its_line_ending() {
+    let document = doc("ab\r\ncd|");
+    assert_eq!(document.line_start(0, 10), "ab");
+}

@@ -275,6 +275,16 @@ impl Document {
         line_of(self.text.line(index))
     }
 
+    /// The first `max_chars` characters of line `index`, without its line
+    /// ending. Only these are copied, so this stays cheap for a line of
+    /// many megabytes.
+    pub fn line_start(&self, index: usize, max_chars: usize) -> Cow<'_, str> {
+        let line = self.text.line(index);
+        let ending = ending_of(&line).map_or(0, |ending| ending.as_str().len());
+        let len = (line.len_chars() - ending).min(max_chars);
+        line.slice(..len).into()
+    }
+
     /// The lines `start..start + count` (fewer at the end of the document).
     /// Only these lines are touched, whatever the size of the document.
     pub fn lines(&self, start: usize, count: usize) -> impl Iterator<Item = Line<'_>> {
