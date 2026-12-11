@@ -7,6 +7,7 @@
 //! The window draws this data; nothing here knows the window toolkit.
 
 use crate::icons::Icon;
+use crate::locale::key_label;
 
 /// The tabs of the ribbon, left to right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -275,20 +276,20 @@ impl Shortcut {
             if self.command {
                 label.push('⌘');
             }
-            label.push_str(self.key);
+            label.push_str(key_label(self.key));
             return label;
         }
         let mut parts = Vec::new();
         if self.command {
-            parts.push("Ctrl");
+            parts.push(key_label("Ctrl"));
         }
         if self.shift {
-            parts.push("Shift");
+            parts.push(key_label("Shift"));
         }
         if self.alt {
-            parts.push("Alt");
+            parts.push(key_label("Alt"));
         }
-        parts.push(self.key);
+        parts.push(key_label(self.key));
         parts.join("+")
     }
 }

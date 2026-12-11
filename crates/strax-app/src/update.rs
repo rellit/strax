@@ -16,6 +16,8 @@ mod version;
 
 use std::fmt;
 
+use crate::locale::{tr, trf};
+
 pub use changes::{Block, Changes, Section};
 pub use fetch::{
     Downloader, download_checked, installer_command, open_command, put_appimage_in_place, sha256,
@@ -138,13 +140,13 @@ pub enum UpdateError {
 impl fmt::Display for UpdateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoDownloader => write!(f, "Neither curl nor wget is installed."),
+            Self::NoDownloader => f.write_str(tr("Neither curl nor wget is installed.")),
             Self::Download(message) => write!(f, "{message}"),
-            Self::NoRelease => write!(f, "The latest release lists no packages of Strax."),
-            Self::Checksum(name) => write!(
-                f,
-                "{name} arrived damaged: its checksum does not match. Nothing was installed."
-            ),
+            Self::NoRelease => f.write_str(tr("The latest release lists no packages of Strax.")),
+            Self::Checksum(name) => f.write_str(&trf(
+                "{} arrived damaged: its checksum does not match. Nothing was installed.",
+                &[name],
+            )),
             Self::Io(message) => write!(f, "{message}"),
         }
     }

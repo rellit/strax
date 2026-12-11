@@ -11,6 +11,7 @@ use std::sync::Arc;
 use iced::widget::operation;
 use iced::{Task, window};
 
+use strax_app::locale::{tr, trf};
 use strax_app::restore::session_plans;
 use strax_core::{
     NamedSession, WindowState, session_file_name, session_name, write_file_atomically,
@@ -78,10 +79,10 @@ impl App {
         let name = name.trim();
         let file_name = match session_file_name(name) {
             Ok(file_name) => file_name,
-            Err(error) => return format!("Not saved: {error}"),
+            Err(error) => return trf("Not saved: {}", &[&error]),
         };
         let Some(dir) = self.sessions_dir() else {
-            return "Not saved: no data folder was found.".into();
+            return tr("Not saved: no data folder was found.").into();
         };
         let windows: Vec<WindowState> = self
             .windows
@@ -90,14 +91,14 @@ impl App {
             .collect();
         let session = NamedSession::of(&windows);
         if session.windows.is_empty() {
-            return "Not saved: no tab has a file and no window a folder.".into();
+            return tr("Not saved: no tab has a file and no window a folder.").into();
         }
         let file = dir.join(file_name);
         let written = std::fs::create_dir_all(&dir)
             .and_then(|()| write_file_atomically(&file, session.to_toml().as_bytes()));
         match written {
-            Ok(()) => format!("Saved the session “{name}”: {}.", counted(&session)),
-            Err(error) => format!("Not saved: {}: {error}", file.display()),
+            Ok(()) => trf("Saved the session “{}”: {}.", &[&name, &counted(&session)]),
+            Err(error) => trf("Not saved: {}: {}", &[&file.display(), &error]),
         }
     }
 
@@ -106,7 +107,7 @@ impl App {
         let session = self
             .sessions_dir()
             .and_then(|dir| session_file_name(name).ok().map(|file| dir.join(file)))
-            .ok_or_else(|| "no data folder was found".to_string())
+            .ok_or_else(|| tr("no data folder was found").to_string())
             .and_then(|file| {
                 std::fs::read_to_string(&file)
                     .map_err(|error| format!("{}: {error}", file.display()))
@@ -115,7 +116,10 @@ impl App {
         let session = match session {
             Ok(session) => session,
             Err(error) => {
-                self.tell_tab(id, format!("The session “{name}” cannot be read: {error}"));
+                self.tell_tab(
+                    id,
+                    trf("The session “{}” cannot be read: {}", &[&name, &error]),
+                );
                 return Task::none();
             }
         };
@@ -155,7 +159,7 @@ impl App {
         if opened == 0 {
             self.tell_tab(
                 id,
-                format!("Everything of the session “{name}” is open already."),
+                trf("Everything of the session “{}” is open already.", &[&name]),
             );
         }
         Task::batch(tasks)
@@ -204,12 +208,17 @@ fn saved_sessions(dir: &Path) -> Vec<SavedSession> {
 
 /// "1 window · 3 files"
 fn counted(session: &NamedSession) -> String {
-    let plural = |count: usize, one: &str, many: &str| {
-        format!("{count} {}", if count == 1 { one } else { many })
+    let windows = session.windows.len();
+    let files = session.files();
+    let windows = if windows == 1 {
+        tr("1 window").to_string()
+    } else {
+        trf("{} windows", &[&windows])
     };
-    format!(
-        "{} · {}",
-        plural(session.windows.len(), "window", "windows"),
-        plural(session.files(), "file", "files")
-    )
+    let files = if files == 1 {
+        tr("1 file").to_string()
+    } else {
+        trf("{} files", &[&files])
+    };
+    format!("{windows} · {files}")
 }

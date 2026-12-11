@@ -15,6 +15,7 @@ use iced::futures::channel::mpsc;
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length, Task, font::Weight, window};
 
+use strax_app::locale::{tr, trf};
 use strax_app::terminal::{self, Event, Launch, Terminal};
 
 use super::folder_view::Focus;
@@ -132,7 +133,10 @@ impl App {
                 Task::batch([channel, self.focus_terminal(id)])
             }
             Err(error) => {
-                tab.notice = Some(format!("The terminal could not start {program}: {error}"));
+                tab.notice = Some(trf(
+                    "The terminal could not start {}: {}",
+                    &[&program, &error],
+                ));
                 channel
             }
         }
@@ -313,7 +317,7 @@ impl App {
         .style(move |_, status| look.flat_button(status, 6.0, false, false));
         let folder = panel.terminal.directory().display().to_string();
         let header = row![
-            text("Terminal")
+            text(tr("Terminal"))
                 .font(look.weight(Weight::Semibold))
                 .size(look::TEXT_STATUS)
                 .color(look.text),

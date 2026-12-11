@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use iced::futures::channel::oneshot;
 use iced::{Task, window};
 
+use strax_app::locale::{tr, trf};
 use strax_app::program;
 use strax_app::update::{
     self, AUR_HELPERS, Check, Downloader, Facts, Install, Plan, Release, Source, UpdateError,
@@ -145,9 +146,10 @@ fn on_thread<T: Send + 'static>(
     match spawned {
         Ok(_) => Task::perform(receiver, move |result| match result {
             Ok(value) => report(value),
-            Err(_) => Message::Update(UpdateMessage::Prepared(Err(
-                "The update stopped unexpectedly.".into(),
-            ))),
+            Err(_) => Message::Update(UpdateMessage::Prepared(Err(tr(
+                "The update stopped unexpectedly.",
+            )
+            .into()))),
         }),
         Err(_) => Task::none(),
     }
@@ -211,7 +213,7 @@ impl App {
 
     fn check_for_updates(&mut self, asked: bool) -> Task<Message> {
         let Some(source) = source() else {
-            self.updates.phase = Phase::Failed("No address for releases is known.".into());
+            self.updates.phase = Phase::Failed(tr("No address for releases is known.").into());
             return Task::none();
         };
         self.updates.phase = Phase::Checking;
@@ -428,8 +430,9 @@ fn run_aur_helper(package: &str) -> Phase {
         .iter()
         .find(|helper| program::find_program(helper).is_some())
     else {
-        return Phase::Failed(format!(
-            "No AUR helper (paru, yay, pikaur, trizen) was found. Update {package} as you installed it."
+        return Phase::Failed(trf(
+            "No AUR helper (paru, yay, pikaur, trizen) was found. Update {} as you installed it.",
+            &[&package],
         ));
     };
     let command = format!("{helper} -S {package}");
@@ -450,7 +453,8 @@ fn run_aur_helper(package: &str) -> Phase {
             };
         }
     }
-    Phase::Failed(format!(
-        "No terminal was found. Run `{command}` in a terminal to update."
+    Phase::Failed(trf(
+        "No terminal was found. Run `{}` in a terminal to update.",
+        &[&command],
     ))
 }

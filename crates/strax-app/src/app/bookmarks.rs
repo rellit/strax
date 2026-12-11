@@ -3,6 +3,7 @@
 
 use iced::{Task, window};
 
+use strax_app::locale::{tr, trf};
 use strax_core::{ClipboardText, Command, Document};
 
 use super::{App, Message};
@@ -24,9 +25,6 @@ pub enum BookmarkEvent {
     DeleteOthers,
     Clear,
 }
-
-/// Shown when "Lines with matches" has no search text yet.
-const TYPE_FIRST: &str = "Type what to find, then choose Bookmarks › Lines with matches again.";
 
 impl App {
     pub(super) fn on_bookmark(&mut self, id: window::Id, event: BookmarkEvent) -> Task<Message> {
@@ -62,7 +60,10 @@ impl App {
         let Some(query) = query else {
             let task = self.open_search(id, Mode::Find);
             if let Some(tab) = self.focused_tab_mut(id) {
-                tab.notice = Some(TYPE_FIRST.into());
+                tab.notice = Some(
+                    tr("Type what to find, then choose Bookmarks › Lines with matches again.")
+                        .into(),
+                );
             }
             return task;
         };
@@ -71,9 +72,9 @@ impl App {
         let added = self.bookmark_count(id) - before;
         if let Some(tab) = self.focused_tab_mut(id) {
             tab.notice = Some(match added {
-                0 => "No other line has a match.".into(),
-                1 => "1 line bookmarked.".into(),
-                added => format!("{added} lines bookmarked."),
+                0 => tr("No other line has a match.").into(),
+                1 => tr("1 line bookmarked.").into(),
+                added => trf("{} lines bookmarked.", &[&added]),
             });
         }
         task

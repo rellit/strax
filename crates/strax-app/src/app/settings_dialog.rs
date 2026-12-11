@@ -27,8 +27,10 @@ use iced::widget::{
 use iced::{Alignment, Border, Color, Element, Length, Rectangle, Task, Vector, window};
 
 use strax_app::dialog_focus::{self, Effect, Focus, Key, Stop, cycle};
+use strax_app::locale::{tr, trf};
 use strax_core::{
-    DefaultEol, Invisibles, RemoteMode, RendererChoice, Settings, TabPosition, Theme,
+    DefaultEol, InterfaceLanguageChoice, Invisibles, RemoteMode, RendererChoice, Settings,
+    TabPosition, Theme,
 };
 
 use super::keys::KeyInput;
@@ -67,9 +69,9 @@ impl Section {
 
     fn name(self) -> &'static str {
         match self {
-            Section::Appearance => "Appearance",
-            Section::Editor => "Editor",
-            Section::Start => "Start and system",
+            Section::Appearance => tr("Appearance"),
+            Section::Editor => tr("Editor"),
+            Section::Start => tr("Start and system"),
         }
     }
 
@@ -557,7 +559,7 @@ impl App {
                 ..focus
             });
         let at = |stop: usize| focus.is_some_and(|focus| focus.stop == stop);
-        let title = text("Settings")
+        let title = text(tr("Settings"))
             .font(look.weight(Weight::Semibold))
             .size(17)
             .color(look.text);
@@ -764,7 +766,7 @@ fn footer<'a>(
     look: Look,
 ) -> Element<'a, WindowEvent> {
     let edit = button(
-        text("Edit settings.toml")
+        text(tr("Edit settings.toml"))
             .font(look.font)
             .size(look::TEXT_UI),
     )
@@ -772,7 +774,7 @@ fn footer<'a>(
     .on_press(event(SettingsEvent::EditFile))
     .style(move |_, status| look.outline_button(status, 9.0));
     let done = button(
-        text("Done")
+        text(tr("Done"))
             .font(look.weight(Weight::Medium))
             .size(look::TEXT_UI),
     )
@@ -786,8 +788,10 @@ fn footer<'a>(
             .color(look.text)
             .wrapping(text::Wrapping::Word)
             .into(),
-        None if dialog.editing_theme() => muted("Saved to the theme file at once.", look).into(),
-        None => muted("Saved to settings.toml at once.", look).into(),
+        None if dialog.editing_theme() => {
+            muted(tr("Saved to the theme file at once."), look).into()
+        }
+        None => muted(tr("Saved to settings.toml at once."), look).into(),
     };
     row![
         container(note).width(Length::Fill),
@@ -1057,56 +1061,56 @@ fn action_button<'a>(label: String, press: SettingsEvent, look: Look) -> Element
 fn appearance<'a>(dialog: &'a SettingsDialog, settings: &Settings, current: &str) -> Vec<Line<'a>> {
     let theme_heading = match dialog.themes.iter().find(|theme| theme.name == current) {
         Some(theme) => {
-            let verb = if theme.origin == ThemeOrigin::File {
-                "Edit"
+            let label = if theme.origin == ThemeOrigin::File {
+                trf("Edit {} …", &[&theme.label])
             } else {
-                "Customize"
+                trf("Customize {} …", &[&theme.label])
             };
             Line::HeadingWith(
-                "Theme",
+                tr("Theme"),
                 Control::Action {
-                    label: format!("{verb} {} …", theme.label),
+                    label,
                     press: SettingsEvent::Theme(ThemeEditorEvent::Open),
                 },
             )
         }
-        None => Line::Heading("Theme"),
+        None => Line::Heading(tr("Theme")),
     };
     let mut lines = vec![
         theme_heading,
         Line::Wide(Control::Themes(own_theme_cards(dialog, settings))),
-        Line::Note("Like the system: light or dark as the system is set."),
+        Line::Note(tr("Like the system: light or dark as the system is set.")),
         Line::Gap(6.0),
         Line::Setting {
-            name: "Tabs",
+            name: tr("Tabs"),
             hint: None,
             controls: vec![segments(
                 "tab_position",
                 &[
-                    (TabPosition::Top, "Top", quoted("top")),
-                    (TabPosition::Left, "Left", quoted("left")),
-                    (TabPosition::Right, "Right", quoted("right")),
+                    (TabPosition::Top, tr("Top"), quoted("top")),
+                    (TabPosition::Left, tr("Left"), quoted("left")),
+                    (TabPosition::Right, tr("Right"), quoted("right")),
                 ],
                 settings.tab_position,
             )],
         },
         Line::Setting {
-            name: "Font",
+            name: tr("Font"),
             hint: None,
             controls: vec![font_control(dialog, settings)],
         },
         Line::Setting {
-            name: "Font size",
-            hint: Some("At 100 % zoom."),
+            name: tr("Font size"),
+            hint: Some(tr("At 100 % zoom.")),
             controls: font_size(settings),
         },
         Line::Setting {
-            name: "Zoom step",
-            hint: Some("Ctrl+Plus and Ctrl+Minus."),
+            name: tr("Zoom step"),
+            hint: Some(tr("Ctrl+Plus and Ctrl+Minus.")),
             controls: vec![zoom_step(settings)],
         },
         Line::Gap(4.0),
-        Line::Heading("More themes"),
+        Line::Heading(tr("More themes")),
         Line::Wide(Control::Themes(theme_cards(
             dialog,
             settings,
@@ -1117,14 +1121,16 @@ fn appearance<'a>(dialog: &'a SettingsDialog, settings: &Settings, current: &str
     lines.extend([
         Line::Gap(4.0),
         Line::HeadingWith(
-            "Your themes",
+            tr("Your themes"),
             Control::Action {
-                label: "Add theme file …".to_owned(),
+                label: tr("Add theme file …").to_owned(),
                 press: SettingsEvent::Theme(ThemeEditorEvent::AddFile),
             },
         ),
         if files.is_empty() {
-            Line::Note("Themes you customize or add are files of their own and appear here.")
+            Line::Note(tr(
+                "Themes you customize or add are files of their own and appear here.",
+            ))
         } else {
             Line::Wide(Control::Themes(files))
         },
@@ -1138,7 +1144,7 @@ fn own_theme_cards<'a>(dialog: &'a SettingsDialog, settings: &Settings) -> Vec<C
     let entry = |name: &str| dialog.themes.iter().find(|theme| theme.name == name);
     if let (Some(light), Some(dark)) = (entry("light"), entry("dark")) {
         cards.push(Card {
-            label: "Like the system",
+            label: tr("Like the system"),
             previews: vec![light.preview, dark.preview],
             chosen: follows_system(settings),
             choose: SettingsEvent::Change(vec![
@@ -1321,7 +1327,7 @@ struct FontChoice(Option<String>);
 impl fmt::Display for FontChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
-            None => write!(f, "{} (built in)", fonts::EDITOR_FAMILY),
+            None => f.write_str(&trf("{} (built in)", &[&fonts::EDITOR_FAMILY])),
             Some(family) => f.write_str(family),
         }
     }
@@ -1396,7 +1402,7 @@ fn font_size(settings: &Settings) -> Vec<Control<'static>> {
     }];
     if settings.font_size.is_some() {
         controls.push(Control::Button {
-            label: "Default",
+            label: tr("Default"),
             press: SettingsEvent::Change(vec![("font_size", None)]),
         });
     }
@@ -1424,69 +1430,71 @@ fn editor_options(settings: &Settings) -> Vec<Line<'static>> {
     let width = settings.tab_width;
     let to_width = |width: usize| change("tab_width", width.to_string());
     vec![
-        Line::Heading("Show"),
+        Line::Heading(tr("Show")),
         Line::Setting {
-            name: "Whitespace",
-            hint: Some("Spaces and tabs as · and →."),
+            name: tr("Whitespace"),
+            hint: Some(tr("Spaces and tabs as · and →.")),
             controls: vec![segments(
                 "show_invisibles",
                 &[
-                    (Invisibles::None, "Never", quoted("none")),
-                    (Invisibles::Selection, "Selected", quoted("selection")),
-                    (Invisibles::Trailing, "Line ends", quoted("trailing")),
-                    (Invisibles::All, "Always", quoted("all")),
+                    (Invisibles::None, tr("Never"), quoted("none")),
+                    (Invisibles::Selection, tr("Selected"), quoted("selection")),
+                    (Invisibles::Trailing, tr("Line ends"), quoted("trailing")),
+                    (Invisibles::All, tr("Always"), quoted("all")),
                 ],
                 settings.show_invisibles,
             )],
         },
         Line::Setting {
-            name: "Line endings",
-            hint: Some("LF, CRLF or CR at the end of every line."),
+            name: tr("Line endings"),
+            hint: Some(tr("LF, CRLF or CR at the end of every line.")),
             controls: vec![switch("show_line_endings", settings.show_line_endings)],
         },
         Line::Setting {
-            name: "Wrap lines",
-            hint: Some("Long lines wrap at the width of the window, at spaces."),
+            name: tr("Wrap lines"),
+            hint: Some(tr("Long lines wrap at the width of the window, at spaces.")),
             controls: vec![switch("word_wrap", settings.word_wrap)],
         },
         Line::Setting {
-            name: "Document map",
-            hint: Some("The whole file small at the right edge of the text."),
+            name: tr("Document map"),
+            hint: Some(tr("The whole file small at the right edge of the text.")),
             controls: vec![switch("document_map", settings.document_map)],
         },
         Line::Gap(4.0),
-        Line::Heading("Typing"),
+        Line::Heading(tr("Typing")),
         Line::Setting {
-            name: "Close brackets",
-            hint: Some("Brackets and quotes."),
+            name: tr("Close brackets"),
+            hint: Some(tr("Brackets and quotes.")),
             controls: vec![switch("auto_close", settings.auto_close)],
         },
         Line::Setting {
-            name: "Close tags",
-            hint: Some("In HTML and XML."),
+            name: tr("Close tags"),
+            hint: Some(tr("In HTML and XML.")),
             controls: vec![switch("auto_close_tags", settings.auto_close_tags)],
         },
         Line::Setting {
-            name: "Complete words",
-            hint: Some("Words of the text, after three letters or with Ctrl+Space."),
+            name: tr("Complete words"),
+            hint: Some(tr(
+                "Words of the text, after three letters or with Ctrl+Space.",
+            )),
             controls: vec![switch("word_completion", settings.word_completion)],
         },
         Line::Gap(4.0),
-        Line::Heading("Indentation"),
+        Line::Heading(tr("Indentation")),
         Line::Setting {
-            name: "Indent with",
+            name: tr("Indent with"),
             hint: None,
             controls: vec![segments(
                 "insert_spaces",
                 &[
-                    (true, "Spaces", true.to_string()),
-                    (false, "Tabs", false.to_string()),
+                    (true, tr("Spaces"), true.to_string()),
+                    (false, tr("Tabs"), false.to_string()),
                 ],
                 settings.insert_spaces,
             )],
         },
         Line::Setting {
-            name: "Tab width",
+            name: tr("Tab width"),
             hint: None,
             controls: vec![Control::Stepper {
                 value: format!("{width}"),
@@ -1495,20 +1503,20 @@ fn editor_options(settings: &Settings) -> Vec<Line<'static>> {
             }],
         },
         Line::Setting {
-            name: "Detect indentation",
-            hint: Some("Use what a file already has."),
+            name: tr("Detect indentation"),
+            hint: Some(tr("Use what a file already has.")),
             controls: vec![switch("detect_indentation", settings.detect_indentation)],
         },
         Line::Setting {
-            name: "New files end lines with",
-            hint: Some("Auto: CRLF on Windows, LF elsewhere."),
+            name: tr("New files end lines with"),
+            hint: Some(tr("Auto: CRLF on Windows, LF elsewhere.")),
             controls: vec![segments(
                 "default_eol",
                 &[
-                    (DefaultEol::Auto, "Auto", quoted("auto")),
-                    (DefaultEol::Lf, "LF", quoted("lf")),
-                    (DefaultEol::CrLf, "CRLF", quoted("crlf")),
-                    (DefaultEol::Cr, "CR", quoted("cr")),
+                    (DefaultEol::Auto, tr("Auto"), quoted("auto")),
+                    (DefaultEol::Lf, tr("LF"), quoted("lf")),
+                    (DefaultEol::CrLf, tr("CRLF"), quoted("crlf")),
+                    (DefaultEol::Cr, tr("CR"), quoted("cr")),
                 ],
                 settings.default_eol,
             )],
@@ -1518,46 +1526,70 @@ fn editor_options(settings: &Settings) -> Vec<Line<'static>> {
 
 fn start_options(settings: &Settings) -> Vec<Line<'static>> {
     vec![
-        Line::Heading("Start"),
+        Line::Heading(tr("Start")),
         Line::Setting {
-            name: "Reopen the last tabs",
+            name: tr("Reopen the last tabs"),
             hint: None,
             controls: vec![switch("restore_session", settings.restore_session)],
         },
         Line::Setting {
-            name: "One running Strax",
-            hint: Some("Another start hands its files to the open window."),
+            name: tr("One running Strax"),
+            hint: Some(tr("Another start hands its files to the open window.")),
             controls: vec![switch("single_instance", settings.single_instance)],
         },
         Line::Setting {
-            name: "Look for updates",
-            hint: Some("Once a day on GitHub; a button in the header shows a new release."),
+            name: tr("Look for updates"),
+            hint: Some(tr(
+                "Once a day on GitHub; a button in the header shows a new release.",
+            )),
             controls: vec![switch("check_for_updates", settings.check_for_updates)],
         },
         Line::Gap(4.0),
-        Line::Heading("Display"),
+        Line::Heading(tr("Display")),
         Line::Setting {
-            name: "Drawing",
-            hint: Some("At the next start. Auto: software on Linux and in remote sessions."),
+            name: tr("Language"),
+            hint: Some(tr("Menus, buttons and messages.")),
+            controls: vec![segments(
+                "interface_language",
+                &[
+                    (
+                        InterfaceLanguageChoice::System,
+                        tr("System"),
+                        quoted("system"),
+                    ),
+                    // Each language by its own name.
+                    (InterfaceLanguageChoice::English, "English", quoted("en")),
+                    (InterfaceLanguageChoice::German, "Deutsch", quoted("de")),
+                ],
+                settings.interface_language,
+            )],
+        },
+        Line::Setting {
+            name: tr("Drawing"),
+            hint: Some(tr(
+                "At the next start. Auto: software on Linux and in remote sessions.",
+            )),
             controls: vec![segments(
                 "renderer",
                 &[
-                    (RendererChoice::Auto, "Auto", quoted("auto")),
-                    (RendererChoice::Gpu, "GPU", quoted("gpu")),
-                    (RendererChoice::Software, "Software", quoted("software")),
+                    (RendererChoice::Auto, tr("Auto"), quoted("auto")),
+                    (RendererChoice::Gpu, tr("GPU"), quoted("gpu")),
+                    (RendererChoice::Software, tr("Software"), quoted("software")),
                 ],
                 settings.renderer,
             )],
         },
         Line::Setting {
-            name: "Remote mode",
-            hint: Some("No animations, shadows or blinking. Auto: on in remote sessions and VMs."),
+            name: tr("Remote mode"),
+            hint: Some(tr(
+                "No animations, shadows or blinking. Auto: on in remote sessions and VMs.",
+            )),
             controls: vec![segments(
                 "remote_mode",
                 &[
-                    (RemoteMode::Auto, "Auto", quoted("auto")),
-                    (RemoteMode::On, "On", quoted("on")),
-                    (RemoteMode::Off, "Off", quoted("off")),
+                    (RemoteMode::Auto, tr("Auto"), quoted("auto")),
+                    (RemoteMode::On, tr("On"), quoted("on")),
+                    (RemoteMode::Off, tr("Off"), quoted("off")),
                 ],
                 settings.remote_mode,
             )],
@@ -1617,9 +1649,9 @@ fn theme_entries(dir: Option<&Path>) -> Vec<ThemeEntry> {
 /// The name of one of Strax's own themes in the dialog.
 pub(super) fn builtin_label(name: &str) -> &str {
     match name {
-        "light" => "Light",
-        "dark" => "Dark",
-        "high-contrast" => "High contrast",
+        "light" => tr("Light"),
+        "dark" => tr("Dark"),
+        "high-contrast" => tr("High contrast"),
         other => other,
     }
 }
@@ -1702,8 +1734,8 @@ mod tests {
         let counts = Section::ALL.map(|section| controls(&dialog(section), &settings));
         // Appearance: customize, own themes, tabs, font, font size, zoom
         // step, more themes, add theme file; Editor: eleven settings;
-        // Start and system: five.
-        assert_eq!(counts, [8, 11, 5]);
+        // Start and system: six.
+        assert_eq!(counts, [8, 11, 6]);
     }
 
     #[test]

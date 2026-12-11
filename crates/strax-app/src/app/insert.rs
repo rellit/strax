@@ -10,6 +10,7 @@ use iced::widget::{Column, Row, button, column, container, row, text, text_input
 use iced::{Alignment, Element, Length, Task, window};
 
 use strax_app::local_time;
+use strax_app::locale::{tr, trf};
 use strax_app::tabs::TabId;
 use strax_core::{
     Checksum, Command, DateFormat, Document, NumberBase, NumberPadding, NumberSequence,
@@ -102,11 +103,11 @@ impl App {
                 };
                 match result {
                     Ok(ChecksumResult { of, digest }) => {
-                        tab.notice = Some(format!("{of}: {digest} (copied)"));
+                        tab.notice = Some(trf("{}: {} (copied)", &[&of, &digest]));
                         iced::clipboard::write(digest)
                     }
                     Err(reason) => {
-                        self.problem(id, "No checksum", reason);
+                        self.problem(id, tr("No checksum"), reason);
                         Task::none()
                     }
                 }
@@ -156,11 +157,11 @@ impl App {
                 let _ = sender.send(input.compute(kind));
             });
         if let Err(error) = spawned {
-            self.problem(id, "No checksum", error.to_string());
+            self.problem(id, tr("No checksum"), error.to_string());
             return Task::none();
         }
         Task::perform(receiver, move |result| {
-            let result = result.unwrap_or_else(|_| Err("The computation stopped.".into()));
+            let result = result.unwrap_or_else(|_| Err(tr("The computation stopped.").into()));
             Message::Window(
                 id,
                 WindowEvent::Ui(UiEvent::Insert(InsertEvent::ChecksumReady { tab, result })),
@@ -204,26 +205,26 @@ impl App {
             (NumberBase::Binary, "Bin"),
         ];
         let paddings = [
-            (NumberPadding::None, "None"),
-            (NumberPadding::Zeros, "Zeros"),
-            (NumberPadding::Spaces, "Spaces"),
+            (NumberPadding::None, tr("None")),
+            (NumberPadding::Zeros, tr("Zeros")),
+            (NumberPadding::Spaces, tr("Spaces")),
         ];
         let base_row = choices(
-            "Base",
+            tr("Base"),
             &bases,
             form.base,
             |base| ui(UiEvent::Insert(InsertEvent::NumberBase(base))),
             look,
         );
         let padding_row = choices(
-            "Padding",
+            tr("Padding"),
             &paddings,
             form.padding,
             |padding| ui(UiEvent::Insert(InsertEvent::NumberPadding(padding))),
             look,
         );
         let mut insert = button(
-            text("Insert at every cursor")
+            text(tr("Insert at every cursor"))
                 .font(look.font)
                 .size(look::TEXT_SMALL_BUTTON),
         )
@@ -233,9 +234,9 @@ impl App {
             insert = insert.on_press(ui(UiEvent::Insert(InsertEvent::InsertNumbers)));
         }
         let body: Column<'a, WindowEvent> = column![
-            field("Start", &form.start, NumberField::Start),
-            field("Step", &form.step, NumberField::Step),
-            field("Repeat", &form.repeat, NumberField::Repeat),
+            field(tr("Start"), &form.start, NumberField::Start),
+            field(tr("Step"), &form.step, NumberField::Step),
+            field(tr("Repeat"), &form.repeat, NumberField::Repeat),
             base_row,
             padding_row,
             row![iced::widget::Space::new().width(Length::Fill), insert],
@@ -319,13 +320,13 @@ impl ChecksumInput {
         let name = kind.name();
         match self {
             ChecksumInput::Selection(text) => Ok(ChecksumResult {
-                of: format!("{name} of the selection (UTF-8)"),
+                of: trf("{} of the selection (UTF-8)", &[&name]),
                 digest: kind.hex(text.as_bytes()),
             }),
             ChecksumInput::File(snapshot) => {
                 let bytes = snapshot.to_bytes().map_err(|error| error.to_string())?;
                 Ok(ChecksumResult {
-                    of: format!("{name} of the text as saving writes it"),
+                    of: trf("{} of the text as saving writes it", &[&name]),
                     digest: kind.hex(&bytes),
                 })
             }

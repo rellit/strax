@@ -30,6 +30,7 @@ use rfd::AsyncFileDialog;
 
 use strax_app::find_in_files::{MATCH_LIMIT, ResultRow, Results, excerpt};
 use strax_app::icons::Icon;
+use strax_app::locale::{tr, trf};
 use strax_app::paths;
 use strax_core::{FileMatch, FolderSearchSummary, SearchError, SearchQuery, search_folder};
 
@@ -211,7 +212,7 @@ fn search_thread(
 /// window's folder and its file tree stay as they are.
 fn find_folder_dialog(id: window::Id, current: PathBuf) -> Task<Message> {
     let dialog = AsyncFileDialog::new()
-        .set_title("Find in Folder")
+        .set_title(tr("Find in Folder"))
         .set_directory(current);
     window::run(id, move |handle| dialog.set_parent(handle).pick_folder()).then(move |chosen| {
         Task::perform(chosen, move |folder| {
@@ -257,7 +258,7 @@ impl App {
             .and_then(Tab::document)
             .and_then(super::search::selected_text);
         let Some(root) = self.find_root(id) else {
-            self.notice = Some("There is no folder to search in.".into());
+            self.notice = Some(tr("There is no folder to search in.").into());
             return Task::none();
         };
         self.close_search(id);
@@ -337,7 +338,7 @@ impl App {
             .spawn(move || search_thread(root, query, cancel, sender));
         if spawned.is_err() {
             find.searching = false;
-            find.problem = Some("The search could not be started.".into());
+            find.problem = Some(tr("The search could not be started.").into());
             return Task::none();
         }
         Task::run(receiver, move |progress| {
@@ -542,7 +543,7 @@ impl App {
         let find = view.find.as_ref()?;
         let focused = view.focus == Focus::Find;
         let field_look = list_card::field_look(look, self.theme.source.ui);
-        let input = text_input("Find in files", &find.query.pattern)
+        let input = text_input(tr("Find in files"), &find.query.pattern)
             .id(FIELD)
             .on_input(|pattern| find_event(FindEvent::Pattern(pattern)))
             .on_submit(find_event(FindEvent::Submit));
@@ -567,7 +568,7 @@ impl App {
         // An empty field is not an error to show (it leaves an empty
         // problem), but the place to say what will be searched.
         let summary = if find.query.pattern.is_empty() {
-            format!("Type to search the files in {}.", find.root.display())
+            trf("Type to search the files in {}.", &[&find.root.display()])
         } else {
             match &find.problem {
                 Some(problem) => problem.clone(),

@@ -15,6 +15,7 @@ use notify::{RecursiveMode, Watcher};
 
 use strax_app::appearance;
 use strax_app::folders::Folders;
+use strax_app::locale::{tr, trf};
 use strax_core::{LoadedTheme, Settings, Theme, ThemeProblem};
 
 use super::background::after;
@@ -223,10 +224,10 @@ impl App {
         self.themes.missing_font.clone_from(&missing);
         if let Some(family) = missing {
             self.report(
-                "Font not found",
-                format!(
-                    "No font named \"{family}\" is installed. Strax shows {} instead.",
-                    fonts::EDITOR_FAMILY
+                tr("Font not found"),
+                trf(
+                    "No font named “{}” is installed. Strax shows {} instead.",
+                    &[&family, &fonts::EDITOR_FAMILY],
                 ),
             );
         }
@@ -238,7 +239,7 @@ impl App {
             return;
         }
         let lines: Vec<String> = problems.iter().map(problem_line).collect();
-        self.report("The theme has problems", lines.join("\n"));
+        self.report(tr("The theme has problems"), lines.join("\n"));
     }
 
     /// A problem dialog in the window in front, unless it already asks

@@ -9,6 +9,7 @@ use iced::{Alignment, Element, Length};
 
 use strax_app::icons::Icon;
 use strax_app::key_bindings;
+use strax_app::locale::{tr, trf};
 use strax_app::paths;
 use strax_app::ribbon::{Item, MENU, Shortcut, UiAction};
 use strax_app::tabs::{TabId, folder_hints};
@@ -227,13 +228,13 @@ impl App {
         let hint = match item.action {
             UiAction::OpenRecent => Some("▸".to_string()),
             // A switched-on toggle says so.
-            _ if state.on => Some("On".to_string()),
+            _ if state.on => Some(tr("On").to_string()),
             _ => key_bindings::shortcut_label(item.action, item.shortcut),
         };
         // A release that waits is named in the menu too.
         let label = match (item.action, self.offered_release()) {
-            (UiAction::Updates, Some(release)) => format!("Update to {} …", release.version),
-            _ => item.label.to_string(),
+            (UiAction::Updates, Some(release)) => trf("Update to {} …", &[&release.version]),
+            _ => tr(item.label).to_string(),
         };
         Entry {
             icon: Some(item.icon),
@@ -249,7 +250,7 @@ impl App {
     fn recent_files<'a>(&'a self, look: Look) -> Element<'a, WindowEvent> {
         let files = &self.session.recent_files;
         if files.is_empty() {
-            return card(vec![heading("No recent files", look)], MENU_WIDTH, look);
+            return card(vec![heading(tr("No recent files"), look)], MENU_WIDTH, look);
         }
         let entries = files
             .iter()
@@ -309,9 +310,9 @@ impl App {
                 });
                 let mut entries = vec![heading(
                     if selected {
-                        "Of the selection (UTF-8)"
+                        tr("Of the selection (UTF-8)")
                     } else {
-                        "Of the text as saving writes it"
+                        tr("Of the text as saving writes it")
                     },
                     look,
                 )];
@@ -326,7 +327,7 @@ impl App {
             }
             Picker::EncodingChoice => vec![
                 Entry::new(
-                    "Reopen with character set …",
+                    tr("Reopen with character set …"),
                     choose(UiEvent::Toggle(Popup::Picker(
                         Picker::Encoding(EncodingUse::Reopen),
                         origin,
@@ -336,7 +337,7 @@ impl App {
                 .enabled(document.is_some_and(|document| document.path().is_some()))
                 .view(look),
                 Entry::new(
-                    "Save with character set …",
+                    tr("Save with character set …"),
                     choose(UiEvent::Toggle(Popup::Picker(
                         Picker::Encoding(EncodingUse::Save),
                         origin,
@@ -348,7 +349,8 @@ impl App {
             Picker::Language => {
                 let current = document.map(strax_core::Document::language);
                 let mut entries = vec![
-                    Entry::new("Detect automatically", choose(UiEvent::Language(None))).view(look),
+                    Entry::new(tr("Detect automatically"), choose(UiEvent::Language(None)))
+                        .view(look),
                     separator(look),
                 ];
                 let mut languages: Vec<Language> = Language::ALL.to_vec();
@@ -361,7 +363,8 @@ impl App {
                 }));
                 entries.push(separator(look));
                 entries.push(
-                    Entry::new("Define a language …", choose(UiEvent::DefineLanguage)).view(look),
+                    Entry::new(tr("Define a language …"), choose(UiEvent::DefineLanguage))
+                        .view(look),
                 );
                 entries
             }
@@ -378,10 +381,12 @@ impl App {
                             })
                             .collect::<Vec<_>>()
                             .join(", ");
-                        entries.push(heading(format!("Mixed: {counts}"), look));
+                        entries.push(heading(trf("Mixed: {}", &[&counts]), look));
                         if let Some(line) = document.first_deviating_line() {
-                            entries
-                                .push(heading(format!("First different line: {}", line + 1), look));
+                            entries.push(heading(
+                                trf("First different line: {}", &[&(line + 1)]),
+                                look,
+                            ));
                         }
                         entries.push(separator(look));
                     }
@@ -391,14 +396,14 @@ impl App {
                     .map(strax_core::Document::line_ending);
                 entries.extend(
                     [
-                        (LineEnding::Lf, "Linux and macOS"),
+                        (LineEnding::Lf, tr("Linux and macOS")),
                         (LineEnding::CrLf, "Windows"),
-                        (LineEnding::Cr, "Classic Mac OS"),
+                        (LineEnding::Cr, tr("Classic Mac OS")),
                     ]
                     .into_iter()
                     .map(|(ending, hint)| {
                         Entry::new(
-                            format!("Convert to {}", ending_name(ending)),
+                            trf("Convert to {}", &[&ending_name(ending)]),
                             choose(UiEvent::LineEnding(ending)),
                         )
                         .hint(hint)
@@ -413,13 +418,13 @@ impl App {
                 let width = current.map_or(4, Indentation::width);
                 let mut entries = vec![
                     Entry::new(
-                        format!("Indent with spaces ({width})"),
+                        trf("Indent with spaces ({})", &[&width]),
                         choose(UiEvent::Indentation(Indentation::Spaces(width))),
                     )
                     .checked(matches!(current, Some(Indentation::Spaces(_))))
                     .view(look),
                     Entry::new(
-                        format!("Indent with tabs ({width})"),
+                        trf("Indent with tabs ({})", &[&width]),
                         choose(UiEvent::Indentation(Indentation::Tabs(width))),
                     )
                     .checked(matches!(current, Some(Indentation::Tabs(_))))
@@ -433,39 +438,47 @@ impl App {
                 width_entries(document.map(strax_core::Document::indentation), look)
             }
             Picker::Case => vec![
-                Entry::new("UPPER CASE", choose(UiEvent::Case(Case::Upper))).view(look),
-                Entry::new("lower case", choose(UiEvent::Case(Case::Lower))).view(look),
+                Entry::new(tr("UPPER CASE"), choose(UiEvent::Case(Case::Upper))).view(look),
+                Entry::new(tr("lower case"), choose(UiEvent::Case(Case::Lower))).view(look),
             ],
             Picker::SortOrder => vec![
-                Entry::new("Sort A to Z", choose(UiEvent::Sort { descending: false })).view(look),
-                Entry::new("Sort Z to A", choose(UiEvent::Sort { descending: true })).view(look),
+                Entry::new(
+                    tr("Sort A to Z"),
+                    choose(UiEvent::Sort { descending: false }),
+                )
+                .view(look),
+                Entry::new(
+                    tr("Sort Z to A"),
+                    choose(UiEvent::Sort { descending: true }),
+                )
+                .view(look),
             ],
             Picker::Base64 => vec![
                 Entry::new(
-                    "Encode as Base64",
+                    tr("Encode as Base64"),
                     choose(UiEvent::Transform(Transform::Base64Encode)),
                 )
                 .view(look),
                 Entry::new(
-                    "Decode Base64",
+                    tr("Decode Base64"),
                     choose(UiEvent::Transform(Transform::Base64Decode)),
                 )
                 .view(look),
             ],
             Picker::Url => vec![
                 Entry::new(
-                    "URL-encode",
+                    tr("URL-encode"),
                     choose(UiEvent::Transform(Transform::UrlEncode)),
                 )
                 .view(look),
                 Entry::new(
-                    "URL-decode",
+                    tr("URL-decode"),
                     choose(UiEvent::Transform(Transform::UrlDecode)),
                 )
                 .view(look),
             ],
             Picker::Zoom => {
-                vec![Entry::new("Reset to 100 %", choose(UiEvent::ZoomReset)).view(look)]
+                vec![Entry::new(tr("Reset to 100 %"), choose(UiEvent::ZoomReset)).view(look)]
             }
             Picker::CompareTab => compare_tab_entries(window, look),
         };
@@ -516,29 +529,29 @@ impl App {
             .find(|(_, open)| std::ptr::eq(open, window))
             .and_then(|(id, _)| self.search_text(*id));
         let matches = match search {
-            Some(text) => format!("Lines with “{}”", shortened(text, 24)),
-            None => "Lines with matches …".to_string(),
+            Some(text) => trf("Lines with “{}”", &[&shortened(text, 24)]),
+            None => tr("Lines with matches …").to_string(),
         };
         vec![
-            entry("Set or remove".into(), BookmarkEvent::Toggle, true)
+            entry(tr("Set or remove").into(), BookmarkEvent::Toggle, true)
                 .hint(key(true, false))
                 .view(look),
-            entry("Next".into(), BookmarkEvent::Next, any)
+            entry(tr("Next").into(), BookmarkEvent::Next, any)
                 .hint(key(false, false))
                 .view(look),
-            entry("Previous".into(), BookmarkEvent::Previous, any)
+            entry(tr("Previous").into(), BookmarkEvent::Previous, any)
                 .hint(key(false, true))
                 .view(look),
-            heading("Mark", look),
+            heading(tr("Mark"), look),
             entry(matches, BookmarkEvent::LinesWithMatches, true).view(look),
-            entry("Invert".into(), BookmarkEvent::Invert, true).view(look),
-            entry("Remove all".into(), BookmarkEvent::Clear, any).view(look),
-            heading("Bookmarked lines", look),
-            entry("Copy".into(), BookmarkEvent::Copy, any).view(look),
-            entry("Cut".into(), BookmarkEvent::Cut, any && writable).view(look),
-            entry("Delete".into(), BookmarkEvent::Delete, any && writable).view(look),
+            entry(tr("Invert").into(), BookmarkEvent::Invert, true).view(look),
+            entry(tr("Remove all").into(), BookmarkEvent::Clear, any).view(look),
+            heading(tr("Bookmarked lines"), look),
+            entry(tr("Copy").into(), BookmarkEvent::Copy, any).view(look),
+            entry(tr("Cut").into(), BookmarkEvent::Cut, any && writable).view(look),
+            entry(tr("Delete").into(), BookmarkEvent::Delete, any && writable).view(look),
             entry(
-                "Delete the other lines".into(),
+                tr("Delete the other lines").into(),
                 BookmarkEvent::DeleteOthers,
                 any && writable,
             )
@@ -560,8 +573,8 @@ impl App {
         };
         let mut entries = vec![heading(
             match use_ {
-                EncodingUse::Reopen => "Read the file again as",
-                EncodingUse::Save => "Convert and save as",
+                EncodingUse::Reopen => tr("Read the file again as"),
+                EncodingUse::Save => tr("Convert and save as"),
             },
             look,
         )];
@@ -593,32 +606,32 @@ impl App {
     ) -> Element<'a, WindowEvent> {
         let has_path = window.tabs.get(tab).is_some_and(|tab| tab.path.is_some());
         let command = |command: TabCommand| ui(UiEvent::Tab(tab, command));
-        let mut copy = Entry::new("Copy path", command(TabCommand::CopyPath));
+        let mut copy = Entry::new(tr("Copy path"), command(TabCommand::CopyPath));
         if !has_path {
             copy.event = None;
         }
         let mut compare = Entry::new(
-            "Compare with active tab",
+            tr("Compare with active tab"),
             WindowEvent::Compare(CompareEvent::WithTab(tab)),
         );
         if !comparable(window, tab) {
             compare.event = None;
         }
         let entries = vec![
-            Entry::new("Close", command(TabCommand::Close))
-                .hint("Ctrl+W")
+            Entry::new(tr("Close"), command(TabCommand::Close))
+                .hint(Shortcut::command("W").label())
                 .view(look),
-            Entry::new("Close others", command(TabCommand::CloseOthers)).view(look),
+            Entry::new(tr("Close others"), command(TabCommand::CloseOthers)).view(look),
             Entry::new(
-                "Close tabs to the right",
+                tr("Close tabs to the right"),
                 command(TabCommand::CloseToTheRight),
             )
             .view(look),
-            Entry::new("Close saved tabs", command(TabCommand::CloseSaved)).view(look),
+            Entry::new(tr("Close saved tabs"), command(TabCommand::CloseSaved)).view(look),
             separator(look),
             copy.view(look),
             compare.view(look),
-            Entry::new("Show beside", command(TabCommand::ShowBeside)).view(look),
+            Entry::new(tr("Show beside"), command(TabCommand::ShowBeside)).view(look),
         ];
         card(entries, PICKER_WIDTH + 30.0, look)
     }
@@ -676,10 +689,10 @@ fn compare_tab_entries<'a>(window: &'a Window, look: Look) -> Vec<Element<'a, Wi
         .filter(|(id, _)| comparable(window, *id))
         .collect();
     if others.is_empty() {
-        return vec![heading("No other tab to compare with", look)];
+        return vec![heading(tr("No other tab to compare with"), look)];
     }
     let paths: Vec<_> = others.iter().map(|(_, tab)| tab.path.as_deref()).collect();
-    let mut entries = vec![heading("Compare this tab with", look)];
+    let mut entries = vec![heading(tr("Compare this tab with"), look)];
     entries.extend(
         others
             .iter()
@@ -705,7 +718,7 @@ fn width_entries<'a>(current: Option<Indentation>, look: Look) -> Vec<Element<'a
                 _ => Indentation::Spaces(width),
             };
             Entry::new(
-                format!("Width {width}"),
+                trf("Width {}", &[&width]),
                 ui(UiEvent::Indentation(indentation)),
             )
             .checked(current.map(Indentation::width) == Some(width))

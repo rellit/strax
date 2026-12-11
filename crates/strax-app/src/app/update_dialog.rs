@@ -7,6 +7,7 @@ use iced::font::Weight;
 use iced::widget::{Column, Row, Space, button, center, container, opaque, row, scrollable, text};
 use iced::{Alignment, Color, Element, Length};
 
+use strax_app::locale::{tr, trf};
 use strax_app::update::{Block, Changes, Plan, Release};
 
 use super::look::{self, Look};
@@ -27,21 +28,22 @@ impl App {
         let (title, body, answers): (String, Element<'_, WindowEvent>, Vec<Answer>) =
             match (updates.release.as_deref(), &updates.phase) {
                 (Some(release), Phase::Replaced(_)) => (
-                    format!("Strax {} is installed", release.version),
+                    trf("Strax {} is installed", &[&release.version]),
                     paragraph(
-                        "Restart Strax to use it. Unsaved tabs come back after the restart.",
+                        tr("Restart Strax to use it. Unsaved tabs come back after the restart."),
                         look,
                     ),
                     vec![
-                        answer("Restart now", UpdateEvent::Restart, true),
-                        answer("Later", UpdateEvent::Close, false),
+                        answer(tr("Restart now"), UpdateEvent::Restart, true),
+                        answer(tr("Later"), UpdateEvent::Close, false),
                     ],
                 ),
                 (_, Phase::InTerminal { terminal, command }) => (
-                    format!("The update runs in {terminal}"),
+                    trf("The update runs in {}", &[terminal]),
                     paragraph(
-                        format!(
-                            "{command} rebuilds the package. Restart Strax when it has finished."
+                        trf(
+                            "{} rebuilds the package. Restart Strax when it has finished.",
+                            &[command],
                         ),
                         look,
                     ),
@@ -51,23 +53,26 @@ impl App {
                     return self.offer(release, phase, look);
                 }
                 (None, Phase::UpToDate(latest)) => (
-                    "Strax is up to date".into(),
+                    tr("Strax is up to date").into(),
                     paragraph(
                         if *latest < running {
-                            format!("You have {running}; the latest release is {latest}.")
+                            trf(
+                                "You have {}; the latest release is {}.",
+                                &[&running, latest],
+                            )
                         } else {
-                            format!("{running} is the latest release.")
+                            trf("{} is the latest release.", &[&running])
                         },
                         look,
                     ),
                     vec![answer("OK", UpdateEvent::Close, true)],
                 ),
                 (None, Phase::Failed(message)) => (
-                    "No answer about updates".into(),
+                    tr("No answer about updates").into(),
                     Column::new()
                         .spacing(8)
                         .push(paragraph(
-                            "Strax could not find out whether there is a newer release.",
+                            tr("Strax could not find out whether there is a newer release."),
                             look,
                         ))
                         .push(
@@ -80,9 +85,9 @@ impl App {
                     vec![answer("OK", UpdateEvent::Close, true)],
                 ),
                 (None, _) => (
-                    "Looking for updates".into(),
-                    paragraph("Asking GitHub for the latest release …", look),
-                    vec![answer("Close", UpdateEvent::Close, false)],
+                    tr("Looking for updates").into(),
+                    paragraph(tr("Asking GitHub for the latest release …"), look),
+                    vec![answer(tr("Close"), UpdateEvent::Close, false)],
                 ),
             };
         card(title, body, None, answers, look)
@@ -99,7 +104,7 @@ impl App {
         let mut body = Column::new()
             .spacing(14)
             .push(paragraph(
-                format!("You have {}. What changed:", running_version()),
+                trf("You have {}. What changed:", &[&running_version()]),
                 look,
             ))
             .push(changes(&release.changes, look));
@@ -123,21 +128,23 @@ impl App {
         }
         let main = match (phase, plan) {
             (Phase::Downloading, _) => None,
-            (Phase::Failed(_), _) | (_, None) => {
-                Some(answer("Open download page", UpdateEvent::OpenPage, true))
-            }
+            (Phase::Failed(_), _) | (_, None) => Some(answer(
+                tr("Open download page"),
+                UpdateEvent::OpenPage,
+                true,
+            )),
             (_, Some(plan)) => Some(answer(install_label(plan), UpdateEvent::Install, true)),
         };
         let mut answers: Vec<Answer> = main.into_iter().collect();
         if !matches!(phase, Phase::Downloading) {
-            answers.push(answer("Skip this version", UpdateEvent::Skip, false));
+            answers.push(answer(tr("Skip this version"), UpdateEvent::Skip, false));
         }
-        answers.push(answer("Later", UpdateEvent::Close, false));
+        answers.push(answer(tr("Later"), UpdateEvent::Close, false));
         // The page has the downloads for every system and the full notes.
         let page =
             !matches!(plan, Some(Plan::Page { .. }) | None) && !matches!(phase, Phase::Failed(_));
         card(
-            format!("Strax {} is available", release.version),
+            trf("Strax {} is available", &[&release.version]),
             body.into(),
             page.then(|| page_link(look)),
             answers,
@@ -161,30 +168,28 @@ fn paragraph<'a>(content: impl text::IntoFragment<'a>, look: Look) -> Element<'a
 /// What the main button says for each way of installing.
 fn install_label(plan: &Plan) -> &'static str {
     match plan {
-        Plan::Installer { .. } | Plan::AppImage { .. } => "Install update",
-        Plan::DiskImage { .. } => "Download update",
-        Plan::Aur { .. } => "Update in terminal",
-        Plan::Page { .. } => "Open download page",
+        Plan::Installer { .. } | Plan::AppImage { .. } => tr("Install update"),
+        Plan::DiskImage { .. } => tr("Download update"),
+        Plan::Aur { .. } => tr("Update in terminal"),
+        Plan::Page { .. } => tr("Open download page"),
     }
 }
 
 /// What the main button will do, in a sentence.
 fn explain(plan: &Plan) -> String {
     match plan {
-        Plan::Installer { .. } => "Strax downloads the installer, closes and starts it. \
-             Unsaved tabs come back at the next start."
-            .into(),
-        Plan::DiskImage { .. } => "Strax downloads the disk image, closes and opens it. \
-             Drag Strax to Applications to replace the old version."
-            .into(),
-        Plan::AppImage { target, .. } => format!(
+        Plan::Installer { .. } => tr("Strax downloads the installer, closes and starts it. \
+             Unsaved tabs come back at the next start.")
+        .into(),
+        Plan::DiskImage { .. } => tr("Strax downloads the disk image, closes and opens it. \
+             Drag Strax to Applications to replace the old version.")
+        .into(),
+        Plan::AppImage { target, .. } => trf(
             "Strax puts the new AppImage at {} and offers to restart.",
-            target.display()
+            &[&target.display()],
         ),
-        Plan::Aur { package } => {
-            format!("Your AUR helper rebuilds {package} in a terminal.")
-        }
-        Plan::Page { .. } => "Download the new version from the release page.".into(),
+        Plan::Aur { package } => trf("Your AUR helper rebuilds {} in a terminal.", &[package]),
+        Plan::Page { .. } => tr("Download the new version from the release page.").into(),
     }
 }
 
@@ -195,16 +200,16 @@ fn downloading(plan: Option<&Plan>) -> String {
             | Plan::DiskImage { file, .. }
             | Plan::AppImage { file, .. },
         ) => file.name.as_str(),
-        _ => "the update",
+        _ => tr("the update"),
     };
-    format!("Downloading {file} …")
+    trf("Downloading {} …", &[&file])
 }
 
 /// The sections of the changelog: version and date, then headings, list
 /// items and paragraphs, scrolling beyond `CHANGES_HEIGHT`.
 fn changes<'a>(changes: &'a Changes, look: Look) -> Element<'a, WindowEvent> {
     if changes.is_empty() {
-        return text("The release page lists the changes.")
+        return text(tr("The release page lists the changes."))
             .font(look.font)
             .size(look::TEXT_UI)
             .color(look.text_muted)
@@ -265,7 +270,7 @@ fn block_view(block: &Block, look: Look) -> Element<'_, WindowEvent> {
 /// A quiet button to the release page.
 fn page_link<'a>(look: Look) -> Element<'a, WindowEvent> {
     button(
-        text("Release page")
+        text(tr("Release page"))
             .font(look.weight(Weight::Medium))
             .size(look::TEXT_UI)
             .color(look.accent),
@@ -333,9 +338,8 @@ fn card<'a>(
 
 /// The tooltip of the header button.
 pub(super) fn header_tip(release: &Release) -> String {
-    format!(
+    trf(
         "Strax {} is available. You have {}.",
-        release.version,
-        running_version()
+        &[&release.version, &running_version()],
     )
 }

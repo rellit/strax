@@ -6,6 +6,7 @@ use iced::font::Weight;
 use iced::widget::{Row, Space, button, container, row, text};
 use iced::{Alignment, Border, Color, Element, Length};
 
+use strax_app::locale::{tr, trf};
 use strax_app::ribbon::UiAction;
 use strax_core::{Document, Indentation};
 
@@ -37,22 +38,22 @@ impl Fields {
     pub fn of(document: &Document) -> Self {
         let selections = document.selections().len();
         let position = if selections > 1 {
-            format!("{selections} selections")
+            trf("{} selections", &[&selections])
         } else {
             let (line, column) = document.cursor_line_col();
-            format!("Line {}, Column {}", line + 1, column + 1)
+            trf("Line {}, Column {}", &[&(line + 1), &(column + 1)])
         };
         let indentation = match document.indentation() {
-            Indentation::Spaces(width) => format!("Spaces: {width}"),
-            Indentation::Tabs(width) => format!("Tabs: {width}"),
+            Indentation::Spaces(width) => trf("Spaces: {}", &[&width]),
+            Indentation::Tabs(width) => trf("Tabs: {}", &[&width]),
         };
         let info = document.encoding();
         let mut encoding = info.encoding.name().to_string();
         if info.bom {
-            encoding.push_str(" with BOM");
+            encoding.push_str(tr(" with BOM"));
         }
         if info.origin.is_guess() {
-            encoding.push_str(" (guessed)");
+            encoding.push_str(tr(" (guessed)"));
         }
         let mixed = document.line_ending_stats().is_mixed();
         Self {
@@ -61,7 +62,7 @@ impl Fields {
             indentation,
             encoding,
             line_ending: if mixed {
-                "Mixed".into()
+                tr("Mixed").into()
             } else {
                 ending_name(document.line_ending()).into()
             },
@@ -99,7 +100,7 @@ impl App {
         let mut right = Row::new().spacing(2).align_y(Alignment::Center);
         if tab.is_some_and(|tab| tab.follow.is_some()) {
             let stop = ui(UiEvent::Action(UiAction::Follow));
-            right = right.push(field("Following".into(), Some(stop), look, Style::Chip));
+            right = right.push(field(tr("Following").into(), Some(stop), look, Style::Chip));
         } else if tab
             .and_then(Tab::document)
             .is_some_and(Document::is_read_only)
@@ -107,7 +108,7 @@ impl App {
             // A click switches it off again.
             let toggle = ui(UiEvent::Action(UiAction::ReadOnly));
             right = right.push(field(
-                "Read-only".into(),
+                tr("Read-only").into(),
                 Some(toggle),
                 look,
                 Style::Warning,

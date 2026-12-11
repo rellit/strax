@@ -12,6 +12,7 @@ use iced::window::Direction;
 use iced::{Color, Element, Length, Task, mouse, window};
 
 use strax_app::icons::Icon;
+use strax_app::locale::tr;
 
 use super::look::{self, Look};
 use super::ribbon_view::header_tooltip;
@@ -160,9 +161,9 @@ pub(super) fn window_buttons<'a>(window: &Window, look: Look) -> Option<Element<
     }
     let state = &window.frame;
     let (maximize, maximize_name) = if state.maximized {
-        (Icon::Restore, "Restore")
+        (Icon::Restore, tr("Restore"))
     } else {
-        (Icon::Maximize, "Maximize")
+        (Icon::Maximize, tr("Maximize"))
     };
     let close_color = if state.close_hovered {
         Color::WHITE
@@ -181,7 +182,7 @@ pub(super) fn window_buttons<'a>(window: &Window, look: Look) -> Option<Element<
     let buttons = row![
         header_tooltip(
             window_button(Icon::Minimize, look.text, FrameEvent::Minimize, None, look),
-            "Minimize",
+            tr("Minimize"),
             look,
         ),
         header_tooltip(
@@ -189,7 +190,7 @@ pub(super) fn window_buttons<'a>(window: &Window, look: Look) -> Option<Element<
             maximize_name,
             look,
         ),
-        header_tooltip(close, "Close", look),
+        header_tooltip(close, tr("Close"), look),
     ];
     Some(buttons.into())
 }

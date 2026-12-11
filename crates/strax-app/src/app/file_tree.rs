@@ -24,6 +24,7 @@ use notify::{EventKind, RecursiveMode, Watcher};
 
 use strax_app::file_tree::{FileTree, ReadState, Row, RowKind, TreeAction, TreeKey};
 use strax_app::icons::Icon;
+use strax_app::locale::{tr, trf};
 use strax_app::paths;
 use strax_core::{FileState, FolderEntry, GitStatus, TabPosition, folder_entries};
 
@@ -462,7 +463,7 @@ impl App {
         let view = &window.folder_view;
         let focused = view.focus == Focus::Tree;
         let body = match &view.tree {
-            None => list_card::note("Reading …", look),
+            None => list_card::note(tr("Reading …"), look),
             Some(tree) => tree_body(tree, focused, look),
         };
         let content = column![header(&paths::label(folder), look), body]
@@ -517,9 +518,9 @@ fn tree_body(tree: &TreeView, focused: bool, look: Look) -> Element<'_, WindowEv
     if rows.is_empty() {
         return list_card::note(
             match tree.tree.root_state() {
-                ReadState::Failed(reason) => format!("Cannot read the folder: {reason}"),
-                ReadState::Read => "The folder is empty.".into(),
-                ReadState::Unread | ReadState::Reading => "Reading …".into(),
+                ReadState::Failed(reason) => trf("Cannot read the folder: {}", &[reason]),
+                ReadState::Read => tr("The folder is empty.").into(),
+                ReadState::Unread | ReadState::Reading => tr("Reading …").into(),
             },
             look,
         );

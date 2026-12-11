@@ -14,6 +14,7 @@ use iced::futures::channel::mpsc;
 use iced::{Task, window};
 use notify::{EventKind, RecursiveMode, Watcher};
 
+use strax_app::locale::{tr, trf};
 use strax_app::paths;
 use strax_app::tabs::TabId;
 use strax_core::{Command, Document, Motion, TailDecoder};
@@ -62,9 +63,6 @@ pub struct FileWatch {
     watcher: notify::RecommendedWatcher,
     watched: Vec<PathBuf>,
 }
-
-/// Shown when a file is gone from disk.
-const DELETED: &str = "The file was deleted or moved on disk. Saving writes it again.";
 
 impl App {
     /// Watches the folders of the open files, from the first frame on;
@@ -143,7 +141,8 @@ impl App {
         }
         let Some(stamp) = now else {
             tab.disk = None;
-            tab.notice = Some(DELETED.into());
+            tab.notice =
+                Some(tr("The file was deleted or moved on disk. Saving writes it again.").into());
             return;
         };
         if tab.follow.is_some() {
@@ -156,9 +155,9 @@ impl App {
         }
         // Asked once per change: the stamp counts as seen.
         tab.disk = Some(stamp);
-        let question = format!(
+        let question = trf(
             "{} changed on disk. Reload it and lose your changes, or keep your version?",
-            paths::label(&path)
+            &[&paths::label(&path)],
         );
         if prompt_open {
             tab.notice = Some(question);
@@ -196,12 +195,12 @@ impl App {
             return;
         }
         let Some(path) = tab.path.clone() else {
-            tab.notice = Some("Only a file on disk can be followed. Save it first.".into());
+            tab.notice = Some(tr("Only a file on disk can be followed. Save it first.").into());
             return;
         };
         if tab.document().is_some_and(Document::is_dirty) {
             tab.notice = Some(
-                "Following shows the file as it grows on disk. Save or undo your changes first."
+                tr("Following shows the file as it grows on disk. Save or undo your changes first.")
                     .into(),
             );
             return;
@@ -269,9 +268,9 @@ fn reload_tab(tab: &mut Tab, path: &Path) {
     if document.reload(&bytes) {
         tab.notice = None;
     } else {
-        tab.notice = Some(format!(
+        tab.notice = Some(trf(
             "The file changed on disk, but its bytes are not valid {}. Reopen it with another character set.",
-            document.encoding().encoding.name()
+            &[&document.encoding().encoding.name()],
         ));
     }
     tab.disk = stamp;
@@ -282,16 +281,16 @@ fn reload_tab(tab: &mut Tab, path: &Path) {
 fn start_following(tab: &mut Tab, path: &Path) {
     let stamp = DiskStamp::of(path);
     let Ok(bytes) = fs::read(path) else {
-        tab.notice = Some(format!("{} cannot be read.", path.display()));
+        tab.notice = Some(trf("{} cannot be read.", &[&path.display()]));
         return;
     };
     let Some(document) = tab.document_mut() else {
         return;
     };
     if !document.reload(&bytes) {
-        tab.notice = Some(format!(
+        tab.notice = Some(trf(
             "The file's bytes are not valid {}; it cannot be followed.",
-            document.encoding().encoding.name()
+            &[&document.encoding().encoding.name()],
         ));
         return;
     }

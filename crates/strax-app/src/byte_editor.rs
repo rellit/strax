@@ -27,6 +27,8 @@ use strax_core::{
     ByteEdits, ByteHistory, HexError, Motion, format_hex, parse_hex, printable_ascii,
 };
 
+use crate::locale::{tr, trf};
+
 /// The most bytes copied at once: their hex digits take three times as
 /// much on the clipboard.
 pub const MAX_COPY_BYTES: u64 = 16 << 20;
@@ -317,9 +319,9 @@ impl ByteEditor {
             return Ok(None);
         };
         if range.end - range.start > MAX_COPY_BYTES {
-            return Err(io::Error::other(format!(
+            return Err(io::Error::other(trf(
                 "at most {} MiB can be copied at once",
-                MAX_COPY_BYTES >> 20
+                &[&(MAX_COPY_BYTES >> 20)],
             )));
         }
         // At most MAX_COPY_BYTES, which fits a usize.
@@ -476,7 +478,7 @@ impl ByteEditor {
         if self.source.read_at(offset, &mut byte)? == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
-                "the file became shorter while it was edited",
+                tr("the file became shorter while it was edited"),
             ));
         }
         Ok(byte[0])
@@ -581,7 +583,7 @@ impl ByteEditor {
     pub fn to_bytes(&mut self) -> io::Result<Vec<u8>> {
         self.source.set_edits(self.history.edits().clone());
         let len = usize::try_from(self.len())
-            .map_err(|_| io::Error::other("too many bytes to hold in memory"))?;
+            .map_err(|_| io::Error::other(tr("too many bytes to hold in memory")))?;
         let mut bytes = vec![0; len];
         let read = self.source.read_at(0, &mut bytes)?;
         bytes.truncate(read);

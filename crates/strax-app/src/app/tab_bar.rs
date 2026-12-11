@@ -10,6 +10,7 @@ use iced::widget::{
 use iced::{Alignment, Border, Element, Length};
 
 use strax_app::icons::Icon;
+use strax_app::locale::tr;
 use strax_app::tabs::{TabId, folder_hints};
 use strax_core::TabPosition;
 
@@ -67,7 +68,7 @@ impl App {
         let new_tab = button(
             row![
                 icon(Icon::Plus, 19.0, look.text_muted),
-                text("New tab")
+                text(tr("New tab"))
                     .font(look.weight(Weight::Medium))
                     .size(look::TEXT_UI)
                     .color(look.text_muted),

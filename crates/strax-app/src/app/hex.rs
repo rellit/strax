@@ -35,6 +35,7 @@ use iced::{Alignment, Element, Length, Task, window};
 
 use strax_app::byte_editor::{ByteCursor, ByteEditor, ByteInput, Outcome, Side};
 use strax_app::extension_thread::{Bytes, ExtensionThread, Report, ViewKey};
+use strax_app::locale::{tr, trf};
 use strax_app::paths;
 use strax_app::tabs::TabId;
 use strax_app::view_lines::ViewLines;
@@ -210,24 +211,27 @@ impl App {
             return;
         };
         let label = tab.label();
-        let why = match &tab.content {
-            Content::Ready(document) => format!(
-                "are not valid text in {}, so the text cannot take them",
-                document.encoding().encoding.name()
-            ),
-            _ => "are not saved".to_owned(),
-        };
         let question = match then {
-            AfterHex::Hide => "Save them before the hex editor closes?",
-            AfterHex::Quit => {
-                "Strax keeps unsaved text until the next start, but not bytes. Save them before quitting?"
-            }
+            AfterHex::Hide => tr("Save them before the hex editor closes?"),
+            AfterHex::Quit => tr(
+                "Strax keeps unsaved text until the next start, but not bytes. Save them before quitting?",
+            ),
+        };
+        let text = match &tab.content {
+            Content::Ready(document) => trf(
+                "The bytes changed in {} are not valid text in {}, so the text cannot take them. {}",
+                &[&label, &document.encoding().encoding.name(), &question],
+            ),
+            _ => trf(
+                "The bytes changed in {} are not saved. {}",
+                &[&label, &question],
+            ),
         };
         window.tabs.activate(tab_id);
         window.prompt = Some(Prompt {
             tab: tab_id,
             question: Question::SaveHex { then },
-            text: format!("The bytes changed in {label} {why}. {question}"),
+            text,
         });
     }
 
@@ -330,7 +334,7 @@ impl App {
             return Task::none();
         };
         if let Err(error) = editor.save(&target) {
-            tab.notice = Some(format!("Not saved: {error}"));
+            tab.notice = Some(trf("Not saved: {}", &[&error]));
             if let Some(window) = self.window_mut(id) {
                 window.closing = false;
             }
@@ -376,7 +380,7 @@ impl App {
         };
         match editor.apply(input) {
             Ok(outcome) => after_input(hex, outcome),
-            Err(error) => tab.notice = Some(format!("The bytes could not be read: {error}")),
+            Err(error) => tab.notice = Some(trf("The bytes could not be read: {}", &[&error])),
         }
         Task::none()
     }
@@ -414,7 +418,7 @@ impl App {
             }
             Ok(None) => Task::none(),
             Err(error) => {
-                tab.notice = Some(format!("Not copied: {error}"));
+                tab.notice = Some(trf("Not copied: {}", &[&error]));
                 Task::none()
             }
         }
@@ -441,8 +445,9 @@ impl App {
                 tab.notice = None;
             }
             Err(error) => {
-                tab.notice = Some(format!(
-                    "Not pasted: {error}. The hex side takes hex digits such as 48 65; Tab goes to the characters side, which takes text."
+                tab.notice = Some(trf(
+                    "Not pasted: {}. The hex side takes hex digits such as 48 65; Tab goes to the characters side, which takes text.",
+                    &[&error],
                 ));
             }
         }
@@ -521,8 +526,8 @@ impl App {
                 Ok(bytes) => bytes,
                 Err(error) => {
                     hex.find.status = match error {
-                        HexError::NotADigit { .. } => "Not hex".into(),
-                        HexError::HalfByte { .. } => "Half a byte".into(),
+                        HexError::NotADigit { .. } => tr("Not hex").into(),
+                        HexError::HalfByte { .. } => tr("Half a byte").into(),
                     };
                     return Task::none();
                 }
@@ -543,7 +548,7 @@ impl App {
         let reader = match editor.reader() {
             Ok(reader) => reader,
             Err(error) => {
-                hex.find.status = "Not readable".into();
+                hex.find.status = tr("Not readable").into();
                 log::warn!("hex search: {error}");
                 return Task::none();
             }
@@ -558,11 +563,11 @@ impl App {
         };
         match find_in_background(id, request) {
             Ok(task) => {
-                hex.find.status = "Searching …".into();
+                hex.find.status = tr("Searching …").into();
                 task
             }
             Err(error) => {
-                hex.find.status = "Not searched".into();
+                hex.find.status = tr("Not searched").into();
                 log::warn!("hex search: no thread: {error}");
                 Task::none()
             }
@@ -593,15 +598,15 @@ impl App {
                 hex.lines.scroll_to(editor.cursor_line());
                 request_lines(hex);
                 if wrapped {
-                    format!("at {at}, wrapped")
+                    trf("at {}, wrapped", &[&at])
                 } else {
-                    format!("at {at}")
+                    trf("at {}", &[&at])
                 }
             }
-            FindResult::Missing => "Not found".into(),
+            FindResult::Missing => tr("Not found").into(),
             FindResult::Failed(error) => {
                 log::warn!("hex search: {error}");
-                "Not readable".into()
+                tr("Not readable").into()
             }
         };
     }
@@ -627,7 +632,7 @@ impl App {
         let thread = ExtensionThread::start(roots, Limits::default(), move |report| {
             sender.unbounded_send(report).is_ok()
         })
-        .map_err(|error| format!("The extensions could not start: {error}"))?;
+        .map_err(|error| trf("The extensions could not start: {}", &[&error]))?;
         self.extensions.thread = Some(thread.clone());
         Ok((thread, Task::run(receiver, Message::Extension)))
     }
@@ -776,7 +781,7 @@ impl App {
         let changed = hex.editor.as_ref().is_some_and(ByteEditor::is_dirty);
         let (name, about) = match &hex.opened {
             Some((name, len)) => (name.clone(), describe(*len, hex.source, changed)),
-            None => ("Hex".to_owned(), "Opening …".to_owned()),
+            None => ("Hex".to_owned(), tr("Opening …").to_owned()),
         };
         let position = hex.editor.as_ref().map_or_else(String::new, position);
         let (about, color) = match notice {
@@ -844,7 +849,7 @@ impl App {
         look: Look,
     ) -> Element<'a, WindowEvent> {
         let show = button(
-            text("Show as hex")
+            text(tr("Show as hex"))
                 .font(look.weight(Weight::Semibold))
                 .size(look::TEXT_UI),
         )
@@ -988,12 +993,12 @@ fn request_lines(hex: &mut TabHex) {
 /// What the header says about the bytes: how many and from where, or
 /// that they are changed.
 fn describe(len: u64, source: HexSource, changed: bool) -> String {
-    let unit = if len == 1 { "byte" } else { "bytes" };
+    let unit = if len == 1 { tr("byte") } else { tr("bytes") };
     let count = group_thousands(len);
     match source {
-        _ if changed => format!("{count} {unit}, changed"),
-        HexSource::Disk => format!("{count} {unit}, as on disk"),
-        HexSource::Unsaved => format!("{count} {unit}, as saving would write them"),
+        _ if changed => trf("{} {}, changed", &[&count, &unit]),
+        HexSource::Disk => trf("{} {}, as on disk", &[&count, &unit]),
+        HexSource::Unsaved => trf("{} {}, as saving would write them", &[&count, &unit]),
     }
 }
 
@@ -1001,17 +1006,17 @@ fn describe(len: u64, source: HexSource, changed: bool) -> String {
 /// does: `Offset 0x1a · 4 selected · Overwrite`.
 fn position(editor: &ByteEditor) -> String {
     let mode = if editor.inserts() {
-        "Insert"
+        tr("Insert")
     } else {
-        "Overwrite"
+        tr("Overwrite")
     };
-    let offset = editor.cursor().offset;
+    let offset = format!("{:#x}", editor.cursor().offset);
     match editor.selection() {
-        Some(range) => format!(
-            "Offset {offset:#x} · {} selected · {mode}",
-            group_thousands(range.end - range.start)
+        Some(range) => trf(
+            "Offset {} · {} selected · {}",
+            &[&offset, &group_thousands(range.end - range.start), &mode],
         ),
-        None => format!("Offset {offset:#x} · {mode}"),
+        None => trf("Offset {} · {}", &[&offset, &mode]),
     }
 }
 
@@ -1026,14 +1031,14 @@ fn editable_source(
     let source = match (memory, file) {
         (Some(bytes), _) => Source::from_bytes(bytes),
         (None, Some(path)) => Source::open(path)
-            .map_err(|error| format!("The bytes are shown but cannot be changed: {error}"))?,
-        (None, None) => return Err("The bytes are shown but cannot be changed.".into()),
+            .map_err(|error| trf("The bytes are shown but cannot be changed: {}", &[&error]))?,
+        (None, None) => return Err(tr("The bytes are shown but cannot be changed.").into()),
     };
     if source.base_len() != len {
-        return Err(
-            "The file changed while it was opened; open the hex editor again to change its bytes."
-                .into(),
-        );
+        return Err(tr(
+            "The file changed while it was opened; open the hex editor again to change its bytes.",
+        )
+        .into());
     }
     Ok(source)
 }
@@ -1095,9 +1100,9 @@ fn hex_bytes(tab: &Tab) -> Result<(HexSource, Bytes), String> {
         }
         Content::Unavailable(_) | Content::Waiting | Content::Loading => match &tab.path {
             Some(path) => Ok((HexSource::Disk, Bytes::File(path.clone()))),
-            None => Err("This tab has no bytes to show as hex.".into()),
+            None => Err(tr("This tab has no bytes to show as hex.").into()),
         },
-        Content::Compare(_) => Err("A comparison cannot be shown as hex.".into()),
+        Content::Compare(_) => Err(tr("A comparison cannot be shown as hex.").into()),
     }
 }
 

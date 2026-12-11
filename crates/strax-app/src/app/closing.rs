@@ -9,6 +9,7 @@
 use iced::{Task, window};
 
 use strax_app::loader::new_document;
+use strax_app::locale::{tr, trf};
 use strax_app::restore::worth_keeping;
 use strax_app::tabs::{ClosedTab, TabId};
 
@@ -217,10 +218,10 @@ fn needs_answer(tab: &Tab) -> bool {
 }
 
 fn save_before_close(tab: Option<&Tab>, id: TabId) -> Option<Prompt> {
-    let label = tab.map_or_else(|| "Untitled".to_string(), Tab::label);
+    let label = tab.map_or_else(|| tr("Untitled").to_string(), Tab::label);
     Some(Prompt {
         tab: id,
         question: Question::SaveBeforeClose,
-        text: format!("Save the changes to {label}?"),
+        text: trf("Save the changes to {}?", &[&label]),
     })
 }

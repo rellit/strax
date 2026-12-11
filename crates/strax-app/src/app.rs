@@ -65,6 +65,7 @@ use strax_app::folders::Folders;
 use strax_app::instance;
 use strax_app::keymap::Action;
 use strax_app::loader::{LoadRequest, LoadResult, NotLoaded, RemoteRequest, new_document};
+use strax_app::locale::tr;
 use strax_app::recovery;
 use strax_app::remote;
 use strax_app::restore::WindowPlan;
@@ -100,12 +101,6 @@ use self::workspace::{Answer, Content, Tab, Window};
 /// The smallest and largest zoom of the editor text, in percent.
 const ZOOM_MIN: u16 = 50;
 const ZOOM_MAX: u16 = 400;
-/// Shown in the editor when a key would change a read-only text.
-const READ_ONLY_NOTICE: &str =
-    "This tab is read-only. Switch it off with Read-only in the menu or the status bar.";
-/// The same while the tab follows its file.
-const FOLLOWING_NOTICE: &str =
-    "This tab follows its file and is read-only meanwhile. Stop with Following in the status bar.";
 
 /// Everything `main` prepared before the windows exist.
 pub struct Boot {
@@ -876,10 +871,15 @@ impl App {
             return;
         };
         if document.refuses(&command) {
+            // Shown when a key would change a read-only text.
             let notice = if following {
-                FOLLOWING_NOTICE
+                tr(
+                    "This tab follows its file and is read-only meanwhile. Stop with Following in the status bar.",
+                )
             } else {
-                READ_ONLY_NOTICE
+                tr(
+                    "This tab is read-only. Switch it off with Read-only in the menu or the status bar.",
+                )
             };
             tab.notice = Some(notice.into());
             return;
@@ -1020,7 +1020,7 @@ impl App {
             window: id,
             tab: tab_id,
             result: Box::new(result.unwrap_or_else(|_| LoadResult {
-                document: Err(NotLoaded::failed("Loading stopped unexpectedly.")),
+                document: Err(NotLoaded::failed(tr("Loading stopped unexpectedly."))),
                 notice: None,
                 took: Duration::ZERO,
                 later: false,

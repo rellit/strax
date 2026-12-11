@@ -13,6 +13,7 @@ use iced::{Alignment, Element, Length, Padding, Vector};
 
 use strax_app::icons::Icon;
 use strax_app::key_bindings;
+use strax_app::locale::{tr, trf};
 use strax_app::ribbon::{Group, Item, ItemSize, MENU_KEY_TIP, RibbonTab, UiAction};
 use strax_app::update::Release;
 use strax_core::{Document, Indentation, LineEnding};
@@ -148,7 +149,7 @@ impl App {
                 // As in the status bar: a file with several line endings says so.
                 state.label = document.map(|document| {
                     document_eol(Some(document))
-                        .map_or("Mixed", ending_name)
+                        .map_or(tr("Mixed"), ending_name)
                         .into()
                 });
             }
@@ -163,7 +164,7 @@ impl App {
             }
             UiAction::IndentWidth => {
                 state.label =
-                    document.map(|document| format!("Width: {}", document.indentation().width()));
+                    document.map(|document| trf("Width: {}", &[&document.indentation().width()]));
             }
             UiAction::LanguageMenu => {
                 state.label = document.map(|document| document.language().name().into());
@@ -171,7 +172,7 @@ impl App {
             UiAction::RecordMacro => {
                 state.on = self.macros.is_recording();
                 if state.on {
-                    state.label = Some("Stop".into());
+                    state.label = Some(tr("Stop").into());
                 }
             }
             UiAction::PlayMacro => state.enabled &= self.recorded_macro.is_some(),
@@ -214,7 +215,7 @@ impl App {
         for tab in RibbonTab::ALL {
             let chosen =
                 tab == chrome.ribbon_tab && (!self.session.ribbon_collapsed || chrome.peek);
-            let label = text(tab.name())
+            let label = text(tr(tab.name()))
                 .font(look.weight(if chosen {
                     Weight::Semibold
                 } else {
@@ -256,7 +257,7 @@ impl App {
             .map(|release| update_button(release, look));
         let right = row![
             update,
-            self.header_button(window, UiAction::Find, Icon::Search, "Find", look),
+            self.header_button(window, UiAction::Find, Icon::Search, tr("Find"), look),
             self.header_button(
                 window,
                 UiAction::ToggleRibbon,
@@ -266,9 +267,9 @@ impl App {
                     Icon::ChevronUp
                 },
                 if collapsed {
-                    "Show the ribbon (Ctrl+F1)"
+                    tr("Show the ribbon (Ctrl+F1)")
                 } else {
-                    "Collapse the ribbon (Ctrl+F1)"
+                    tr("Collapse the ribbon (Ctrl+F1)")
                 },
                 look,
             ),
@@ -345,7 +346,7 @@ impl App {
         let press = if open {
             press
         } else {
-            header_tooltip(press, "Menu", look)
+            header_tooltip(press, tr("Menu"), look)
         };
         Popover::new(press)
             .popup(popup)
@@ -434,7 +435,7 @@ impl App {
         }
         column![
             columns,
-            text(group.name)
+            text(tr(group.name))
                 .font(look.font)
                 .size(look::TEXT_GROUP)
                 .color(look.text_muted)
@@ -465,7 +466,7 @@ impl App {
         let label = state
             .label
             .clone()
-            .unwrap_or_else(|| item.label.to_string());
+            .unwrap_or_else(|| tr(item.label).to_string());
         let content: Element<'a, WindowEvent> = match item.size {
             ItemSize::Large => column![
                 icon(item.icon, LARGE_ICON, color),
@@ -548,7 +549,7 @@ impl App {
 /// Name, shortcut, the sentence of explanation, and the state of toggles.
 fn item_tooltip<'a>(item: &'a Item, state: &ItemState, look: Look) -> Element<'a, WindowEvent> {
     let mut heading = Row::new().spacing(12).push(
-        text(item.label)
+        text(tr(item.label))
             .font(look.weight(Weight::Semibold))
             .size(look::TEXT_STATUS)
             .color(look.text),
@@ -562,7 +563,7 @@ fn item_tooltip<'a>(item: &'a Item, state: &ItemState, look: Look) -> Element<'a
         );
     }
     let mut body = Column::new().spacing(4).push(heading).push(
-        text(item.explanation)
+        text(tr(item.explanation))
             .font(look.font)
             .size(look::TEXT_STATUS)
             .color(look.text),
@@ -570,9 +571,9 @@ fn item_tooltip<'a>(item: &'a Item, state: &ItemState, look: Look) -> Element<'a
     if is_toggle(item.action) {
         body = body.push(
             text(if state.on {
-                "Switched on."
+                tr("Switched on.")
             } else {
-                "Switched off."
+                tr("Switched off.")
             })
             .font(look.font)
             .size(look::TEXT_STATUS)
@@ -658,7 +659,7 @@ pub(super) fn muted<'a>(content: impl text::IntoFragment<'a>, look: Look) -> tex
 /// the other header buttons; only there while one waits.
 fn update_button<'a>(release: &Release, look: Look) -> Element<'a, WindowEvent> {
     let press = button(
-        text(format!("Update to {}", release.version))
+        text(trf("Update to {}", &[&release.version]))
             .font(look.weight(Weight::Medium))
             .size(look::TEXT_STATUS)
             .wrapping(text::Wrapping::None),

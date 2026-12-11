@@ -25,6 +25,8 @@ use strax_core::extension::{
 };
 use strax_core::{ByteEdits, SaveSnapshot};
 
+use crate::locale::trf;
+
 /// Identifies an open view; the application numbers them.
 pub type ViewKey = u64;
 
@@ -311,7 +313,10 @@ impl Host {
                 .map_err(|error| format!("{} could not be read: {error}", path.display()))?,
             Bytes::Memory(bytes) => Source::from_bytes(bytes),
             Bytes::Text(snapshot) => Source::from_bytes(snapshot.to_bytes().map_err(|error| {
-                format!("The bytes saving would write cannot be shown: {error}")
+                trf(
+                    "The bytes saving would write cannot be shown: {}",
+                    &[&error],
+                )
             })?),
         };
         let runtime = match &mut self.runtime {
@@ -388,7 +393,7 @@ impl Host {
 }
 
 fn stopped(name: &str, error: &ExtensionError) -> String {
-    format!("The {name} view stopped: {error}.")
+    trf("The {} view stopped: {}.", &[&name, &error])
 }
 
 /// Names the folders looked in, and the extensions that could not be read
@@ -398,9 +403,9 @@ fn not_found(view_id: &str, roots: &[PathBuf], found: &Found) -> String {
         .iter()
         .map(|root| root.display().to_string())
         .collect();
-    let mut message = format!(
-        "No extension offers a {view_id} view. Strax looks for extensions in {}.",
-        folders.join(", ")
+    let mut message = trf(
+        "No extension offers a {} view. Strax looks for extensions in {}.",
+        &[&view_id, &folders.join(", ")],
     );
     for problem in &found.problems {
         message.push_str(&format!(" {problem}."));

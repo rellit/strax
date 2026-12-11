@@ -38,6 +38,7 @@ use strax_app::folders::Folders;
 use strax_app::instance::{self, Handoff, Timeouts};
 use strax_app::key_bindings::{self, KeyBindings};
 use strax_app::loader::{LoadRequest, RemoteRequest};
+use strax_app::locale::{self, set_interface_language, tr, trf};
 use strax_app::restore::{self, WindowPlan};
 use strax_app::settings_file::{self, SettingsRead};
 use strax_app::{paths, recovery};
@@ -221,16 +222,23 @@ fn arguments() -> Args {
 
 /// The settings, or the defaults with a notice when there is no
 /// configuration folder.
+/// The language of the interface is set here, before the first text.
 fn read_settings(folders: Option<&Folders>) -> SettingsRead {
-    folders.map_or_else(
-        || SettingsRead {
-            settings: Settings::default(),
+    let Some(folders) = folders else {
+        let settings = Settings::default();
+        set_interface_language(locale::resolve(settings.interface_language));
+        return SettingsRead {
+            settings,
             keys: KeyBindings::default(),
-            notice: Some("No configuration folder found; all settings use their defaults".into()),
+            notice: Some(
+                tr("No configuration folder found; all settings use their defaults").into(),
+            ),
             took: Duration::ZERO,
-        },
-        |folders| settings_file::read(&folders.settings_file()),
-    )
+        };
+    };
+    let read = settings_file::read(&folders.settings_file());
+    set_interface_language(locale::resolve(read.settings.interface_language));
+    read
 }
 
 /// Reads the last session, plans the windows and starts loading their
@@ -362,7 +370,7 @@ fn read_session(folders: Option<&Folders>) -> SessionRead {
         Err(error) => {
             return SessionRead {
                 took: Some(start.elapsed()),
-                notice: Some(format!("The last session cannot be read ({error})")),
+                notice: Some(trf("The last session cannot be read ({})", &[&error])),
                 damaged: true,
                 ..SessionRead::default()
             };

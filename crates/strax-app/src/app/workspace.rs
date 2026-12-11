@@ -8,6 +8,7 @@ use std::time::Instant;
 use strax_app::byte_editor::{ByteCursor, ByteEditor};
 use strax_app::extension_thread::ViewHandle;
 use strax_app::loader::{LoadResult, NotLoaded};
+use strax_app::locale::tr;
 use strax_app::paths;
 use strax_app::restore::{WindowPlan, worth_keeping};
 use strax_app::tabs::{TabId, TabList};
@@ -263,7 +264,7 @@ impl Tab {
             .document()
             .and_then(Document::path)
             .or(self.path.as_deref());
-        path.map_or_else(|| "Untitled".to_string(), paths::label)
+        path.map_or_else(|| tr("Untitled").to_string(), paths::label)
     }
 
     /// What the session keeps of this tab.
@@ -348,19 +349,22 @@ pub struct Prompt {
 
 impl Prompt {
     /// The buttons, left to right.
-    pub fn answers(&self) -> &'static [(&'static str, Answer)] {
+    pub fn answers(&self) -> Vec<(&'static str, Answer)> {
         match self.question {
-            Question::SaveBeforeClose | Question::SaveHex { .. } => &[
-                ("Save", Answer::Save),
-                ("Don't Save", Answer::Discard),
-                ("Cancel", Answer::Cancel),
+            Question::SaveBeforeClose | Question::SaveHex { .. } => vec![
+                (tr("Save"), Answer::Save),
+                (tr("Don't Save"), Answer::Discard),
+                (tr("Cancel"), Answer::Cancel),
             ],
-            Question::SaveLossy { .. } | Question::OverwriteChanged { .. } => &[
-                ("Save Anyway", Answer::SaveAnyway),
-                ("Cancel", Answer::Cancel),
+            Question::SaveLossy { .. } | Question::OverwriteChanged { .. } => vec![
+                (tr("Save Anyway"), Answer::SaveAnyway),
+                (tr("Cancel"), Answer::Cancel),
             ],
-            Question::ChangedOnDisk => &[("Reload", Answer::Reload), ("Keep Mine", Answer::Keep)],
-            Question::Problem { .. } => &[("OK", Answer::Cancel)],
+            Question::ChangedOnDisk => vec![
+                (tr("Reload"), Answer::Reload),
+                (tr("Keep Mine"), Answer::Keep),
+            ],
+            Question::Problem { .. } => vec![(tr("OK"), Answer::Cancel)],
         }
     }
 }

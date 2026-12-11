@@ -16,6 +16,7 @@ use iced::widget::{Id, button, column, container, row, text, text_input};
 use iced::{Background, Border, Color, Element, Font, Length, Padding, Shadow, Theme};
 use iced::{alignment, border};
 
+use strax_app::locale::{tr, trf};
 use strax_app::tabs::TabId;
 use strax_core::{Matcher, SearchError, SearchQuery, UiColors};
 
@@ -238,18 +239,18 @@ impl SearchBar {
             return String::new();
         }
         if let Err(SearchError::InvalidPattern(_)) = &self.matcher {
-            return "Invalid".into();
+            return tr("Invalid").into();
         }
         match &self.count {
             None => "…".into(),
-            Some(Count { total: 0, .. }) => "No matches".into(),
+            Some(Count { total: 0, .. }) => tr("No matches").into(),
             Some(Count {
                 total,
                 current: Some(current),
                 ..
-            }) => format!("{current} of {total}"),
-            Some(Count { total: 1, .. }) => "1 match".into(),
-            Some(Count { total, .. }) => format!("{total} matches"),
+            }) => trf("{} of {}", &[current, total]),
+            Some(Count { total: 1, .. }) => tr("1 match").into(),
+            Some(Count { total, .. }) => trf("{} matches", &[total]),
         }
     }
 
@@ -283,7 +284,7 @@ impl SearchBar {
     }
 
     fn find_row(&self, look: Look) -> Element<'_, SearchEvent> {
-        let input = text_input("Find", &self.query.pattern)
+        let input = text_input(tr("Find"), &self.query.pattern)
             .id(Id::new(FIND_FIELD))
             .on_input(SearchEvent::Pattern)
             .on_submit(SearchEvent::Submit);
@@ -316,9 +317,9 @@ impl SearchBar {
     /// whether the text is hex digits.
     fn bytes_row<'a>(&'a self, look: Look, status: &'a str) -> Element<'a, SearchEvent> {
         let placeholder = if self.hex_digits {
-            "Hex digits, such as 48 65"
+            tr("Hex digits, such as 48 65")
         } else {
-            "Text"
+            tr("Text")
         };
         let input = text_input(placeholder, &self.query.pattern)
             .id(Id::new(FIND_FIELD))
@@ -338,14 +339,14 @@ impl SearchBar {
     }
 
     fn replace_row(&self, look: Look) -> Element<'_, SearchEvent> {
-        let input = text_input("Replace", &self.replacement)
+        let input = text_input(tr("Replace"), &self.replacement)
             .id(Id::new(REPLACE_FIELD))
             .on_input(SearchEvent::Replacement)
             .on_submit(SearchEvent::ReplaceNext);
         row![
             field(input, None, look),
-            text_button("Replace", SearchEvent::ReplaceNext, look),
-            text_button("All", SearchEvent::ReplaceAll, look),
+            text_button(tr("Replace"), SearchEvent::ReplaceNext, look),
+            text_button(tr("All"), SearchEvent::ReplaceAll, look),
         ]
         .spacing(SPACING)
         .align_y(alignment::Vertical::Center)
@@ -353,7 +354,7 @@ impl SearchBar {
     }
 
     fn line_row(&self, look: Look) -> Element<'_, SearchEvent> {
-        let input = text_input("Go to line, or line:column", &self.line)
+        let input = text_input(tr("Go to line, or line:column"), &self.line)
             .id(Id::new(LINE_FIELD))
             .on_input(SearchEvent::Line)
             .on_submit(SearchEvent::GoToLine);

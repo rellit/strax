@@ -22,6 +22,8 @@ use strax_core::{
     split_lines,
 };
 
+use crate::locale::trf;
+
 /// How long the thread waits after a change while typing before it
 /// compares, so a burst of keys costs one comparison.
 pub const DEBOUNCE: Duration = Duration::from_millis(50);
@@ -498,13 +500,13 @@ pub fn notice(documents: [&Document; 2]) -> Option<String> {
     if let [Some(left), Some(right)] = endings
         && left != right
     {
-        parts.push(format!("Line endings: left {left}, right {right}"));
+        parts.push(trf("Line endings: left {}, right {}", &[&left, &right]));
     }
     let encodings = documents.map(encoding_name);
     if encodings[0] != encodings[1] {
-        parts.push(format!(
+        parts.push(trf(
             "Character sets: left {}, right {}",
-            encodings[0], encodings[1]
+            &[&encodings[0], &encodings[1]],
         ));
     }
     (!parts.is_empty()).then(|| parts.join(" · "))

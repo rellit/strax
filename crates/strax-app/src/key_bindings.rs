@@ -11,6 +11,7 @@ use std::sync::{Arc, RwLock};
 use strax_core::{Command, KeyEntry, Problem, Severity};
 
 use crate::keymap::{Action, KeyPress, Modifiers, NamedKey};
+use crate::locale::key_label;
 use crate::ribbon::{Shortcut, UiAction};
 
 /// The command that switches a shortcut off.
@@ -279,7 +280,7 @@ impl KeyChord {
     pub fn label_for(&self, macos: bool) -> String {
         let key = match self.key {
             ChordKey::Char(char) => char.to_uppercase().collect(),
-            ChordKey::Named(named) => key_name(named).to_string(),
+            ChordKey::Named(named) => key_label(key_name(named)).to_string(),
         };
         let modifiers = self.modifiers;
         if macos {
@@ -303,9 +304,9 @@ impl KeyChord {
             "Super"
         };
         let names = [
-            (modifiers.control, "Ctrl"),
-            (modifiers.shift, "Shift"),
-            (modifiers.alt, "Alt"),
+            (modifiers.control, key_label("Ctrl")),
+            (modifiers.shift, key_label("Shift")),
+            (modifiers.alt, key_label("Alt")),
             (modifiers.logo, logo),
         ];
         let mut parts: Vec<&str> = names

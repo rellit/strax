@@ -19,6 +19,7 @@ pub mod key_bindings;
 pub mod keymap;
 pub mod loader;
 pub mod local_time;
+pub mod locale;
 pub mod logo;
 pub mod paths;
 pub mod persist;

@@ -14,6 +14,7 @@ use notify::{RecursiveMode, Watcher};
 use strax_app::instance::{self, Contact, Request, Server};
 use strax_app::key_bindings;
 use strax_app::loader::apply_settings;
+use strax_app::locale::{self, set_interface_language};
 use strax_app::restore::WindowPlan;
 use strax_app::settings_file;
 
@@ -253,6 +254,7 @@ impl App {
         };
         let read = settings_file::read(&folders.settings_file());
         key_bindings::install(read.keys);
+        set_interface_language(locale::resolve(read.settings.interface_language));
         self.settings = read.settings;
         self.settings_notice = read.notice;
         for (_, window) in &mut self.windows {

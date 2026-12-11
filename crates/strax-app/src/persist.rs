@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use strax_core::{TextSnapshot, write_file_atomically};
 
+use crate::locale::trf;
 use crate::recovery;
 
 /// Something to write or delete.
@@ -129,9 +130,9 @@ impl Persister {
 fn run(targets: &Targets, job: Job, error: &Mutex<Option<String>>) {
     let result = match &job {
         Job::Backup { name, text } => recovery::write(&targets.recovery_dir, name, text)
-            .map_err(|failure| format!("Recovery copy not written: {failure}")),
+            .map_err(|failure| trf("Recovery copy not written: {}", &[&failure])),
         Job::RemoveBackup { name } => recovery::remove(&targets.recovery_dir, name)
-            .map_err(|failure| format!("Old recovery copy not deleted: {failure}")),
+            .map_err(|failure| trf("Old recovery copy not deleted: {}", &[&failure])),
         Job::Session { text, keep, sweep } => write_session(targets, text)
             .and_then(|()| {
                 if *sweep {
@@ -140,7 +141,7 @@ fn run(targets: &Targets, job: Job, error: &Mutex<Option<String>>) {
                     Ok(())
                 }
             })
-            .map_err(|failure| format!("Session not saved: {failure}")),
+            .map_err(|failure| trf("Session not saved: {}", &[&failure])),
     };
     if let Err(message) = result {
         log::warn!("{message}");

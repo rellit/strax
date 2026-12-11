@@ -19,12 +19,13 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length, Padding, Task, window};
 
+use strax_app::locale::{tr, trf};
 use strax_app::quick_open::{
     CHOICE_LIMIT, Choice, FILE_LIMIT, QuickOpen, choices, definition_choices, indices_of,
     paths_below,
 };
 use strax_app::tabs::TabId;
-use strax_core::{Definition, SshPath, list_files};
+use strax_core::{Definition, DefinitionKind, SshPath, list_files};
 
 use super::folder_view::{self, Focus, FolderEvent, ListKey, on_thread};
 use super::function_list::{DEFINITION_LIMIT, Definitions};
@@ -527,11 +528,11 @@ impl App {
         let view = window.folder_view.quick_open.as_ref()?;
         let field_look = list_card::field_look(look, self.theme.source.ui);
         let placeholder = match view.source {
-            Source::Folder(_) => "Go to a file of the folder, or ssh://server/path",
-            Source::Recent(_) => "Go to a recent file, or ssh://server/path",
-            Source::Definitions(_) => "Go to a definition of this file",
-            Source::Sessions { saving: false, .. } => "Open a saved session",
-            Source::Sessions { saving: true, .. } => "Name of the session to save",
+            Source::Folder(_) => tr("Go to a file of the folder, or ssh://server/path"),
+            Source::Recent(_) => tr("Go to a recent file, or ssh://server/path"),
+            Source::Definitions(_) => tr("Go to a definition of this file"),
+            Source::Sessions { saving: false, .. } => tr("Open a saved session"),
+            Source::Sessions { saving: true, .. } => tr("Name of the session to save"),
         };
         let card = responsive(move |size| {
             // Room for the field, the note and the margins below the card.
@@ -543,8 +544,8 @@ impl App {
                 .on_input(|query| quick_event(QuickOpenEvent::Query(query)))
                 .on_submit(quick_event(QuickOpenEvent::Submit));
             let counter = view.listing.then(|| match view.source {
-                Source::Definitions(_) => "Finding …".to_string(),
-                _ => "Listing …".to_string(),
+                Source::Definitions(_) => tr("Finding …").to_string(),
+                _ => tr("Listing …").to_string(),
             });
             let field = search_bar::field(input, counter, field_look).width(Length::Fill);
             let mut content = column![field].spacing(6);
@@ -653,14 +654,31 @@ fn definition_detail(found: &[Definition], index: usize) -> (f32, String) {
         return (0.0, String::new());
     };
     let indent = definition.depth.min(MOST_INDENT) as f32 * INDENT;
-    let kind = definition.kind.label();
+    let kind = kind_label(definition.kind);
     let line = definition.line + 1;
     let parent = definition.parent.and_then(|parent| found.get(parent));
     let detail = match parent {
-        Some(parent) => format!("{kind} in {} · {line}", parent.name),
+        Some(parent) => trf("{} in {} · {}", &[&kind, &parent.name, &line]),
         None => format!("{kind} · {line}"),
     };
     (indent, detail)
+}
+
+/// The kind of a definition as the list shows it, in lower case.
+fn kind_label(kind: DefinitionKind) -> &'static str {
+    match kind {
+        DefinitionKind::Function => tr("function"),
+        DefinitionKind::Method => tr("method"),
+        DefinitionKind::Class => tr("class"),
+        DefinitionKind::Interface => tr("interface"),
+        DefinitionKind::Type => tr("type"),
+        DefinitionKind::Module => tr("module"),
+        DefinitionKind::Macro => tr("macro"),
+        DefinitionKind::Constant => tr("constant"),
+        DefinitionKind::Field => tr("field"),
+        DefinitionKind::Implementation => tr("impl"),
+        DefinitionKind::Heading => tr("heading"),
+    }
 }
 
 /// What to say below the choices, if anything.
@@ -672,40 +690,39 @@ fn quick_open_note(view: &QuickOpenView) -> Option<String> {
     let lower = query.to_ascii_lowercase();
     if lower.starts_with("ssh://") || lower.starts_with("sftp://") {
         return Some(match SshPath::parse(query) {
-            Ok(file) => format!(
+            Ok(file) => trf(
                 "Enter fetches {} from {} with sftp, using your SSH keys or agent.",
-                file.file_name(),
-                file.host()
+                &[&file.file_name(), &file.host()],
             ),
-            Err(error) => format!("Type ssh://[user@]server/path/to/file: {error}."),
+            Err(error) => trf("Type ssh://[user@]server/path/to/file: {}.", &[&error]),
         });
     }
     let empty = view.state.choices().is_empty();
     let typed = !view.state.query().trim().is_empty();
     match (&view.source, empty) {
         (Source::Definitions(_), true) if view.listing => {
-            Some("Finding the definitions of the file …".into())
+            Some(tr("Finding the definitions of the file …").into())
         }
-        (Source::Definitions(_), true) if typed => Some("No definition matches.".into()),
+        (Source::Definitions(_), true) if typed => Some(tr("No definition matches.").into()),
         (Source::Definitions(definitions), true) if definitions.plain => Some(
-            "This file has no syntax tree: its language has no grammar, or it is larger than 1 MiB."
+            tr("This file has no syntax tree: its language has no grammar, or it is larger than 1 MiB.")
                 .into(),
         ),
         (Source::Definitions(_), true) => Some(
-            "No functions, classes or headings found in this file.".into(),
+            tr("No functions, classes or headings found in this file.").into(),
         ),
         (Source::Folder(_), true) if view.listing => {
-            Some("Listing the files of the folder …".into())
+            Some(tr("Listing the files of the folder …").into())
         }
-        (Source::Folder(_), true) if typed => Some("No file matches.".into()),
-        (Source::Folder(_), true) => Some("The folder has no files.".into()),
-        (Source::Recent(_), true) if typed => Some("No recent file matches.".into()),
+        (Source::Folder(_), true) if typed => Some(tr("No file matches.").into()),
+        (Source::Folder(_), true) => Some(tr("The folder has no files.").into()),
+        (Source::Recent(_), true) if typed => Some(tr("No recent file matches.").into()),
         (Source::Recent(_), true) => {
-            Some("No recent files yet. Open a folder to find its files here.".into())
+            Some(tr("No recent files yet. Open a folder to find its files here.").into())
         }
-        (Source::Folder(_), false) if view.truncated => Some(format!(
+        (Source::Folder(_), false) if view.truncated => Some(trf(
             "Only the first {} files of the folder are searched.",
-            FILE_LIMIT
+            &[&FILE_LIMIT],
         )),
         _ => None,
     }
@@ -717,15 +734,15 @@ fn sessions_note(view: &QuickOpenView, saving: bool) -> Option<String> {
     if !saving {
         return match (view.candidates.is_empty(), view.state.choices().is_empty()) {
             (true, _) => Some(
-                "No saved sessions yet. Menu › Save session … keeps the open windows with their folders and files."
+                tr("No saved sessions yet. Menu › Save session … keeps the open windows with their folders and files.")
                     .into(),
             ),
-            (false, true) => Some("No session matches.".into()),
+            (false, true) => Some(tr("No session matches.").into()),
             (false, false) => None,
         };
     }
     if query.is_empty() {
-        return Some("Type a name, or click a session to replace it.".into());
+        return Some(tr("Type a name, or click a session to replace it.").into());
     }
     if let Err(error) = strax_core::session_file_name(query) {
         return Some(error.to_string());
@@ -735,10 +752,14 @@ fn sessions_note(view: &QuickOpenView, saving: bool) -> Option<String> {
         .iter()
         .any(|name| name.to_lowercase() == query.to_lowercase());
     Some(if replaces {
-        format!("Enter replaces the session “{query}” with the open windows and their files.")
+        trf(
+            "Enter replaces the session “{}” with the open windows and their files.",
+            &[&query],
+        )
     } else {
-        format!(
-            "Enter saves the open windows and their files as “{query}”. Tabs without a file are left out."
+        trf(
+            "Enter saves the open windows and their files as “{}”. Tabs without a file are left out.",
+            &[&query],
         )
     })
 }

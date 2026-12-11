@@ -20,6 +20,7 @@ use iced::{Alignment, Border, Element, Font, Length, Task, window};
 use rfd::AsyncFileDialog;
 
 use strax_app::icons::Icon;
+use strax_app::locale::{tr, trf};
 
 use strax_core::{
     ColorKey, ContrastIssue, Theme, ThemeFile, new_theme_file, set_theme_color, set_theme_name,
@@ -62,10 +63,10 @@ impl Group {
 
     fn name(self) -> &'static str {
         match self {
-            Group::Window => "Window",
-            Group::Editor => "Editor",
-            Group::Syntax => "Syntax",
-            Group::Compare => "Compare",
+            Group::Window => tr("Window"),
+            Group::Editor => tr("Editor"),
+            Group::Syntax => tr("Syntax"),
+            Group::Compare => tr("Compare"),
         }
     }
 
@@ -159,13 +160,13 @@ impl ThemeEditor {
             confirm_delete: false,
         };
         if is_builtin(name) {
-            page.name = format!("My {}", page.base_label);
+            page.name = trf("My {}", &[&page.base_label]);
         } else {
             page.file = Some(name.to_string());
             page.name = name.to_string();
             let read = dir
                 .and_then(|dir| fs::read_to_string(dir.join(format!("{name}.toml"))).ok())
-                .ok_or_else(|| format!("{name}.toml cannot be read."))
+                .ok_or_else(|| trf("{} cannot be read.", &[&format!("{name}.toml")]))
                 .and_then(|text| match ThemeFile::read(&text) {
                     Ok(file) => Ok((text, file)),
                     Err(problem) => Err(format!("{name}.toml: {problem}")),
@@ -212,7 +213,7 @@ impl ThemeEditor {
     /// The name for a new file: the name field, else "My <base>".
     fn new_name(&self) -> String {
         match self.name.trim() {
-            "" => format!("My {}", self.base_label),
+            "" => trf("My {}", &[&self.base_label]),
             name => name.to_string(),
         }
     }
@@ -299,9 +300,10 @@ fn copy_theme_file(source: &Path, dir: &Path) -> Result<String, String> {
         || source.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     );
-    let text =
-        fs::read_to_string(source).map_err(|error| format!("{shown} cannot be read: {error}"))?;
-    ThemeFile::read(&text).map_err(|problem| format!("{shown} is not a theme file: {problem}"))?;
+    let text = fs::read_to_string(source)
+        .map_err(|error| trf("{} cannot be read: {}", &[&shown, &error]))?;
+    ThemeFile::read(&text)
+        .map_err(|problem| trf("{} is not a theme file: {}", &[&shown, &problem]))?;
     let wanted = source.file_stem().map_or_else(
         || "theme".into(),
         |stem| stem.to_string_lossy().into_owned(),
@@ -312,7 +314,12 @@ fn copy_theme_file(source: &Path, dir: &Path) -> Result<String, String> {
     let stem = theme_file_stem(&wanted, &|stem| dir.join(format!("{stem}.toml")).exists());
     fs::create_dir_all(dir)
         .and_then(|()| write_file_atomically(&dir.join(format!("{stem}.toml")), text.as_bytes()))
-        .map_err(|error| format!("{stem}.toml cannot be written: {error}"))?;
+        .map_err(|error| {
+            trf(
+                "{} cannot be written: {}",
+                &[&format!("{stem}.toml"), &error],
+            )
+        })?;
     Ok(stem)
 }
 
@@ -460,7 +467,7 @@ impl App {
         let Some(dir) = themes_dir(self.folders.as_ref()) else {
             self.say(
                 id,
-                Some("No configuration folder found for theme files".into()),
+                Some(tr("No configuration folder found for theme files").into()),
             );
             return Task::none();
         };
@@ -492,7 +499,7 @@ impl App {
         if let Err(error) = written {
             self.say(
                 id,
-                Some(format!("{} cannot be written: {error}", path.display())),
+                Some(trf("{} cannot be written: {}", &[&path.display(), &error])),
             );
             return Task::none();
         }
@@ -564,7 +571,7 @@ impl App {
             return Task::none();
         };
         let dialog = AsyncFileDialog::new()
-            .set_title("Export theme")
+            .set_title(tr("Export theme"))
             .set_file_name(format!("{stem}.toml"));
         window::run(id, move |handle| dialog.set_parent(handle).save_file()).then(move |chosen| {
             Task::perform(chosen, move |file| {
@@ -584,8 +591,8 @@ impl App {
             return;
         };
         let said = match write_file_atomically(&path, text.as_bytes()) {
-            Ok(()) => format!("Exported to {}", path.display()),
-            Err(error) => format!("{} cannot be written: {error}", path.display()),
+            Ok(()) => trf("Exported to {}", &[&path.display()]),
+            Err(error) => trf("{} cannot be written: {}", &[&path.display(), &error]),
         };
         self.say(id, Some(said));
     }
@@ -605,13 +612,13 @@ impl App {
         if let Err(error) = fs::remove_file(&path) {
             self.say(
                 id,
-                Some(format!("{} cannot be deleted: {error}", path.display())),
+                Some(trf("{} cannot be deleted: {}", &[&path.display(), &error])),
             );
             return Task::none();
         }
         let chosen = self.choose_theme(&base);
         self.leave_theme_editor(id);
-        self.say(id, Some(format!("Deleted {stem}.toml")));
+        self.say(id, Some(trf("Deleted {}", &[&format!("{stem}.toml")])));
         chosen
     }
 
@@ -622,7 +629,7 @@ impl App {
         let Some(dir) = themes_dir(self.folders.as_ref()) else {
             self.say(
                 id,
-                Some("No configuration folder found for theme files".into()),
+                Some(tr("No configuration folder found for theme files").into()),
             );
             return Task::none();
         };
@@ -634,7 +641,7 @@ impl App {
                     .and_then(|window| window.settings.as_mut())
                 {
                     dialog.reload_themes(Some(&dir));
-                    dialog.message = Some(format!("Added {stem}.toml"));
+                    dialog.message = Some(trf("Added {}", &[&format!("{stem}.toml")]));
                 }
                 chosen
             }
@@ -694,8 +701,8 @@ impl App {
 
 fn pick_theme_file(id: window::Id) -> Task<Message> {
     let dialog = AsyncFileDialog::new()
-        .set_title("Add theme file")
-        .add_filter("Theme", &["toml"]);
+        .set_title(tr("Add theme file"))
+        .add_filter(tr("Theme"), &["toml"]);
     window::run(id, move |handle| dialog.set_parent(handle).pick_file()).then(move |chosen| {
         Task::perform(chosen, move |file| {
             message(
@@ -708,10 +715,13 @@ fn pick_theme_file(id: window::Id) -> Task<Message> {
 
 fn where_line(page: &ThemeEditor) -> String {
     match &page.file {
-        Some(stem) => format!("Based on {} · {stem}.toml", page.base_label),
-        None => format!(
+        Some(stem) => trf(
+            "Based on {} · {}",
+            &[&page.base_label, &format!("{stem}.toml")],
+        ),
+        None => trf(
             "Based on {} · saved as a file of its own with the first change",
-            page.base_label
+            &[&page.base_label],
         ),
     }
 }
@@ -721,7 +731,7 @@ fn page_header<'a>(page: &'a ThemeEditor, look: Look) -> Element<'a, WindowEvent
     let back = button(
         row![
             icon(Icon::ChevronLeft, 18.0, look.text),
-            text("Appearance").font(look.font).size(look::TEXT_UI),
+            text(tr("Appearance")).font(look.font).size(look::TEXT_UI),
         ]
         .spacing(2)
         .align_y(Alignment::Center),
@@ -729,7 +739,7 @@ fn page_header<'a>(page: &'a ThemeEditor, look: Look) -> Element<'a, WindowEvent
     .padding([6, 10])
     .on_press(event(ThemeEditorEvent::Back))
     .style(move |_, status| look.flat_button(status, 8.0, false, false));
-    let name = text_input("Name", &page.name)
+    let name = text_input(tr("Name"), &page.name)
         .on_input_maybe(
             page.editable()
                 .then_some(|name: String| event(ThemeEditorEvent::Name(name))),
@@ -750,9 +760,12 @@ fn page_header<'a>(page: &'a ThemeEditor, look: Look) -> Element<'a, WindowEvent
         back,
         name,
         Space::new().width(Length::Fill),
-        action("Open file", has_file.then_some(ThemeEditorEvent::OpenFile)),
         action(
-            "Export …",
+            tr("Open file"),
+            has_file.then_some(ThemeEditorEvent::OpenFile)
+        ),
+        action(
+            tr("Export …"),
             (has_file && page.editable()).then_some(ThemeEditorEvent::Export)
         ),
     ]
@@ -803,46 +816,46 @@ fn groups<'a>(
 /// The name of a colour on the page.
 fn label(key: ColorKey) -> &'static str {
     match (key.table, key.key) {
-        ("ui", "chrome") => "Window",
-        ("ui", "ribbon") => "Ribbon and dialogs",
-        ("ui", "border") => "Borders",
-        ("ui", "text") => "Text",
-        ("ui", "text_muted") => "Quiet text",
-        ("ui", "tab_active") => "Active tab",
-        ("ui", "tab_hover") => "Hover",
-        ("ui", "accent") => "Accent",
-        ("ui", "accent_on") => "Text on the accent",
-        ("ui", "accent_soft") => "Soft accent",
-        ("ui", "accent_strong") => "Text on the soft accent",
-        ("editor", "background") => "Background",
-        ("editor", "foreground") => "Text",
-        ("editor", "current_line") => "Current line",
-        ("editor", "line_number") => "Line numbers",
-        ("editor", "cursor") => "Cursor",
-        ("editor", "selection") => "Selection",
-        ("editor", "selection_inactive") => "Selection without focus",
-        ("editor", "find_match") => "Search match",
-        ("editor", "whitespace") => "Invisibles",
-        ("editor", "bracket_match") => "Matching bracket",
-        ("editor", "control_char") => "Control characters",
-        ("syntax", "keyword") => "Keywords",
-        ("syntax", "string") => "Strings",
-        ("syntax", "comment") => "Comments",
-        ("syntax", "function") => "Functions",
-        ("syntax", "type") => "Types",
-        ("syntax", "number") => "Numbers",
-        ("syntax", "constant") => "Constants",
-        ("syntax", "tag") => "Tags",
-        ("syntax", "attribute") => "Attributes",
-        ("diff", "added_line") => "Added lines",
-        ("diff", "removed_line") => "Removed lines",
-        ("diff", "changed_line") => "Changed lines",
-        ("diff", "added_char") => "Added characters",
-        ("diff", "removed_char") => "Removed characters",
-        ("diff", "changed_char") => "Changed characters",
-        ("diff", "added_mark") => "Added since commit",
-        ("diff", "removed_mark") => "Removed since commit",
-        ("diff", "changed_mark") => "Changed since commit",
+        ("ui", "chrome") => tr("Window"),
+        ("ui", "ribbon") => tr("Ribbon and dialogs"),
+        ("ui", "border") => tr("Borders"),
+        ("ui", "text") => tr("Text"),
+        ("ui", "text_muted") => tr("Quiet text"),
+        ("ui", "tab_active") => tr("Active tab"),
+        ("ui", "tab_hover") => tr("Hover"),
+        ("ui", "accent") => tr("Accent"),
+        ("ui", "accent_on") => tr("Text on the accent"),
+        ("ui", "accent_soft") => tr("Soft accent"),
+        ("ui", "accent_strong") => tr("Text on the soft accent"),
+        ("editor", "background") => tr("Background"),
+        ("editor", "foreground") => tr("Text"),
+        ("editor", "current_line") => tr("Current line"),
+        ("editor", "line_number") => tr("Line numbers"),
+        ("editor", "cursor") => tr("Cursor"),
+        ("editor", "selection") => tr("Selection"),
+        ("editor", "selection_inactive") => tr("Selection without focus"),
+        ("editor", "find_match") => tr("Search match"),
+        ("editor", "whitespace") => tr("Invisibles"),
+        ("editor", "bracket_match") => tr("Matching bracket"),
+        ("editor", "control_char") => tr("Control characters"),
+        ("syntax", "keyword") => tr("Keywords"),
+        ("syntax", "string") => tr("Strings"),
+        ("syntax", "comment") => tr("Comments"),
+        ("syntax", "function") => tr("Functions"),
+        ("syntax", "type") => tr("Types"),
+        ("syntax", "number") => tr("Numbers"),
+        ("syntax", "constant") => tr("Constants"),
+        ("syntax", "tag") => tr("Tags"),
+        ("syntax", "attribute") => tr("Attributes"),
+        ("diff", "added_line") => tr("Added lines"),
+        ("diff", "removed_line") => tr("Removed lines"),
+        ("diff", "changed_line") => tr("Changed lines"),
+        ("diff", "added_char") => tr("Added characters"),
+        ("diff", "removed_char") => tr("Removed characters"),
+        ("diff", "changed_char") => tr("Changed characters"),
+        ("diff", "added_mark") => tr("Added since commit"),
+        ("diff", "removed_mark") => tr("Removed since commit"),
+        ("diff", "changed_mark") => tr("Changed since commit"),
         _ => key.key,
     }
 }
@@ -865,9 +878,12 @@ fn describe(issue: &ContrastIssue, key: ColorKey) -> String {
     let partner = partner_name(issue.rule.partner(key), key);
     let ratio = format!("{:.1}:1", issue.ratio);
     if issue.rule.foreground == key {
-        format!("{ratio} on {partner}, needs {}:1", issue.goal)
+        trf("{} on {}, needs {}:1", &[&ratio, &partner, &issue.goal])
     } else {
-        format!("{partner} on this: {ratio}, needs {}:1", issue.goal)
+        trf(
+            "{} on this: {}, needs {}:1",
+            &[&partner, &ratio, &issue.goal],
+        )
     }
 }
 
@@ -893,7 +909,7 @@ fn color_row<'a>(
     let origin = if own {
         key.to_string()
     } else {
-        format!("{key} · from {}", page.base_label)
+        trf("{} · from {}", &[&key, &page.base_label])
     };
     let names = column![
         text(label(key))
@@ -972,8 +988,8 @@ fn swatch_strip<'a>(
     };
     container(
         column![
-            line("Darker · lighter", tones(value).to_vec()),
-            line("In this theme", theme_colors(theme, value)),
+            line(tr("Darker · lighter"), tones(value).to_vec()),
+            line(tr("In this theme"), theme_colors(theme, value)),
         ]
         .spacing(6),
     )
@@ -1003,7 +1019,7 @@ fn warnings<'a>(
     }
     if mine.len() > MAX_WARNINGS {
         lines = lines.push(muted(
-            format!("and {} more", mine.len() - MAX_WARNINGS),
+            trf("and {} more", &[&(mine.len() - MAX_WARNINGS)]),
             look,
         ));
     }
@@ -1018,7 +1034,7 @@ fn warnings<'a>(
         .push(container(lines).width(Length::Fill));
     if let Some(readable) = fix {
         line = line.push(
-            button(text("Fix").font(look.font).size(look::TEXT_STATUS))
+            button(text(tr("Fix")).font(look.font).size(look::TEXT_STATUS))
                 .padding([4, 12])
                 .on_press(event(ThemeEditorEvent::Pick(key, readable)))
                 .style(move |_, status| look.outline_button(status, 7.0)),
@@ -1052,27 +1068,31 @@ fn delete_row<'a>(page: &'a ThemeEditor, look: Look) -> Element<'a, WindowEvent>
         return Space::new().into();
     };
     if !page.confirm_delete {
-        return button(text("Delete theme").font(look.font).size(look::TEXT_STATUS))
-            .padding([6, 12])
-            .on_press(event(ThemeEditorEvent::Delete))
-            .style(move |_, status| look.flat_button(status, 8.0, false, false))
-            .into();
+        return button(
+            text(tr("Delete theme"))
+                .font(look.font)
+                .size(look::TEXT_STATUS),
+        )
+        .padding([6, 12])
+        .on_press(event(ThemeEditorEvent::Delete))
+        .style(move |_, status| look.flat_button(status, 8.0, false, false))
+        .into();
     }
     row![
-        text(format!(
-            "Delete {stem}.toml? {} applies again.",
-            page.base_label
+        text(trf(
+            "Delete {}? {} applies again.",
+            &[&format!("{stem}.toml"), &page.base_label],
         ))
         .font(look.font)
         .size(look::TEXT_STATUS)
         .color(look.text)
         .width(Length::Fill),
-        button(text("Keep").font(look.font).size(look::TEXT_STATUS))
+        button(text(tr("Keep")).font(look.font).size(look::TEXT_STATUS))
             .padding([6, 12])
             .on_press(event(ThemeEditorEvent::ConfirmDelete(false)))
             .style(move |_, status| look.outline_button(status, 8.0)),
         button(
-            text("Delete")
+            text(tr("Delete"))
                 .font(look.weight(Weight::Medium))
                 .size(look::TEXT_STATUS)
         )

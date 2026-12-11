@@ -22,6 +22,7 @@ use strax_app::compare::{
     hunk_lines, notice,
 };
 use strax_app::loader::{LoadRequest, LoadResult, NotLoaded};
+use strax_app::locale::{tr, trf};
 use strax_app::paths;
 use strax_app::tabs::TabId;
 use strax_core::{Command, Direction, Document, Loaded, TabState, Whitespace, take_block};
@@ -811,7 +812,7 @@ impl App {
 
     /// "Compare with file": asks for the file.
     pub(super) fn compare_file_dialog(&mut self, id: window::Id) -> Task<Message> {
-        let mut dialog = AsyncFileDialog::new().set_title("Compare with file");
+        let mut dialog = AsyncFileDialog::new().set_title(tr("Compare with file"));
         if let Some(directory) = self.dialog_folder(id) {
             dialog = dialog.set_directory(directory);
         }
@@ -869,7 +870,7 @@ impl App {
         let own = SideSource::Own {
             id: TabId::unique(),
             tab: Box::new(Tab::with_document(document)),
-            title: "Clipboard".into(),
+            title: tr("Clipboard").into(),
         };
         self.open_comparison(id, [SideSource::Tab(active), own]);
         Task::none()
@@ -916,7 +917,7 @@ impl App {
             window: id,
             tab: own_id,
             result: Box::new(result.unwrap_or_else(|_| LoadResult {
-                document: Err(NotLoaded::failed("Loading stopped unexpectedly.")),
+                document: Err(NotLoaded::failed(tr("Loading stopped unexpectedly."))),
                 notice: None,
                 took: Duration::ZERO,
                 later: false,
@@ -949,7 +950,7 @@ fn request_comparison(
                 });
             }
             Err(error) => {
-                comparison.notice = Some(format!("The comparison cannot start: {error}"));
+                comparison.notice = Some(trf("The comparison cannot start: {}", &[&error]));
                 comparison.requested = Some((versions, comparison.options));
                 return Task::none();
             }

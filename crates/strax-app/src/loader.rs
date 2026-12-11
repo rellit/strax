@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use strax_core::{Command, Document, Indentation, Loaded, Settings, SshPath, TextEncoding};
 
+use crate::locale::{tr, trf};
 use crate::sftp::{RemoteFolders, Sftp};
 
 /// What to load.
@@ -85,7 +86,7 @@ pub fn load(request: &LoadRequest, settings: &Settings) -> LoadResult {
     if let Some(remote) = &request.remote {
         if remote.later {
             return LoadResult {
-                document: Err(NotLoaded::failed("Waiting for the window.")),
+                document: Err(NotLoaded::failed(tr("Waiting for the window."))),
                 notice: None,
                 took: start.elapsed(),
                 later: true,
@@ -110,8 +111,9 @@ pub fn load(request: &LoadRequest, settings: &Settings) -> LoadResult {
                     document.restore_unsaved_text(&text);
                 }
                 Err(error) => {
-                    notice = Some(format!(
-                        "The unsaved changes could not be restored ({error}); this is the file as saved."
+                    notice = Some(trf(
+                        "The unsaved changes could not be restored ({}); this is the file as saved.",
+                        &[&error],
                     ));
                 }
             }
@@ -146,19 +148,19 @@ fn fetch(remote: &RemoteRequest) -> Result<Option<String>, String> {
     let RemoteRequest { folders, file, .. } = remote;
     let copy = folders.copy_of(file);
     if folders.is_unsent(file) {
-        return Ok(Some(format!(
+        return Ok(Some(trf(
             "This copy was saved but has not reached {} yet. Save again to send it.",
-            file.host()
+            &[&file.host()],
         )));
     }
     let fetched = Sftp::find().and_then(|sftp| sftp.fetch(file, &copy));
     match fetched {
         Ok(()) => Ok(None),
-        Err(reason) if copy.exists() => Ok(Some(format!(
-            "Not fetched from {}: {reason} This is the copy from the last time.",
-            file.host()
+        Err(reason) if copy.exists() => Ok(Some(trf(
+            "Not fetched from {}: {} This is the copy from the last time.",
+            &[&file.host(), &reason],
         ))),
-        Err(reason) => Err(format!("Not fetched from {}: {reason}", file.host())),
+        Err(reason) => Err(trf("Not fetched from {}: {}", &[&file.host(), &reason])),
     }
 }
 

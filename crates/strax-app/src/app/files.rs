@@ -8,6 +8,7 @@ use iced::{Task, window};
 use rfd::AsyncFileDialog;
 
 use strax_app::loader::{LoadRequest, load, new_document};
+use strax_app::locale::{tr, trf};
 use strax_app::tabs::TabId;
 use strax_app::{paths, recovery, settings_file};
 use strax_core::{Document, SaveError};
@@ -41,8 +42,10 @@ impl App {
                 window.prompt = Some(Prompt {
                     tab,
                     question: Question::OverwriteChanged { then_close },
-                    text: "The file changed on disk since it was opened. Save over those changes?"
-                        .into(),
+                    text: tr(
+                        "The file changed on disk since it was opened. Save over those changes?",
+                    )
+                    .into(),
                 });
             }
             return Task::none();
@@ -70,7 +73,7 @@ impl App {
                     window.prompt = Some(Prompt {
                         tab,
                         question: Question::SaveLossy { path, then_close },
-                        text: format!("Not saved yet: {error}. Save anyway?"),
+                        text: trf("Not saved yet: {}. Save anyway?", &[&error]),
                     });
                 }
                 Task::none()
@@ -79,7 +82,7 @@ impl App {
                 if let Some(window) = self.window_mut(id) {
                     window.closing = false;
                     if let Some(tab) = window.tabs.get_mut(tab) {
-                        tab.notice = Some(format!("Not saved: {error}"));
+                        tab.notice = Some(trf("Not saved: {}", &[&error]));
                     }
                 }
                 Task::none()
@@ -149,9 +152,9 @@ impl App {
         let path = current.path.clone();
         let name = path
             .as_deref()
-            .map_or_else(|| "Untitled.txt".to_string(), paths::label);
+            .map_or_else(|| format!("{}.txt", tr("Untitled")), paths::label);
         let mut dialog = AsyncFileDialog::new()
-            .set_title("Save As")
+            .set_title(tr("Save As"))
             .set_file_name(name);
         if let Some(directory) = path.as_deref().and_then(Path::parent).or(folder.as_deref()) {
             dialog = dialog.set_directory(directory);
@@ -187,7 +190,7 @@ impl App {
 
     /// Ctrl+O: files to open in this window.
     pub(super) fn open_dialog(&mut self, id: window::Id) -> Task<Message> {
-        let mut dialog = AsyncFileDialog::new().set_title("Open");
+        let mut dialog = AsyncFileDialog::new().set_title(tr("Open"));
         if let Some(directory) = self.dialog_folder(id) {
             dialog = dialog.set_directory(directory);
         }
@@ -205,7 +208,7 @@ impl App {
 
     /// Open Folder: the folder of this window, shown in the file tree.
     pub(super) fn folder_dialog(&mut self, id: window::Id) -> Task<Message> {
-        let mut dialog = AsyncFileDialog::new().set_title("Open Folder");
+        let mut dialog = AsyncFileDialog::new().set_title(tr("Open Folder"));
         if let Some(directory) = self.dialog_folder(id) {
             dialog = dialog.set_directory(directory);
         }
@@ -297,7 +300,7 @@ impl App {
     /// applies it.
     pub(super) fn open_settings(&mut self, id: window::Id) -> Task<Message> {
         let Some(file) = self.folders.as_ref().map(|folders| folders.settings_file()) else {
-            self.notice = Some("No configuration folder found for settings.toml".into());
+            self.notice = Some(tr("No configuration folder found for settings.toml").into());
             return Task::none();
         };
         if let Err(error) = settings_file::create_if_missing(&file) {

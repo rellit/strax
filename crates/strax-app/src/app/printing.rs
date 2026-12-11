@@ -9,6 +9,7 @@ use iced::{Task, window};
 use rfd::AsyncFileDialog;
 use ropey::Rope;
 
+use strax_app::locale::{tr, trf};
 use strax_app::paths;
 use strax_app::print::{A4, PrintJob, pdf};
 use strax_app::tabs::TabId;
@@ -39,10 +40,10 @@ impl App {
         let name = format!(
             "{}.pdf",
             path.as_deref()
-                .map_or_else(|| "Untitled".into(), paths::label)
+                .map_or_else(|| tr("Untitled").into(), paths::label)
         );
         let mut dialog = AsyncFileDialog::new()
-            .set_title("Export as PDF")
+            .set_title(tr("Export as PDF"))
             .set_file_name(name)
             .add_filter("PDF", &["pdf"]);
         if let Some(directory) = path.as_deref().and_then(Path::parent) {
@@ -71,18 +72,19 @@ impl App {
         let Some(document) = shown.document() else {
             return Task::none();
         };
-        let title = path
-            .as_deref()
-            .map_or_else(|| "Untitled".to_string(), |path| path.display().to_string());
+        let title = path.as_deref().map_or_else(
+            || tr("Untitled").to_string(),
+            |path| path.display().to_string(),
+        );
         let text = document.rope();
         let syntax = document.current_syntax();
         // An own language has no tree; its file gives the colours.
         let custom = document.language().definition();
         let tab_width = document.tab_width();
-        shown.notice = Some("Making the PDF …".into());
+        shown.notice = Some(tr("Making the PDF …").into());
         let name = path
             .as_deref()
-            .map_or_else(|| "Untitled".into(), paths::label);
+            .map_or_else(|| tr("Untitled").into(), paths::label);
         on_thread("print", move || {
             let lines = lines_of(&text);
             let spans = match (syntax, custom) {
@@ -126,10 +128,10 @@ impl App {
         };
         shown.notice = Some(match printed {
             Ok((PdfTarget::Viewer, _)) => {
-                "The PDF opens in your PDF viewer; print it from there.".into()
+                tr("The PDF opens in your PDF viewer; print it from there.").into()
             }
-            Ok((PdfTarget::File(_), file)) => format!("Saved as {}", file.display()),
-            Err(error) => format!("No PDF: {error}"),
+            Ok((PdfTarget::File(_), file)) => trf("Saved as {}", &[&file.display()]),
+            Err(error) => trf("No PDF: {}", &[&error]),
         });
     }
 

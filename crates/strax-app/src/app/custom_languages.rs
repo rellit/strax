@@ -12,6 +12,7 @@ use iced::{Task, window};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
 use strax_app::folders::Folders;
+use strax_app::locale::tr;
 use strax_core::{
     LANGUAGE_TEMPLATE, Language, LanguageDefinition, custom_language_id, install_custom_languages,
     write_file_atomically,
@@ -72,7 +73,7 @@ impl App {
         if problems != self.custom_languages.reported {
             self.custom_languages.reported.clone_from(&problems);
             if !problems.is_empty() {
-                self.report("A language file has problems", problems.join("\n"));
+                self.report(tr("A language file has problems"), problems.join("\n"));
             }
         }
     }
@@ -148,8 +149,8 @@ impl App {
         let Some(dir) = languages_dir(self.folders.as_ref()) else {
             self.problem(
                 id,
-                "No configuration folder",
-                "Strax found no folder for its settings.".into(),
+                tr("No configuration folder"),
+                tr("Strax found no folder for its settings.").into(),
             );
             return Task::none();
         };
@@ -159,7 +160,7 @@ impl App {
                 .and_then(|()| write_file_atomically(&file, LANGUAGE_TEMPLATE.as_bytes()));
             if let Err(error) = written {
                 let text = format!("{}: {error}", file.display());
-                self.problem(id, "The language file cannot be written", text);
+                self.problem(id, tr("The language file cannot be written"), text);
                 return Task::none();
             }
             self.load_custom_languages();

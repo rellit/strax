@@ -8,6 +8,7 @@ use iced::{Task, window};
 
 use strax_app::byte_editor::ByteInput;
 use strax_app::keymap::Action;
+use strax_app::locale::{tr, trf};
 use strax_app::restore::WindowPlan;
 use strax_app::ribbon::{RibbonTab, UiAction};
 use strax_app::settings_file;
@@ -453,8 +454,11 @@ impl App {
             Ok(false) => {}
             Err(failure) => {
                 let (line, column) = document.char_to_line_col(failure.position);
-                let text = format!("Line {}, column {}: {failure}", line + 1, column + 1);
-                self.problem(id, "The text cannot be converted", text);
+                let text = trf(
+                    "Line {}, column {}: {}",
+                    &[&(line + 1), &(column + 1), &failure],
+                );
+                self.problem(id, tr("The text cannot be converted"), text);
             }
         }
     }
@@ -522,7 +526,7 @@ impl App {
                     Err(unmappable) => {
                         self.problem(
                             id,
-                            "The character set cannot hold the text",
+                            tr("The character set cannot hold the text"),
                             unmappable.to_string(),
                         );
                         Task::none()
@@ -568,7 +572,7 @@ impl App {
             Err(error) => {
                 self.problem(
                     id,
-                    "The file cannot be read",
+                    tr("The file cannot be read"),
                     format!("{}: {error}", path.display()),
                 );
             }
@@ -617,7 +621,7 @@ impl App {
     /// applies them at once.
     pub(super) fn set_settings(&mut self, changes: &[(&str, Option<&str>)]) -> Task<Message> {
         let Some(file) = self.folders.as_ref().map(|folders| folders.settings_file()) else {
-            self.notice = Some("No configuration folder found for settings.toml".into());
+            self.notice = Some(tr("No configuration folder found for settings.toml").into());
             return Task::none();
         };
         let written = settings_file::create_if_missing(&file)

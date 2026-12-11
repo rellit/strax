@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use strax_core::FileMatch;
 
+use crate::locale::{tr, trf};
 use crate::row_window::{RowWindow, step_selection};
 
 /// A search stops after this many matches: more cannot be read through,
@@ -163,24 +164,25 @@ impl Results {
     /// What the search found, for the line under the search field.
     pub fn summary(&self, searching: bool) -> String {
         let files = self.files.len();
-        let counted = format!(
-            "{} {} in {} {}",
-            self.matches,
-            if self.matches == 1 {
-                "match"
-            } else {
-                "matches"
-            },
-            files,
-            if files == 1 { "file" } else { "files" }
-        );
+        let matches = if self.matches == 1 {
+            tr("1 match").to_string()
+        } else {
+            trf("{} matches", &[&self.matches])
+        };
+        let files = if files == 1 {
+            tr("1 file").to_string()
+        } else {
+            trf("{} files", &[&files])
+        };
+        let counted = trf("{} in {}", &[&matches, &files]);
         match (searching, self.matches) {
-            (true, 0) => "Searching …".into(),
-            (true, _) => format!("{counted} so far …"),
-            (false, 0) => "No matches".into(),
-            (false, _) if self.capped => {
-                format!("Stopped after {counted}; narrow the search to see more")
-            }
+            (true, 0) => tr("Searching …").into(),
+            (true, _) => trf("{} so far …", &[&counted]),
+            (false, 0) => tr("No matches").into(),
+            (false, _) if self.capped => trf(
+                "Stopped after {}; narrow the search to see more",
+                &[&counted],
+            ),
             (false, _) => counted,
         }
     }

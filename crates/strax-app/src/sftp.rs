@@ -16,6 +16,7 @@ use std::process::{Command, Stdio};
 
 use strax_core::{SshPath, sftp_argument, sftp_failure};
 
+use crate::locale::tr;
 use crate::program::{find_program, hide_console};
 
 /// Seconds to wait for the server to answer a connection, and between
@@ -99,7 +100,8 @@ impl Sftp {
                 options: Vec::new(),
             })
             .ok_or_else(|| {
-                "Files on a server need the sftp program of OpenSSH, and it was not found.".into()
+                tr("Files on a server need the sftp program of OpenSSH, and it was not found.")
+                    .into()
             })
     }
 
@@ -114,7 +116,7 @@ impl Sftp {
     pub fn fetch(&self, file: &SshPath, copy: &Path) -> Result<(), String> {
         let folder = copy
             .parent()
-            .ok_or_else(|| "The copy has no folder.".to_string())?;
+            .ok_or_else(|| tr("The copy has no folder.").to_string())?;
         fs::create_dir_all(folder).map_err(|error| error.to_string())?;
         let part = copy.with_file_name(format!(
             ".{}.part",
@@ -186,7 +188,7 @@ impl Sftp {
 
 fn remote_argument(file: &SshPath) -> Result<String, String> {
     sftp_argument(&file.remote_path())
-        .ok_or_else(|| "The path on the server cannot be passed to sftp.".to_string())
+        .ok_or_else(|| tr("The path on the server cannot be passed to sftp.").to_string())
 }
 
 /// A local path for a batch command; on Windows with `/`, which sftp takes
@@ -198,5 +200,5 @@ fn local_argument(path: &Path) -> Result<String, String> {
     } else {
         text.into_owned()
     };
-    sftp_argument(&text).ok_or_else(|| "The copy's path cannot be passed to sftp.".to_string())
+    sftp_argument(&text).ok_or_else(|| tr("The copy's path cannot be passed to sftp.").to_string())
 }

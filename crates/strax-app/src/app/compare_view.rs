@@ -13,6 +13,7 @@ use iced::{mouse, window};
 
 use strax_app::compare::{Alignment, HunkKind, Side};
 use strax_app::icons::Icon;
+use strax_app::locale::{tr, trf};
 use strax_core::Whitespace;
 
 use super::compare::{CompareEvent, Comparison};
@@ -195,7 +196,7 @@ impl App {
             Space::new().width(8),
             toggle(
                 Icon::Case,
-                "Ignore case",
+                tr("Ignore case"),
                 CompareEvent::IgnoreCase(!options.ignore_case),
                 options.ignore_case,
                 look,
@@ -235,14 +236,14 @@ impl App {
 /// "Comparing …", "No differences in the text", "3 differences".
 fn status(comparison: &Comparison) -> String {
     if !comparison.compared() {
-        return "Comparing …".into();
+        return tr("Comparing …").into();
     }
     let alignment = &comparison.alignment;
-    let coarse = if alignment.exact { "" } else { " (coarse)" };
+    let coarse = if alignment.exact { "" } else { tr(" (coarse)") };
     match alignment.hunks.len() {
-        0 => "No differences in the text".into(),
-        1 => format!("1 difference{coarse}"),
-        count => format!("{count} differences{coarse}"),
+        0 => tr("No differences in the text").into(),
+        1 => trf("1 difference{}", &[&coarse]),
+        count => trf("{} differences{}", &[&count, &coarse]),
     }
 }
 
@@ -257,9 +258,9 @@ fn next_whitespace(whitespace: Whitespace) -> Whitespace {
 
 fn whitespace_label(whitespace: Whitespace) -> &'static str {
     match whitespace {
-        Whitespace::Significant => "Whitespace counts",
-        Whitespace::IgnoreTrailing => "Ignore whitespace at line ends",
-        Whitespace::IgnoreAll => "Ignore all whitespace",
+        Whitespace::Significant => tr("Whitespace counts"),
+        Whitespace::IgnoreTrailing => tr("Ignore whitespace at line ends"),
+        Whitespace::IgnoreAll => tr("Ignore all whitespace"),
     }
 }
 

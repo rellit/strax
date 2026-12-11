@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use iced::futures::channel::oneshot;
 use iced::{Task, window};
 
+use strax_app::locale::{tr, trf};
 use strax_app::sftp::{RemoteFolders, Sftp};
 use strax_app::tabs::TabId;
 use strax_core::SshPath;
@@ -94,7 +95,8 @@ impl App {
     /// Opens a file on a server by its name, as a tab of its copy.
     pub(super) fn open_remote(&mut self, id: window::Id, file: &SshPath) -> Task<Message> {
         let Some(folders) = self.remote_folders() else {
-            self.notice = Some("Files on a server need a data folder, and Strax has none.".into());
+            self.notice =
+                Some(tr("Files on a server need a data folder, and Strax has none.").into());
             return Task::none();
         };
         self.open_files(id, vec![folders.copy_of(file)])
@@ -114,9 +116,9 @@ impl App {
             return;
         };
         if let Err(error) = marked {
-            tab.notice = Some(format!(
-                "Saved here; the note that it still has to go to {} was not written: {error}",
-                file.host()
+            tab.notice = Some(trf(
+                "Saved here; the note that it still has to go to {} was not written: {}",
+                &[&file.host(), &error],
             ));
         }
         tab.sending = match tab.sending {
@@ -195,9 +197,9 @@ impl App {
             }
             (Err(reason), false) => {
                 tab.sending = Sending::Failed;
-                tab.notice = Some(format!(
-                    "Saved here, but not on {}: {reason} Save again to send it.",
-                    sent.file.host()
+                tab.notice = Some(trf(
+                    "Saved here, but not on {}: {} Save again to send it.",
+                    &[&sent.file.host(), &reason],
                 ));
             }
         }
@@ -207,7 +209,7 @@ impl App {
 
 /// What a tab shows while its file comes from the server.
 pub(super) fn fetching_notice(file: &SshPath) -> String {
-    format!("Fetching {} from {} …", file.file_name(), file.host())
+    trf("Fetching {} from {} …", &[&file.file_name(), &file.host()])
 }
 
 /// Sends a tab's copy on a thread of its own.
@@ -220,7 +222,7 @@ fn start_sending(
     let copy = tab.path.clone()?;
     let file = folders.file_of(&copy)?;
     tab.sending = Sending::Underway { again: false };
-    tab.notice = Some(format!("Sending to {} …", file.host()));
+    tab.notice = Some(trf("Sending to {} …", &[&file.host()]));
     let (sender, receiver) = oneshot::channel();
     let spawned = std::thread::Builder::new()
         .name("strax-sftp-send".into())
@@ -236,7 +238,7 @@ fn start_sending(
         });
     if let Err(error) = spawned {
         tab.sending = Sending::Failed;
-        tab.notice = Some(format!("Not sent: {error}"));
+        tab.notice = Some(trf("Not sent: {}", &[&error]));
         return None;
     }
     Some(Task::perform(receiver, Result::ok).and_then(|sent| Task::done(Message::Sent(sent))))

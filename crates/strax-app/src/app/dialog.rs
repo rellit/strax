@@ -7,6 +7,8 @@ use iced::font::Weight;
 use iced::widget::{Column, Row, Space, button, center, container, opaque, text};
 use iced::{Alignment, Color, Element, Length};
 
+use strax_app::locale::tr;
+
 use super::WindowEvent;
 use super::look::{self, Look};
 use super::workspace::{Prompt, Question};
@@ -14,18 +16,17 @@ use super::workspace::{Prompt, Question};
 /// The dialog of a prompt; Enter gives the first answer, Esc cancels.
 pub(super) fn dialog<'a>(prompt: &'a Prompt, look: Look) -> Element<'a, WindowEvent> {
     let title = match &prompt.question {
-        Question::SaveBeforeClose => "Unsaved changes",
-        Question::SaveLossy { .. } => "Characters would be lost",
-        Question::SaveHex { .. } => "Unsaved bytes",
-        Question::ChangedOnDisk => "Changed on disk",
-        Question::OverwriteChanged { .. } => "Changed on disk",
+        Question::SaveBeforeClose => tr("Unsaved changes"),
+        Question::SaveLossy { .. } => tr("Characters would be lost"),
+        Question::SaveHex { .. } => tr("Unsaved bytes"),
+        Question::ChangedOnDisk | Question::OverwriteChanged { .. } => tr("Changed on disk"),
         Question::Problem { title } => title.as_str(),
     };
     let answers = prompt
         .answers()
-        .iter()
+        .into_iter()
         .enumerate()
-        .map(|(index, &(label, answer))| {
+        .map(|(index, (label, answer))| {
             let main = index == 0;
             button(
                 text(label)
