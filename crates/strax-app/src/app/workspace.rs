@@ -16,7 +16,7 @@ use strax_app::view_lines::ViewLines;
 
 use super::completion::CompletionList;
 use super::file_watch::{DiskStamp, Follow};
-use strax_core::{Document, EncodingOrigin, TabState, WindowState};
+use strax_core::{Document, EncodingOrigin, Language, TabState, WindowState};
 
 use super::chrome::Chrome;
 use super::compare::Comparison;
@@ -178,6 +178,10 @@ impl Tab {
                 let bookmarks = std::mem::take(&mut self.restored.bookmarks);
                 if !bookmarks.is_empty() {
                     document.set_bookmarks(bookmarks);
+                }
+                // A language chosen by hand stays chosen.
+                if let Some(id) = &self.restored.language {
+                    document.set_language(Language::from_saved_id(id));
                 }
                 if document.is_dirty() {
                     // The text came from the recovery copy.

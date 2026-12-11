@@ -459,6 +459,7 @@ impl App {
         let Some(document) = self.active_document_mut(id) else {
             return;
         };
+        let chosen = language;
         let language = language.unwrap_or_else(|| {
             let first_line = document.line(0).text.into_owned();
             Language::detect(document.path(), &first_line)
@@ -468,7 +469,8 @@ impl App {
             .window_mut(id)
             .and_then(|window| window.tabs.active_mut())
         {
-            tab.restored.language = Some(language.id().to_string());
+            // A detected language is detected again on the next start.
+            tab.restored.language = chosen.map(|language| language.id().to_string());
         }
     }
 
