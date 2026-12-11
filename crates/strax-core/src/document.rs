@@ -405,6 +405,7 @@ impl Document {
             Command::DeleteBookmarkedLines => self.delete_lines_by_bookmark(true),
             Command::DeleteUnbookmarkedLines => self.delete_lines_by_bookmark(false),
             Command::CompleteWord(word) => self.complete_word(&word),
+            Command::SetHeads { heads, extend } => self.set_heads(&heads, extend),
         };
         if changed {
             self.revision += 1;

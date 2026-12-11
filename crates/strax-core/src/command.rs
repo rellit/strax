@@ -144,6 +144,13 @@ pub enum Command {
     DeleteBookmarkedLines,
     /// Delete every line without a bookmark as one undo step.
     DeleteUnbookmarkedLines,
+    /// Move the head of every selection, in the order of the text, to a
+    /// line and column (clamped); with `extend` the anchors stay. For
+    /// moving by the rows of wrapped lines, which only the view knows.
+    SetHeads {
+        heads: Vec<(usize, usize)>,
+        extend: bool,
+    },
     /// Replace the letters before every cursor with this word where they
     /// start it, as one undo step (word completion).
     CompleteWord(String),
@@ -222,6 +229,7 @@ impl Command {
                 | Command::BookmarkMatches(_)
                 | Command::InvertBookmarks
                 | Command::ClearBookmarks
+                | Command::SetHeads { .. }
         )
     }
 }

@@ -14,6 +14,25 @@ impl Document {
         self.set_cursor_step(moved)
     }
 
+    /// Moves the head of every selection to its place in `heads`, in the
+    /// order of the text; a list of another length changes nothing.
+    pub(crate) fn set_heads(&mut self, heads: &[(usize, usize)], extend: bool) -> bool {
+        if heads.len() != self.selections.len() {
+            return false;
+        }
+        let mut places = heads.iter();
+        let moved = self.selections.map(|selection| {
+            let &(line, column) = places.next().unwrap_or(&(0, 0));
+            let head = self.position_of(line, column);
+            Selection {
+                anchor: if extend { selection.anchor } else { head },
+                head,
+                goal_column: None,
+            }
+        });
+        self.set_cursor_step(moved)
+    }
+
     pub(crate) fn place_cursor(&mut self, line: usize, column: usize, extend: bool) -> bool {
         let position = self.position_of(line, column);
         let primary = *self.selections.primary();
