@@ -97,7 +97,10 @@ impl App {
             ]
         });
         let mut right = Row::new().spacing(2).align_y(Alignment::Center);
-        if tab
+        if tab.is_some_and(|tab| tab.follow.is_some()) {
+            let stop = ui(UiEvent::Action(UiAction::Follow));
+            right = right.push(field("Following".into(), Some(stop), look, Style::Chip));
+        } else if tab
             .and_then(Tab::document)
             .is_some_and(Document::is_read_only)
         {

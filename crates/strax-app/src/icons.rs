@@ -78,6 +78,8 @@ pub enum Icon {
     Numbers,
     /// A hash sign: checksums.
     Checksum,
+    /// Lines with an arrow down beside them: follow a growing file.
+    Follow,
     Window,
     Settings,
     /// A new release: an arrow down into a tray.
@@ -90,7 +92,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 63] = [
+    pub const ALL: [Icon; 64] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -147,6 +149,7 @@ impl Icon {
         Icon::Calendar,
         Icon::Numbers,
         Icon::Checksum,
+        Icon::Follow,
         Icon::Window,
         Icon::Settings,
         Icon::Update,
@@ -263,6 +266,7 @@ impl Icon {
                 "M4.5 5L6 4v5 M10 7h10 M10 12h10 M10 17h10 M4 15.5a1.5 1.5 0 0 1 3 0c0 1-3 2.5-3 3.5h3"
             }
             Icon::Checksum => "M10 4L8 20 M16 4l-2 16 M5 9h15 M4 15h15",
+            Icon::Follow => "M4 6h10 M4 10h10 M4 14h6 M18 7v11 M15 15l3 3 3-3",
             Icon::Window => {
                 "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 8h18"
             }

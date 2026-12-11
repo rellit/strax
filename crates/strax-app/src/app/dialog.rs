@@ -17,6 +17,8 @@ pub(super) fn dialog<'a>(prompt: &'a Prompt, look: Look) -> Element<'a, WindowEv
         Question::SaveBeforeClose => "Unsaved changes",
         Question::SaveLossy { .. } => "Characters would be lost",
         Question::SaveHex { .. } => "Unsaved bytes",
+        Question::ChangedOnDisk => "Changed on disk",
+        Question::OverwriteChanged { .. } => "Changed on disk",
         Question::Problem { title } => title.as_str(),
     };
     let answers = prompt

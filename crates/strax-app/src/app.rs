@@ -13,6 +13,7 @@ mod compare;
 mod compare_view;
 mod dialog;
 mod file_tree;
+mod file_watch;
 mod files;
 mod find_in_files;
 mod folder_bench;
@@ -94,6 +95,9 @@ const ZOOM_MAX: u16 = 400;
 /// Shown in the editor when a key would change a read-only text.
 const READ_ONLY_NOTICE: &str =
     "This tab is read-only. Switch it off with Read-only in the menu or the status bar.";
+/// The same while the tab follows its file.
+const FOLLOWING_NOTICE: &str =
+    "This tab follows its file and is read-only meanwhile. Stop with Following in the status bar.";
 
 /// Everything `main` prepared before the windows exist.
 pub struct Boot {
@@ -186,6 +190,8 @@ pub enum Message {
     Appearance(Option<bool>),
     /// Files in the themes folder changed.
     ThemeFilesChanged(Vec<std::path::PathBuf>),
+    /// Something changed in the folder of an open file (GOAL.md, M24).
+    OpenFileChanged(PathBuf),
     ReloadTheme,
     /// Shift went down or up (Shift+Enter in the search field goes back).
     Shift(bool),
@@ -304,6 +310,8 @@ pub struct App {
     software: bool,
     macros: MacroRecorder,
     recorded_macro: Option<Macro>,
+    /// Watches the folders of open files once the first frame is there.
+    file_watch: Option<file_watch::FileWatch>,
     /// The fields of Tools › Insert › Numbers, kept between uses.
     number_form: insert::NumberForm,
     /// What Strax put on the clipboard last, so Paste can give each cursor
@@ -381,6 +389,7 @@ impl App {
             macros: MacroRecorder::default(),
             recorded_macro: None,
             number_form: insert::NumberForm::default(),
+            file_watch: None,
             last_copy: None,
             interface_family: None,
             fonts_ready: false,
@@ -525,6 +534,7 @@ impl App {
             Message::Extension(report) => self.on_extension_report(report),
             Message::Git(report) => self.on_git_report(report),
             Message::Sent(sent) => self.on_sent(sent),
+            Message::OpenFileChanged(path) => self.on_open_file_changed(path),
         };
         self.sync_syntax();
         self.settle_terminal_focus();
@@ -534,6 +544,7 @@ impl App {
             self.sync_comparisons(),
             self.sync_git(),
             self.sync_sends(),
+            self.sync_file_watch(),
         ]);
         if persist {
             Task::batch([task, self.schedule_persist()])
@@ -784,11 +795,17 @@ impl App {
         let Some(tab) = self.focused_tab_mut(id) else {
             return;
         };
+        let following = tab.follow.is_some();
         let Content::Ready(document) = &mut tab.content else {
             return;
         };
         if document.refuses(&command) {
-            tab.notice = Some(READ_ONLY_NOTICE.into());
+            let notice = if following {
+                FOLLOWING_NOTICE
+            } else {
+                READ_ONLY_NOTICE
+            };
+            tab.notice = Some(notice.into());
             return;
         }
         let text_before = document.text_revision();

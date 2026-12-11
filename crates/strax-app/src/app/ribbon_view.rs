@@ -116,6 +116,11 @@ impl App {
             }
             UiAction::LineEndingMarks => state.on = settings.show_line_endings,
             UiAction::ReadOnly => state.on = document.is_some_and(Document::is_read_only),
+            UiAction::Follow => {
+                let tab = self.focused_tab_in(window);
+                state.on = tab.is_some_and(|tab| tab.follow.is_some());
+                state.enabled &= tab.is_some_and(|tab| tab.path.is_some());
+            }
             UiAction::FileTree => state.on = window.folder.is_some() && window.file_tree_open,
             UiAction::Terminal => {
                 state.enabled = window.active().is_some();
@@ -583,6 +588,7 @@ fn is_toggle(action: UiAction) -> bool {
             | UiAction::LineEndingMarks
             | UiAction::RecordMacro
             | UiAction::ReadOnly
+            | UiAction::Follow
     )
 }
 

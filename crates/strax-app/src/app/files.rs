@@ -10,8 +10,9 @@ use rfd::AsyncFileDialog;
 use strax_app::loader::{LoadRequest, load, new_document};
 use strax_app::tabs::TabId;
 use strax_app::{paths, recovery, settings_file};
-use strax_core::SaveError;
+use strax_core::{Document, SaveError};
 
+use super::file_watch::DiskStamp;
 use super::workspace::{Content, Prompt, Question, Tab};
 use super::{App, Message, hex};
 
@@ -35,6 +36,17 @@ impl App {
             return self.save_hex(id, tab, path, then_close);
         }
         self.load_now(id, tab);
+        if path.is_none() && self.changed_on_disk(id, tab) {
+            if let Some(window) = self.window_mut(id) {
+                window.prompt = Some(Prompt {
+                    tab,
+                    question: Question::OverwriteChanged { then_close },
+                    text: "The file changed on disk since it was opened. Save over those changes?"
+                        .into(),
+                });
+            }
+            return Task::none();
+        }
         let Some(document) = self.tab_mut(id, tab).and_then(Tab::document_mut) else {
             return Task::none();
         };
@@ -75,6 +87,23 @@ impl App {
         }
     }
 
+    /// Whether someone else changed the tab's file since the tab read or
+    /// wrote it: a change the watcher missed (a network drive) or one the
+    /// user chose to keep their text over. A file that is gone is no
+    /// change; saving writes it again.
+    fn changed_on_disk(&mut self, id: window::Id, tab: TabId) -> bool {
+        let Some(tab) = self.tab_mut(id, tab) else {
+            return false;
+        };
+        let Some(path) = tab.document().and_then(Document::path) else {
+            return false;
+        };
+        match (tab.disk, DiskStamp::of(path)) {
+            (Some(known), Some(now)) => known != now,
+            _ => false,
+        }
+    }
+
     /// The file name may have changed; the file is now a recent one, and
     /// the settings apply at once when it was settings.toml.
     fn after_save(&mut self, id: window::Id, tab: TabId) {
@@ -98,6 +127,7 @@ impl App {
         let Some(path) = tab.path.clone() else {
             return;
         };
+        tab.disk = DiskStamp::of(&path);
         let is_settings = settings_file.is_some_and(|file| paths::identity(&file) == path);
         self.session.remember_file(path);
         if is_settings {

@@ -120,6 +120,7 @@ pub enum UiAction {
     Hex,
     Whitespace,
     LineEndingMarks,
+    Follow,
     ZoomIn,
     ZoomOut,
     ZoomReset,
@@ -903,6 +904,14 @@ pub const MENU: &[Option<Item>] = &[
         "K",
         None,
         "Protects the tab's text from changes, or allows them again. Files you may not write open read-only.",
+    )),
+    Some(small(
+        UiAction::Follow,
+        "Follow file",
+        Icon::Follow,
+        "G",
+        None,
+        "Follows the file as it grows on disk, like tail -f: new lines appear at the end, the tab is read-only meanwhile.",
     )),
     None,
     Some(small(

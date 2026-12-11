@@ -238,8 +238,8 @@ Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles
 
 ### M24 – Änderungen von außen und Mitlaufen
 
-- [ ] Offene Dateien werden beobachtet, erst nach dem ersten Bild. Ohne ungespeicherte Änderungen lädt ein Tab still neu und behält Cursor und Ausschnitt; mit Änderungen fragt er. Eine gelöschte Datei wird gemeldet, Speichern über eine von außen geänderte Datei fragt vorher.
-- [ ] Mitlaufen wie `tail -f`: Angehängtes kommt dazu, die Ansicht folgt dem Ende; der Tab ist dabei schreibgeschützt.
+- [x] Offene Dateien werden beobachtet, erst nach dem ersten Bild. Ohne ungespeicherte Änderungen lädt ein Tab still neu und behält Cursor und Ausschnitt; mit Änderungen fragt er. Eine gelöschte Datei wird gemeldet, Speichern über eine von außen geänderte Datei fragt vorher.
+- [x] Mitlaufen wie `tail -f`: Angehängtes kommt dazu, die Ansicht folgt dem Ende; der Tab ist dabei schreibgeschützt.
 
 ### M25 – Lesezeichen
 
@@ -290,6 +290,8 @@ Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles
 **M1 (3. Dezember 2026):** JetBrains Mono ist eingebettet, iced_graphics gepatcht (`patches/iced_graphics/STRAX-PATCH.md`), die Oberflächenschrift kommt aus einer Datei (hier Adwaita Sans), die Systemschriften lädt ein Thread nach dem ersten Frame (hier 456 ms kalt, unsichtbar für den Start). Belege: Tests `system_fonts_are_read_only_when_asked_for` und `release_licenses_carry_the_font_license` (`crates/strax-app/src/fonts.rs`); Xvfb-Bildschirmfoto mit Thai, Devanagari und Arabisch nach dem Nachladen geprüft. Messung Linux, 20 Läufe, `utf8-100k.txt`, Median bis editierbar: Software warm 58,8 ms, kalt 80,8 ms (vorher etwa 411 ms); GPU warm 91,6 ms, kalt 120,3 ms; `auto` = Software, 61,8 ms; RSS mit Software 24,4 MiB (`docs/measurements/`). Programmgröße 11 701 752 Bytes (+1,1 MB Schrift). Ohne installierte CJK-Schrift bleiben CJK-Zeichen Kästchen; das ist richtig so.
 
 **M23 (11. Dezember 2026):** Schreibschutz: `Document::set_read_only` und `refuses` im Kern; `transact_with_meta`, Rückgängig, Wiederholen und das Umwandeln der Zeilenenden lehnen ab, `replace_with_bytes` (Datei neu gelesen, Hex gespeichert) nicht (8 Tests in `tests/read_only.rs`). Die Sitzung speichert `read_only`; der Loader schützt Dateien ohne Schreibrecht (`access(W_OK)` unter Unix, Attribut unter Windows; 2 Tests). Menü › Read-only, Feld in der Statusleiste, Hinweis beim Tippen. Prüfsummen: `checksum.rs` (MD5, SHA-1, SHA-256, SHA-512 ohne Abhängigkeit; 10 Tests mit den Vektoren aus RFC 1321 und FIPS 180 sowie Längen um die Blockgrenzen, Werte aus Pythons `hashlib`). Zahlenfolgen: `NumberSequence` und `Command::InsertNumbers` (11 Tests). Datum: `DateFormat` mit eigenem Kalender (6 Tests: Schalttage, vor 1970, Versatz +05:30 und -10:00); die Ortszeit liest `local_time.rs` vom System. In der App `app/insert.rs` (Formular, Prüfsumme im eigenen Thread; 4 Tests).
+
+**M24 (11. Dezember 2026):** Kern: `Document::reload` ersetzt nur den Teil, der sich unterscheidet (gemeinsamer Anfang und gemeinsames Ende), als ein Schritt, und zählt als gespeichert; `append_from_disk` und `TailDecoder` (encoding_rs, hält geteilte Zeichen zurück) für das Folgen (11 Tests in `tests/reload.rs`). App: `app/file_watch.rs` mit `DiskStamp` (Zeit und Länge), einem notify-Beobachter auf den Ordnern der offenen Dateien ab dem ersten Bild, Neuladen, Rückfrage `ChangedOnDisk`, Hinweis bei gelöschter Datei, `Follow` (5 Tests: Stempel, Neuladen, Anhängen mit Mehrbyte-Zeichen, gekürzte Datei, Schreibschutz danach); Speichern fragt bei fremder Änderung (`OverwriteChanged`). Menü › Follow file, Feld „Following“ in der Statusleiste.
 
 ## Blocker
 

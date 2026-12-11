@@ -12,6 +12,7 @@ use strax_app::loader::new_document;
 use strax_app::restore::worth_keeping;
 use strax_app::tabs::{ClosedTab, TabId};
 
+use super::file_watch::DiskStamp;
 use super::workspace::{Answer, Content, Prompt, Question, Tab};
 use super::{App, Message};
 
@@ -178,6 +179,18 @@ impl App {
             (Question::SaveBeforeClose, Answer::Discard) => {
                 let close = self.close_tab(id, prompt.tab);
                 Task::batch([close, self.continue_closing(id)])
+            }
+            (Question::ChangedOnDisk, Answer::Reload) => {
+                self.reload_from_disk(id, prompt.tab);
+                Task::none()
+            }
+            // The stamp was taken when asking; the tab keeps its text.
+            (Question::ChangedOnDisk, Answer::Keep) => Task::none(),
+            (Question::OverwriteChanged { then_close }, Answer::SaveAnyway) => {
+                if let Some(tab) = self.tab_mut(id, prompt.tab) {
+                    tab.disk = tab.path.as_deref().and_then(DiskStamp::of);
+                }
+                self.save(id, prompt.tab, None, then_close)
             }
             (Question::SaveLossy { path, then_close }, Answer::SaveAnyway) => {
                 if let Some(document) = self.tab_mut(id, prompt.tab).and_then(Tab::document_mut) {

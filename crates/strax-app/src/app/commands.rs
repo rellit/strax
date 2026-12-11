@@ -207,6 +207,10 @@ impl App {
                 self.toggle_read_only(id);
                 Task::none()
             }
+            UiAction::Follow => {
+                self.toggle_follow(id);
+                Task::none()
+            }
             UiAction::NewWindow => self.open_window(WindowPlan::default()).1,
             UiAction::Settings => self.open_settings_dialog(id),
             UiAction::Updates => self.on_update_event(id, super::updates::UpdateEvent::Open),

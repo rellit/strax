@@ -13,6 +13,8 @@ use strax_app::restore::{WindowPlan, worth_keeping};
 use strax_app::tabs::{TabId, TabList};
 use strax_app::terminal::Terminal;
 use strax_app::view_lines::ViewLines;
+
+use super::file_watch::{DiskStamp, Follow};
 use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 
 use super::chrome::Chrome;
@@ -73,6 +75,10 @@ pub struct Tab {
     pub git: TabGit,
     /// For the copy of a file on a server: whether it still has to go back.
     pub sending: Sending,
+    /// The file as the tab last read or wrote it (GOAL.md, M24).
+    pub disk: Option<DiskStamp>,
+    /// The tab follows its file as it grows (`tail -f`).
+    pub follow: Option<Follow>,
 }
 
 /// The terminal of a tab (GOAL.md, M17).
@@ -132,6 +138,8 @@ impl Tab {
             hex: None,
             git: TabGit::default(),
             sending: Sending::Idle,
+            disk: None,
+            follow: None,
             restored: state,
         }
     }
@@ -168,6 +176,7 @@ impl Tab {
                 }
                 self.content = Content::Ready(Box::new(document));
                 self.notice = result.notice;
+                self.disk = self.path.as_deref().and_then(DiskStamp::of);
             }
             Err(reason) => {
                 self.content = Content::Unavailable(reason);
@@ -274,6 +283,10 @@ impl Tab {
 pub enum Question {
     /// Closing a tab with unsaved changes.
     SaveBeforeClose,
+    /// The file of a tab with unsaved changes changed on disk.
+    ChangedOnDisk,
+    /// Saving would write over changes someone else made on disk.
+    OverwriteChanged { then_close: bool },
     /// Saving would replace invalid bytes with U+FFFD. `path` is the
     /// target of Save As, `None` for the tab's own file.
     SaveLossy {
@@ -304,6 +317,10 @@ pub enum Answer {
     Discard,
     SaveAnyway,
     Cancel,
+    /// Read the file again from disk.
+    Reload,
+    /// Keep the text in the tab although the file changed.
+    Keep,
 }
 
 /// A question about a tab, or a problem to report (then `tab` is the tab
@@ -324,10 +341,11 @@ impl Prompt {
                 ("Don't Save", Answer::Discard),
                 ("Cancel", Answer::Cancel),
             ],
-            Question::SaveLossy { .. } => &[
+            Question::SaveLossy { .. } | Question::OverwriteChanged { .. } => &[
                 ("Save Anyway", Answer::SaveAnyway),
                 ("Cancel", Answer::Cancel),
             ],
+            Question::ChangedOnDisk => &[("Reload", Answer::Reload), ("Keep Mine", Answer::Keep)],
             Question::Problem { .. } => &[("OK", Answer::Cancel)],
         }
     }
