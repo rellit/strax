@@ -30,6 +30,7 @@ use super::folder_view::{self, Focus, FolderEvent, ListKey, on_thread};
 use super::function_list::{DEFINITION_LIMIT, Definitions};
 use super::list_card::{self, ROW_HEIGHT, RowLook};
 use super::look::{self, Look};
+use super::sessions::SavedSession;
 use super::workspace::Window;
 use super::{App, Message, WindowEvent};
 use crate::search_bar;
@@ -75,6 +76,12 @@ pub(super) enum Source {
     Recent(Vec<PathBuf>),
     /// The definitions of a tab: the function list.
     Definitions(Definitions),
+    /// The saved sessions, to open one or to save under a typed name
+    /// (`sessions.rs`).
+    Sessions {
+        saving: bool,
+        saved: Vec<SavedSession>,
+    },
 }
 
 /// An open quick open.
@@ -230,12 +237,12 @@ impl App {
         };
         window.chrome.dismiss();
         // The function list gives way to the files.
-        if window
-            .folder_view
-            .quick_open
-            .as_ref()
-            .is_some_and(|view| matches!(view.source, Source::Definitions(_)))
-        {
+        if window.folder_view.quick_open.as_ref().is_some_and(|view| {
+            matches!(
+                view.source,
+                Source::Definitions(_) | Source::Sessions { .. }
+            )
+        }) {
             window.folder_view.quick_open = None;
         }
         if let Some(view) = window.folder_view.quick_open.as_mut() {
@@ -310,9 +317,12 @@ impl App {
         let query = view.state.query().to_string();
         let candidates = view.candidates.clone();
         let preferred = view.preferred.clone();
-        let definitions = matches!(view.source, Source::Definitions(_));
+        let whole_names = matches!(
+            view.source,
+            Source::Definitions(_) | Source::Sessions { .. }
+        );
         let rank = move || {
-            if definitions {
+            if whole_names {
                 return definition_choices(&candidates, &query, DEFINITION_LIMIT);
             }
             let preferred = indices_of(&candidates, &preferred);
@@ -356,12 +366,12 @@ impl App {
                 }
                 Task::none()
             }
-            QuickOpenEvent::Submit => self.open_choice(id),
+            QuickOpenEvent::Submit => self.open_choice(id, false),
             QuickOpenEvent::Choose(row) => {
                 if let Some(view) = self.quick_open_mut(id) {
                     view.state.select(row);
                 }
-                self.open_choice(id)
+                self.open_choice(id, true)
             }
             QuickOpenEvent::Query(query) => {
                 let Some(view) = self.quick_open_mut(id) else {
@@ -443,11 +453,27 @@ impl App {
         self.rank_quick_open(id)
     }
 
-    /// Opens the selected file and closes quick open.
-    fn open_choice(&mut self, id: window::Id) -> Task<Message> {
+    /// Opens the selected file and closes quick open. Saving a session,
+    /// Enter takes the typed name and a click the clicked one.
+    fn open_choice(&mut self, id: window::Id, clicked: bool) -> Task<Message> {
         let Some(window) = self.window_mut(id) else {
             return Task::none();
         };
+        if let Some(view) = window.folder_view.quick_open.as_ref()
+            && let Source::Sessions { saving, .. } = view.source
+        {
+            let typed = view.state.query().trim().to_string();
+            let selected = view
+                .state
+                .selected_choice()
+                .map(|choice| view.candidates[choice.index].clone());
+            let name = match (saving && !clicked && !typed.is_empty(), selected) {
+                (true, _) => typed,
+                (false, Some(selected)) => selected,
+                (false, None) => return Task::none(),
+            };
+            return self.session_chosen(id, &name, saving);
+        }
         let Some(view) = window.folder_view.quick_open.take() else {
             return Task::none();
         };
@@ -467,6 +493,7 @@ impl App {
                 }
                 return Task::none();
             }
+            Source::Sessions { .. } => return Task::none(),
         };
         self.open_files(id, vec![path])
     }
@@ -485,7 +512,7 @@ impl App {
             ListKey::Home => isize::MIN / 2,
             ListKey::End => isize::MAX / 2,
             ListKey::Left | ListKey::Right => return Task::none(),
-            ListKey::Enter => return self.open_choice(id),
+            ListKey::Enter => return self.open_choice(id, false),
         };
         view.state.step(step, view.page());
         Task::none()
@@ -503,6 +530,8 @@ impl App {
             Source::Folder(_) => "Go to a file of the folder, or ssh://server/path",
             Source::Recent(_) => "Go to a recent file, or ssh://server/path",
             Source::Definitions(_) => "Go to a definition of this file",
+            Source::Sessions { saving: false, .. } => "Open a saved session",
+            Source::Sessions { saving: true, .. } => "Name of the session to save",
         };
         let card = responsive(move |size| {
             // Room for the field, the note and the margins below the card.
@@ -558,6 +587,13 @@ fn choice_list(view: &QuickOpenView, fit: usize, look: Look) -> Option<Element<'
         let choice = &choices[index];
         let (indent, detail) = match &view.source {
             Source::Definitions(definitions) => definition_detail(&definitions.found, choice.index),
+            Source::Sessions { saved, .. } => (
+                0.0,
+                saved
+                    .get(choice.index)
+                    .map(|session| session.detail.clone())
+                    .unwrap_or_default(),
+            ),
             _ => (0.0, String::new()),
         };
         let content = row![
@@ -629,6 +665,9 @@ fn definition_detail(found: &[Definition], index: usize) -> (f32, String) {
 
 /// What to say below the choices, if anything.
 fn quick_open_note(view: &QuickOpenView) -> Option<String> {
+    if let Source::Sessions { saving, .. } = view.source {
+        return sessions_note(view, saving);
+    }
     let query = view.state.query().trim();
     let lower = query.to_ascii_lowercase();
     if lower.starts_with("ssh://") || lower.starts_with("sftp://") {
@@ -670,4 +709,36 @@ fn quick_open_note(view: &QuickOpenView) -> Option<String> {
         )),
         _ => None,
     }
+}
+
+/// What the card of the sessions says: how to save, what Enter does.
+fn sessions_note(view: &QuickOpenView, saving: bool) -> Option<String> {
+    let query = view.state.query().trim();
+    if !saving {
+        return match (view.candidates.is_empty(), view.state.choices().is_empty()) {
+            (true, _) => Some(
+                "No saved sessions yet. Menu › Save session … keeps the open windows with their folders and files."
+                    .into(),
+            ),
+            (false, true) => Some("No session matches.".into()),
+            (false, false) => None,
+        };
+    }
+    if query.is_empty() {
+        return Some("Type a name, or click a session to replace it.".into());
+    }
+    if let Err(error) = strax_core::session_file_name(query) {
+        return Some(error.to_string());
+    }
+    let replaces = view
+        .candidates
+        .iter()
+        .any(|name| name.to_lowercase() == query.to_lowercase());
+    Some(if replaces {
+        format!("Enter replaces the session “{query}” with the open windows and their files.")
+    } else {
+        format!(
+            "Enter saves the open windows and their files as “{query}”. Tabs without a file are left out."
+        )
+    })
 }

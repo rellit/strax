@@ -210,6 +210,8 @@ impl App {
                 self.make_pdf(id, tab, PdfTarget::Viewer)
             }),
             UiAction::ExportPdf => self.export_pdf_dialog(id),
+            UiAction::OpenSession => self.open_sessions_card(id, false),
+            UiAction::SaveSession => self.open_sessions_card(id, true),
             UiAction::ReadOnly => {
                 self.toggle_read_only(id);
                 Task::none()

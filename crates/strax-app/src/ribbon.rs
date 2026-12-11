@@ -93,6 +93,8 @@ pub enum UiAction {
     SaveAs,
     Print,
     ExportPdf,
+    OpenSession,
+    SaveSession,
     SaveWithEncoding,
     ReopenWithEncoding,
     SaveAll,
@@ -922,6 +924,14 @@ pub const MENU: &[Option<Item>] = &[
         "Files you opened lately.",
     )),
     Some(small(
+        UiAction::OpenSession,
+        "Open session …",
+        Icon::Session,
+        "J",
+        None,
+        "Opens the windows, folders and files of a session you saved.",
+    )),
+    Some(small(
         UiAction::OpenFolder,
         "Open folder …",
         Icon::Folder,
@@ -985,6 +995,14 @@ pub const MENU: &[Option<Item>] = &[
         "L",
         None,
         "Saves every tab with changes.",
+    )),
+    Some(small(
+        UiAction::SaveSession,
+        "Save session …",
+        Icon::Session,
+        "M",
+        None,
+        "Keeps the open windows with their folders and files under a name, to open them again later.",
     )),
     Some(small(
         UiAction::ReadOnly,

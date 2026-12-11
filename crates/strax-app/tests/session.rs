@@ -6,8 +6,10 @@ use std::path::PathBuf;
 
 use strax_app::loader::{LoadRequest, load, new_document};
 use strax_app::recovery;
-use strax_app::restore::{diff_loads, diff_sides, plan, worth_keeping};
-use strax_core::{DefaultEol, Indentation, LineEnding, Session, Settings, TabState, WindowState};
+use strax_app::restore::{diff_loads, diff_sides, plan, session_plans, worth_keeping};
+use strax_core::{
+    DefaultEol, Indentation, LineEnding, NamedSession, Session, Settings, TabState, WindowState,
+};
 
 fn tab(path: &str) -> TabState {
     TabState {
@@ -345,4 +347,52 @@ fn a_file_the_user_may_not_write_opens_read_only() {
         .document
         .expect("loaded");
     assert!(document.is_read_only());
+}
+
+fn named(windows: Vec<(Vec<TabState>, usize, Option<&str>)>) -> NamedSession {
+    NamedSession {
+        windows: windows
+            .into_iter()
+            .map(|(tabs, active, folder)| WindowState {
+                tabs,
+                active,
+                folder: folder.map(PathBuf::from),
+                ..WindowState::default()
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn a_named_session_opens_each_of_its_windows() {
+    let saved = named(vec![
+        (vec![tab("/a.rs"), tab("/b.rs")], 1, None),
+        (vec![tab("/c.rs")], 0, Some("/project")),
+    ]);
+    let plans = session_plans(&saved, &[]);
+    assert_eq!(plans.len(), 2);
+    assert_eq!(plans[0].tabs.len(), 2);
+    assert_eq!(plans[0].active, 1);
+    assert_eq!(plans[1].folder, Some(PathBuf::from("/project")));
+}
+
+#[test]
+fn files_already_open_are_not_opened_again() {
+    let saved = named(vec![(vec![tab("/a.rs"), tab("/b.rs")], 1, None)]);
+    let plans = session_plans(&saved, &[PathBuf::from("/b.rs")]);
+    assert_eq!(plans[0].tabs, vec![tab("/a.rs")]);
+    assert_eq!(plans[0].active, 0);
+}
+
+#[test]
+fn a_window_whose_files_are_all_open_is_left_out_unless_it_has_a_folder() {
+    let saved = named(vec![
+        (vec![tab("/a.rs")], 0, None),
+        (vec![tab("/b.rs")], 0, Some("/project")),
+    ]);
+    let open = [PathBuf::from("/a.rs"), PathBuf::from("/b.rs")];
+    let plans = session_plans(&saved, &open);
+    assert_eq!(plans.len(), 1);
+    assert_eq!(plans[0].folder, Some(PathBuf::from("/project")));
+    assert!(plans[0].tabs.is_empty());
 }

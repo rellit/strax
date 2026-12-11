@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use strax_core::{Session, TabState, WindowState};
+use strax_core::{NamedSession, Session, TabState, WindowState};
 
 /// One window as it opens at start-up.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -76,6 +76,38 @@ pub fn diff_loads(plans: &[WindowPlan], sides: [(usize, usize); 2]) -> Vec<(usiz
         }
     }
     loads
+}
+
+/// The windows to open for a named session (GOAL.md, M31). Files that are
+/// open already (`open`, as identities) are left out, so no file is open
+/// twice; a window left without files opens only if it has a folder.
+/// A plan may have no tabs; its window then shows an empty one.
+pub fn session_plans(session: &NamedSession, open: &[PathBuf]) -> Vec<WindowPlan> {
+    session
+        .windows
+        .iter()
+        .filter_map(|window| {
+            let active = window.tabs.get(window.active);
+            let tabs: Vec<TabState> = window
+                .tabs
+                .iter()
+                .filter(|tab| tab.path.as_ref().is_none_or(|path| !open.contains(path)))
+                .cloned()
+                .collect();
+            if tabs.is_empty() && window.folder.is_none() {
+                return None;
+            }
+            let active = active
+                .and_then(|active| tabs.iter().position(|tab| tab == active))
+                .unwrap_or(0);
+            Some(WindowPlan {
+                tabs,
+                active,
+                folder: window.folder.clone(),
+                file_tree_open: window.file_tree_open,
+            })
+        })
+        .collect()
 }
 
 /// Whether a tab belongs into the session: tabs with a file, and new tabs

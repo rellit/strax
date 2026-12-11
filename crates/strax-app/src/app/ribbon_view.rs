@@ -75,6 +75,8 @@ impl App {
             UiAction::New
                 | UiAction::Open
                 | UiAction::OpenRecent
+                | UiAction::OpenSession
+                | UiAction::SaveSession
                 | UiAction::OpenFolder
                 | UiAction::QuickOpen
                 | UiAction::FileTree

@@ -54,6 +54,8 @@ pub enum Icon {
     Print,
     /// A page with an arrow down: export as PDF.
     Pdf,
+    /// Two windows: a named session.
+    Session,
     Compare,
     /// A commit on a line: the last Git commit.
     Commit,
@@ -106,7 +108,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 73] = [
+    pub const ALL: [Icon; 74] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -145,6 +147,7 @@ impl Icon {
         Icon::DocumentMap,
         Icon::Print,
         Icon::Pdf,
+        Icon::Session,
         Icon::Compare,
         Icon::CompareTabs,
         Icon::RemoveDuplicates,
@@ -245,6 +248,7 @@ impl Icon {
             Icon::DocumentMap => "M6 3h12v18H6z M9 7h6 M9 10h4 M6 13h12v4H6z",
             Icon::Print => "M7 9V4h10v5 M7 17H4v-8h16v8h-3 M7 13h10v7H7z",
             Icon::Pdf => "M6 3h8l4 4v14H6z M14 3v4h4 M12 10v7 M9 14l3 3 3-3",
+            Icon::Session => "M3 8h13v12H3z M3 11h13 M8 8V4h13v12h-5 M8 7h13",
             Icon::Compare => "M3 4h7v16H3z M14 4h7v16h-7z M5.5 9h2 M5.5 13h2 M16.5 9h2 M16.5 13h2",
             Icon::Commit => "M3 12h5.5 M15.5 12H21 M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z",
             Icon::CompareTabs => {

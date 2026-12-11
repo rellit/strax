@@ -34,6 +34,7 @@ mod printing;
 mod quick_open;
 mod ribbon_view;
 mod search;
+mod sessions;
 mod settings_dialog;
 mod sftp;
 mod split;

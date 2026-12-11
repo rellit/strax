@@ -96,6 +96,11 @@ impl Folders {
         self.data.join(recovery::FOLDER)
     }
 
+    /// The named sessions (GOAL.md, M31), one file each.
+    pub fn sessions_dir(&self) -> PathBuf {
+        self.data.join("sessions")
+    }
+
     /// Where a running Strax tells a second start how to reach it.
     pub fn instance_file(&self) -> PathBuf {
         self.runtime.as_ref().unwrap_or(&self.data).join("instance")
