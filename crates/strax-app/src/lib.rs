@@ -6,6 +6,7 @@ pub mod byte_editor;
 pub mod compare;
 pub mod dialog_focus;
 pub mod display;
+pub mod document_map;
 pub mod extension_thread;
 pub mod file_tree;
 pub mod find_in_files;

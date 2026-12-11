@@ -277,6 +277,14 @@ impl App {
             UiAction::FoldAll => self.command(id, Command::FoldAll),
             UiAction::SplitView => self.toggle_split(id),
             UiAction::FunctionList => self.open_function_list(id),
+            UiAction::DocumentMap => {
+                let value = if self.settings.document_map {
+                    "false"
+                } else {
+                    "true"
+                };
+                self.set_settings(&[("document_map", Some(value))])
+            }
             UiAction::UnfoldAll => self.command(id, Command::UnfoldAll),
             UiAction::RemoveDuplicateLines => self.command(id, Command::RemoveDuplicateLines),
             UiAction::TrimTrailingWhitespace => self.command(id, Command::TrimTrailingWhitespace),

@@ -256,6 +256,9 @@ impl App {
                 }
             }
         }
+        if !self.settings.document_map {
+            self.forget_map_lines();
+        }
     }
 
     pub(super) fn log(&self, message: &str) {

@@ -13,6 +13,7 @@ mod fold_marks;
 mod geometry;
 mod input;
 mod line_layout;
+mod map;
 mod rows;
 mod shaping;
 
@@ -41,6 +42,7 @@ use self::geometry::Geometry;
 pub use self::geometry::ViewState;
 use self::input::{Drag, Hover};
 use self::line_layout::{LineLayout, Rows, WrapCache};
+pub use self::map::DocumentMap;
 use self::shaping::{Cache, DocumentRevision};
 
 /// How long the caret is shown, then hidden, while it blinks.

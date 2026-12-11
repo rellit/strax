@@ -88,6 +88,7 @@ impl App {
                 | UiAction::Whitespace
                 | UiAction::LineEndingMarks
                 | UiAction::WordWrap
+                | UiAction::DocumentMap
                 | UiAction::ToggleRibbon
                 | UiAction::SaveAll
                 | UiAction::ZoomIn
@@ -117,6 +118,7 @@ impl App {
             }
             UiAction::LineEndingMarks => state.on = settings.show_line_endings,
             UiAction::WordWrap => state.on = settings.word_wrap,
+            UiAction::DocumentMap => state.on = settings.document_map,
             UiAction::ReadOnly => state.on = document.is_some_and(Document::is_read_only),
             UiAction::SplitView => state.on = window.split.is_some(),
             UiAction::Follow => {
@@ -590,6 +592,7 @@ fn is_toggle(action: UiAction) -> bool {
             | UiAction::Whitespace
             | UiAction::LineEndingMarks
             | UiAction::WordWrap
+            | UiAction::DocumentMap
             | UiAction::RecordMacro
             | UiAction::ReadOnly
             | UiAction::Follow

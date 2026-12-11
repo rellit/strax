@@ -48,6 +48,8 @@ pub enum Icon {
     SplitView,
     /// An indented list: the definitions of a file.
     FunctionList,
+    /// A page with a marked part: the document map.
+    DocumentMap,
     Compare,
     /// A commit on a line: the last Git commit.
     Commit,
@@ -100,7 +102,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 70] = [
+    pub const ALL: [Icon; 71] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -136,6 +138,7 @@ impl Icon {
         Icon::UnfoldAll,
         Icon::SplitView,
         Icon::FunctionList,
+        Icon::DocumentMap,
         Icon::Compare,
         Icon::CompareTabs,
         Icon::RemoveDuplicates,
@@ -233,6 +236,7 @@ impl Icon {
             Icon::UnfoldAll => "M4 12h16 M8 7l4-4 4 4 M8 17l4 4 4-4",
             Icon::SplitView => "M4 5h16v14H4z M12 5v14",
             Icon::FunctionList => "M4 6h2 M9 6h11 M8 12h2 M13 12h7 M8 18h2 M13 18h7",
+            Icon::DocumentMap => "M6 3h12v18H6z M9 7h6 M9 10h4 M6 13h12v4H6z",
             Icon::Compare => "M3 4h7v16H3z M14 4h7v16h-7z M5.5 9h2 M5.5 13h2 M16.5 9h2 M16.5 13h2",
             Icon::Commit => "M3 12h5.5 M15.5 12H21 M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z",
             Icon::CompareTabs => {

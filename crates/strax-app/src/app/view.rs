@@ -17,7 +17,7 @@ use super::split::Split;
 use super::window_frame;
 use super::workspace::{Content, Tab, Window};
 use super::{App, Message, WindowEvent};
-use crate::editor::{CompletionMarks, Editor};
+use crate::editor::{CompletionMarks, DocumentMap, Editor};
 use crate::focus_area::FocusArea;
 use crate::fonts;
 use crate::search_bar::{self, SearchBar};
@@ -83,10 +83,11 @@ impl App {
             }
             _ => {
                 let editor = Element::from(editor).map(WindowEvent::Editor);
-                match self.other_editor(window, search, interactive, inset, look) {
+                let text = match self.other_editor(window, search, interactive, inset, look) {
                     Some(other) => split_sides(editor, other, window, look),
                     None => editor,
-                }
+                };
+                self.with_map(window, text)
             }
         };
         // While the file tree or find in files has the keyboard, the text
@@ -294,6 +295,30 @@ impl App {
             .find(search.and_then(SearchBar::find_marks))
             .top_inset(inset);
         Some(Element::from(editor).map(WindowEvent::OtherEditor))
+    }
+}
+
+impl App {
+    /// The text area with the document map at its right edge, when it is
+    /// turned on and the active tab shows text (GOAL.md, M30). With the
+    /// split view it shows the side with the keyboard; it stays at the
+    /// window's edge so the sides keep their widths when the keyboard
+    /// moves.
+    fn with_map<'a>(
+        &'a self,
+        window: &'a Window,
+        text: Element<'a, WindowEvent>,
+    ) -> Element<'a, WindowEvent> {
+        let shown = window.tabs.active_id().and_then(|id| {
+            let tab = window.tabs.get(id)?;
+            Some((id, tab, tab.document()?))
+        });
+        let Some((id, tab, document)) = shown.filter(|_| self.settings.document_map) else {
+            return text;
+        };
+        let map = DocumentMap::new(id, document, &tab.view, &self.theme, WindowEvent::MapLines)
+            .highlights(tab.syntax.highlights.as_ref());
+        row![text, map].into()
     }
 }
 

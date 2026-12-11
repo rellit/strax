@@ -50,6 +50,7 @@ mod window_icon;
 mod workspace;
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -247,6 +248,7 @@ impl Message {
                     _,
                     WindowEvent::Editor(EditorEvent::VisibleLines(_))
                         | WindowEvent::OtherEditor(EditorEvent::VisibleLines(_))
+                        | WindowEvent::MapLines(..)
                         | WindowEvent::Hex(HexEvent::View(_))
                         | WindowEvent::Search(SearchEvent::Counted(_))
                         | WindowEvent::Compare(
@@ -265,6 +267,8 @@ pub enum WindowEvent {
     Editor(EditorEvent),
     /// The side of the split view without the keyboard (GOAL.md, M29).
     OtherEditor(EditorEvent),
+    /// The lines the document map shows (GOAL.md, M30).
+    MapLines(TabId, Range<usize>),
     SelectTab(TabId),
     CloseTab(TabId),
     Answer(Answer),
@@ -673,6 +677,7 @@ impl App {
             WindowEvent::OtherEditor(EditorEvent::VisibleLines(lines)) => {
                 self.on_other_lines(id, lines)
             }
+            WindowEvent::MapLines(tab, lines) => self.on_map_lines(id, tab, lines),
             WindowEvent::Search(event) => self.on_search_event(id, event),
             WindowEvent::SelectTab(tab) => {
                 self.dismiss(id);

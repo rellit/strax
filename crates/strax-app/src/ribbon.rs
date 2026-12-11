@@ -138,6 +138,7 @@ pub enum UiAction {
     UnfoldAll,
     SplitView,
     FunctionList,
+    DocumentMap,
     ToggleBlockComment,
     // Tools
     CompareWithFile,
@@ -754,14 +755,24 @@ const LANGUAGE: &[Group] = &[
     },
     Group {
         name: "Overview",
-        items: &[small(
-            UiAction::FunctionList,
-            "Function list",
-            Icon::FunctionList,
-            "D",
-            Some(Shortcut::command("R")),
-            "Lists the functions, classes and other definitions of the file, in Markdown its headings; type to narrow the list, Enter jumps there.",
-        )],
+        items: &[
+            small(
+                UiAction::FunctionList,
+                "Function list",
+                Icon::FunctionList,
+                "D",
+                Some(Shortcut::command("R")),
+                "Lists the functions, classes and other definitions of the file, in Markdown its headings; type to narrow the list, Enter jumps there.",
+            ),
+            small(
+                UiAction::DocumentMap,
+                "Document map",
+                Icon::DocumentMap,
+                "M",
+                None,
+                "Shows the whole file small at the right edge of the text, the visible part marked; click or drag there to scroll.",
+            ),
+        ],
     },
 ];
 

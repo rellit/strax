@@ -33,6 +33,8 @@ pub struct TabSyntax {
     visible: Range<usize>,
     /// The lines a second view of the tab shows (GOAL.md, M29).
     also: Option<Range<usize>>,
+    /// The lines the document map shows (M30); they get colours too.
+    map: Option<Range<usize>>,
     /// The latest spans; the editor draws them, mapped to newer text.
     pub highlights: Option<Highlights>,
     /// The thread said the document gets no syntax tree: no grammar for
@@ -41,6 +43,15 @@ pub struct TabSyntax {
 }
 
 impl TabSyntax {
+    /// The lines to colour at the place the editor shows: its lines and
+    /// those of the document map beside it.
+    fn shown(&self) -> Range<usize> {
+        match &self.map {
+            Some(map) => self.visible.start.min(map.start)..self.visible.end.max(map.end),
+            None => self.visible.clone(),
+        }
+    }
+
     /// Whether the document has no syntax tree and will get none until its
     /// language or text changes.
     pub fn is_plain(&self) -> bool {
@@ -126,15 +137,57 @@ impl App {
         else {
             return Task::none();
         };
-        tab.syntax.visible = lines.clone();
+        tab.syntax.visible = lines;
         if let (Some(key), Some(thread)) = (tab.syntax.key, thread) {
             thread.send(Request::Show {
                 key,
-                lines,
+                lines: tab.syntax.shown(),
                 also: tab.syntax.also.clone(),
             });
         }
         Task::none()
+    }
+
+    /// The document map beside tab `tab` of window `id` shows `lines`.
+    pub(super) fn on_map_lines(
+        &mut self,
+        id: window::Id,
+        tab: TabId,
+        lines: Range<usize>,
+    ) -> Task<Message> {
+        let thread = self.syntax.thread.as_ref();
+        let Some(tab) = self
+            .windows
+            .iter_mut()
+            .find(|(window, _)| *window == id)
+            .and_then(|(_, window)| window.tabs.get_mut(tab))
+        else {
+            return Task::none();
+        };
+        if tab.syntax.map.as_ref() == Some(&lines) {
+            return Task::none();
+        }
+        tab.syntax.map = Some(lines);
+        if let (Some(key), Some(thread)) = (tab.syntax.key, thread) {
+            thread.send(Request::Show {
+                key,
+                lines: tab.syntax.shown(),
+                also: tab.syntax.also.clone(),
+            });
+        }
+        Task::none()
+    }
+
+    /// The document map is off: only the editors' lines get colours
+    /// again, from their next report on.
+    pub(super) fn forget_map_lines(&mut self) {
+        for (_, window) in self.windows.iter_mut() {
+            for (_, tab) in window.tabs.iter_mut() {
+                if tab.syntax.map.take().is_some() {
+                    tab.view.forget_visible();
+                }
+            }
+        }
     }
 
     /// The second view shows `lines` of the active tab `tab` at another
@@ -161,7 +214,7 @@ impl App {
         if let (Some(key), Some(thread)) = (tab.syntax.key, thread) {
             thread.send(Request::Show {
                 key,
-                lines: tab.syntax.visible.clone(),
+                lines: tab.syntax.shown(),
                 also: lines,
             });
         }

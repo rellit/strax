@@ -1449,6 +1449,11 @@ fn editor_options(settings: &Settings) -> Vec<Line<'static>> {
             hint: Some("Long lines wrap at the width of the window, at spaces."),
             controls: vec![switch("word_wrap", settings.word_wrap)],
         },
+        Line::Setting {
+            name: "Document map",
+            hint: Some("The whole file small at the right edge of the text."),
+            controls: vec![switch("document_map", settings.document_map)],
+        },
         Line::Gap(4.0),
         Line::Heading("Typing"),
         Line::Setting {
@@ -1696,9 +1701,9 @@ mod tests {
         let settings = Settings::default();
         let counts = Section::ALL.map(|section| controls(&dialog(section), &settings));
         // Appearance: customize, own themes, tabs, font, font size, zoom
-        // step, more themes, add theme file; Editor: ten settings; Start
-        // and system: five.
-        assert_eq!(counts, [8, 10, 5]);
+        // step, more themes, add theme file; Editor: eleven settings;
+        // Start and system: five.
+        assert_eq!(counts, [8, 11, 5]);
     }
 
     #[test]
