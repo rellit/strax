@@ -425,6 +425,24 @@ fn f7_goes_to_the_next_difference_and_shift_f7_to_the_previous_one() {
 }
 
 #[test]
+fn ctrl_space_asks_for_completions_and_space_alone_types() {
+    let space = |control: bool| KeyPress {
+        named: Some(NamedKey::Space),
+        text: Some(" "),
+        modifiers: strax_app::keymap::Modifiers {
+            control,
+            ..Default::default()
+        },
+        ..KeyPress::default()
+    };
+    assert_eq!(action(&space(true), PAGE), Some(Action::Complete));
+    assert_eq!(
+        action(&space(false), PAGE),
+        Some(Action::Edit(Command::InsertText(" ".into())))
+    );
+}
+
+#[test]
 fn ctrl_f2_toggles_a_bookmark_and_f2_and_shift_f2_go_between_bookmarks() {
     assert_eq!(
         action(&command(named(NamedKey::F2)), PAGE),

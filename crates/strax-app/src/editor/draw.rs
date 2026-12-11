@@ -18,7 +18,7 @@ use strax_core::{CursorShape, Document, LineChange, LineChangeKind, Selection};
 use super::geometry::Geometry;
 use super::input::Hover;
 use super::shaping::{Cache, LineSource, ShapedLine};
-use super::{Editor, State};
+use super::{CompletionMarks, Editor, State};
 use crate::theme::{EditorTheme, color};
 
 /// Tooltip text, logical pixels; it does not zoom with the editor text.
@@ -34,6 +34,12 @@ const CHANGE_MARK_OFFSET: f32 = 7.0;
 const CHANGE_MARK_WIDTH: f32 = 3.0;
 const CHANGE_DASH: f32 = 3.0;
 const CHANGE_GAP: f32 = 2.0;
+/// The completion list: rows shown at most, row height, the room around
+/// the rows and left and right of the words.
+const COMPLETION_ROWS: usize = 8;
+const COMPLETION_ROW: f32 = 26.0;
+const COMPLETION_INSET: f32 = 4.0;
+const COMPLETION_PADDING: f32 = 8.0;
 /// The dot of a bookmarked line: how far from the left edge and how wide,
 /// in the padding left of the line numbers (16 px).
 const BOOKMARK_OFFSET: f32 = 3.0;
@@ -155,6 +161,91 @@ impl Editor<'_> {
         if let Some(hover) = state.hover.as_ref().filter(|hover| hover.shown(now)) {
             self.draw_tooltip(renderer, &frame, hover);
         }
+        if let Some(list) = self.completion {
+            self.draw_completion(renderer, &frame, list);
+        }
+    }
+
+    /// The words offered for the word at the primary cursor, below it
+    /// (above it at the bottom of the editor), the chosen one marked.
+    fn draw_completion(
+        &self,
+        renderer: &mut iced::Renderer,
+        frame: &Frame<'_>,
+        list: CompletionMarks<'_>,
+    ) {
+        let head = frame.document.selections().primary().head;
+        let (line, column) = frame.document.char_to_line_col(head);
+        let Some((x, _)) = frame.cell(line, column.saturating_sub(list.prefix_len)) else {
+            return;
+        };
+        let ui = &self.theme.source.ui;
+        // Measured only; see `draw_tooltip`.
+        let widest = list
+            .words
+            .iter()
+            .map(|word| Paragraph::with_text(tooltip_text(word.as_str(), self.theme)).min_bounds())
+            .fold(0.0_f32, |widest, size| widest.max(size.width));
+        let first = list.selected.saturating_sub(COMPLETION_ROWS - 1);
+        let shown = &list.words[first..list.words.len().min(first + COMPLETION_ROWS)];
+        let bounds = frame.geometry.bounds;
+        let line_top = frame.geometry.line_top(line, frame.scroll_y);
+        let mut area = Rectangle {
+            x: x - COMPLETION_PADDING - COMPLETION_INSET,
+            y: line_top + frame.geometry.line_height + 2.0,
+            width: widest + 2.0 * (COMPLETION_PADDING + COMPLETION_INSET),
+            height: shown.len() as f32 * COMPLETION_ROW + 2.0 * COMPLETION_INSET,
+        };
+        if area.y + area.height > bounds.y + bounds.height {
+            area.y = line_top - 2.0 - area.height;
+        }
+        area.x = area
+            .x
+            .min(bounds.x + bounds.width - area.width - 4.0)
+            .max(bounds.x);
+        let shadow = self.shadow;
+        renderer.with_layer(bounds, |renderer| {
+            let card = Quad {
+                bounds: area,
+                border: Border::default()
+                    .rounded(6)
+                    .width(1)
+                    .color(color(ui.border)),
+                shadow,
+                ..Quad::default()
+            };
+            renderer.fill_quad(card, color(ui.chrome));
+            for (index, word) in shown.iter().enumerate() {
+                let row = Rectangle {
+                    x: area.x + COMPLETION_INSET,
+                    y: area.y + COMPLETION_INSET + index as f32 * COMPLETION_ROW,
+                    width: area.width - 2.0 * COMPLETION_INSET,
+                    height: COMPLETION_ROW,
+                };
+                if first + index == list.selected {
+                    quad(
+                        renderer,
+                        row,
+                        color(ui.accent_soft),
+                        Border::default().rounded(4),
+                    );
+                }
+                let text = tooltip_text(word.clone(), self.theme);
+                let height = TOOLTIP_SIZE * 1.3;
+                renderer.fill_text(
+                    text::Text {
+                        bounds: Size::new(widest, height),
+                        ..text
+                    },
+                    Point::new(
+                        row.x + COMPLETION_PADDING,
+                        row.y + (COMPLETION_ROW - height) / 2.0,
+                    ),
+                    color(ui.text),
+                    area,
+                );
+            }
+        });
     }
 
     /// The name and code point of the character under the mouse, below it

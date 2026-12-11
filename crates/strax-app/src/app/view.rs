@@ -16,7 +16,7 @@ use super::look::{self, Look};
 use super::window_frame;
 use super::workspace::{Content, Tab};
 use super::{App, Message, WindowEvent};
-use crate::editor::Editor;
+use crate::editor::{CompletionMarks, Editor};
 use crate::focus_area::FocusArea;
 use crate::fonts;
 use crate::search_bar::{self, SearchBar};
@@ -61,6 +61,11 @@ impl App {
             .find(search.and_then(SearchBar::find_marks))
             .highlights(active.and_then(|tab| tab.syntax.highlights.as_ref()))
             .line_changes(active.map_or(&[], |tab| tab.git.changes()))
+            .completion(self.completion(id).map(|list| CompletionMarks {
+                words: &list.words,
+                selected: list.selected,
+                prefix_len: list.prefix_len,
+            }))
             .top_inset(inset);
         let others = active
             .and_then(|tab| tab.notice.as_deref())

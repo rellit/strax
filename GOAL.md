@@ -247,7 +247,7 @@ Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles
 
 ### M26 – Wortvervollständigung
 
-- [ ] Vorschläge aus den Wörtern des Dokuments (keine KI, kein Sprachserver), nach drei Buchstaben oder mit Strg+Leertaste; Pfeile wählen, Enter oder Tab übernehmen, Esc schließt. Abschaltbar.
+- [x] Vorschläge aus den Wörtern des Dokuments (keine KI, kein Sprachserver), nach drei Buchstaben oder mit Strg+Leertaste; Pfeile wählen, Enter oder Tab übernehmen, Esc schließt. Abschaltbar.
 
 ### M27 – Zeilenumbruch
 
@@ -294,6 +294,8 @@ Auftrag von Tim (11. Dezember 2026) nach einem Vergleich mit Notepad++: „alles
 **M24 (11. Dezember 2026):** Kern: `Document::reload` ersetzt nur den Teil, der sich unterscheidet (gemeinsamer Anfang und gemeinsames Ende), als ein Schritt, und zählt als gespeichert; `append_from_disk` und `TailDecoder` (encoding_rs, hält geteilte Zeichen zurück) für das Folgen (11 Tests in `tests/reload.rs`). App: `app/file_watch.rs` mit `DiskStamp` (Zeit und Länge), einem notify-Beobachter auf den Ordnern der offenen Dateien ab dem ersten Bild, Neuladen, Rückfrage `ChangedOnDisk`, Hinweis bei gelöschter Datei, `Follow` (5 Tests: Stempel, Neuladen, Anhängen mit Mehrbyte-Zeichen, gekürzte Datei, Schreibschutz danach); Speichern fragt bei fremder Änderung (`OverwriteChanged`). Menü › Follow file, Feld „Following“ in der Statusleiste.
 
 **M25 (11. Dezember 2026):** Kern: `bookmarks.rs` mit Zeilenmenge im Dokument, die `splice` nachführt (nur wenn es Lesezeichen gibt und sich die Zeilenzahl oder ein Bereich über Zeilen ändert; Tippen in einer Zeile kostet nichts), Befehle zum Setzen, Springen, Markieren der Trefferzeilen, Umkehren, Entfernen und Löschen der markierten oder anderen Zeilen; Sitzung `bookmarks = [...]` (19 Tests in `tests/bookmarks.rs`, Sitzungs-Rundlauf). App: Strg+F2/F2/Umschalt+F2 im Keymap (Test in `tests/keys.rs`), Punkt am Rand, Klick am Rand, Auswahl Start › Suchen › Lesezeichen.
+
+**M26 (11. Dezember 2026):** Kern: `completion.rs` mit `Document::word_completion` (Wörter mit dem getippten Anfang, ohne Rücksicht auf Groß- und Kleinschreibung, von der Cursorzeile nach außen, höchstens 12 und 200 000 gelesene Zeichen) und `Command::CompleteWord` (11 Tests in `tests/completion.rs`), Einstellung `word_completion`. App: `app/completion.rs` (Liste je Tab, gilt nur für die Revision, für die sie gemacht wurde), Strg+Leertaste im Keymap (Test in `tests/keys.rs`), Liste im Editor unter dem Cursor.
 
 ## Blocker
 

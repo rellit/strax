@@ -23,6 +23,8 @@ pub enum NamedKey {
     PageUp,
     PageDown,
     Escape,
+    /// The space bar; without Ctrl it types a space.
+    Space,
     F2,
     F3,
     F7,
@@ -99,6 +101,9 @@ pub enum Action {
     Replace,
     /// Ctrl+G: the search bar asking for a line number.
     GoToLine,
+    /// Ctrl+Space: the words of the text that complete the word at the
+    /// cursor.
+    Complete,
     /// F3: the next match of the search text.
     FindNext,
     /// Shift+F3: the previous match.
@@ -142,8 +147,14 @@ pub fn action(press: &KeyPress<'_>, page_lines: usize) -> Option<Action> {
         return Some(Action::Edit(command));
     }
 
-    if let Some(key) = press.named {
-        return named(key, modifiers, page_lines);
+    match press.named {
+        // Ctrl+Space also on macOS, where Cmd+Space opens Spotlight.
+        Some(NamedKey::Space) if modifiers.control && !modifiers.alt && !modifiers.shift => {
+            return Some(Action::Complete);
+        }
+        // Space types as text.
+        Some(NamedKey::Space) | None => {}
+        Some(key) => return named(key, modifiers, page_lines),
     }
 
     // With Ctrl (Cmd) a key is a shortcut, never text. AltGr reports Ctrl+Alt
@@ -367,6 +378,8 @@ fn named(key: NamedKey, modifiers: Modifiers, page_lines: usize) -> Option<Actio
         NamedKey::Backspace => return Some(Action::Edit(Command::Backspace)),
         NamedKey::Delete => return Some(Action::Edit(Command::Delete)),
         NamedKey::Escape => return Some(Action::Edit(Command::SingleCursor)),
+        // `action` types it; other callers have no use for it.
+        NamedKey::Space => return None,
         NamedKey::F2 if jump => return Some(Action::Edit(Command::ToggleBookmark)),
         NamedKey::F2 if modifiers.shift => return Some(Action::Edit(Command::PreviousBookmark)),
         NamedKey::F2 => return Some(Action::Edit(Command::NextBookmark)),

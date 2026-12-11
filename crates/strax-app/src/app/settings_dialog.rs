@@ -1456,6 +1456,11 @@ fn editor_options(settings: &Settings) -> Vec<Line<'static>> {
             hint: Some("In HTML and XML."),
             controls: vec![switch("auto_close_tags", settings.auto_close_tags)],
         },
+        Line::Setting {
+            name: "Complete words",
+            hint: Some("Words of the text, after three letters or with Ctrl+Space."),
+            controls: vec![switch("word_completion", settings.word_completion)],
+        },
         Line::Gap(4.0),
         Line::Heading("Indentation"),
         Line::Setting {
@@ -1686,9 +1691,9 @@ mod tests {
         let settings = Settings::default();
         let counts = Section::ALL.map(|section| controls(&dialog(section), &settings));
         // Appearance: customize, own themes, tabs, font, font size, zoom
-        // step, more themes, add theme file; Editor: eight settings; Start
+        // step, more themes, add theme file; Editor: nine settings; Start
         // and system: five.
-        assert_eq!(counts, [8, 8, 5]);
+        assert_eq!(counts, [8, 9, 5]);
     }
 
     #[test]

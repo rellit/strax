@@ -12,6 +12,7 @@ mod closing;
 mod commands;
 mod compare;
 mod compare_view;
+mod completion;
 mod dialog;
 mod file_tree;
 mod file_watch;
@@ -688,6 +689,9 @@ impl App {
         match action {
             Action::Edit(Command::Tab) if search_has_focus => self.refocus_search(id),
             Action::Edit(command) => {
+                if let Some(task) = self.completion_key(id, &command) {
+                    return task;
+                }
                 if matches!(
                     command,
                     Command::PlaceCursor { .. }
@@ -696,7 +700,9 @@ impl App {
                 ) {
                     self.search_lost_focus(id);
                 }
+                let trigger = completion::Trigger::of(&command);
                 self.edit(id, command);
+                self.follow_completion(id, trigger);
                 Task::none()
             }
             Action::Save => focused.map_or_else(Task::none, |(window, tab)| {
@@ -733,6 +739,10 @@ impl App {
             Action::Find => self.open_search(id, Mode::Find),
             Action::Replace => self.open_search(id, Mode::Replace),
             Action::GoToLine => self.open_search(id, Mode::GoToLine),
+            Action::Complete => {
+                self.open_completion(id);
+                Task::none()
+            }
             Action::FindNext => self.find_from_keys(id, false),
             Action::FindPrevious => self.find_from_keys(id, true),
             Action::Copy => self.copy_to_clipboard(id, false),

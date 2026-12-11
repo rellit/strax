@@ -66,6 +66,17 @@ pub struct FindMarks<'a> {
     pub generation: u64,
 }
 
+/// Words offered to complete the word at the primary cursor, drawn in a
+/// list below it (GOAL.md, M26).
+#[derive(Debug, Clone, Copy)]
+pub struct CompletionMarks<'a> {
+    pub words: &'a [String],
+    pub selected: usize,
+    /// How many characters before the cursor the words complete; the list
+    /// starts where the word does.
+    pub prefix_len: usize,
+}
+
 /// Draws a document, or a notice if there is none, and turns input into actions.
 pub struct Editor<'a> {
     document: Option<&'a Document>,
@@ -95,6 +106,7 @@ pub struct Editor<'a> {
     focused: bool,
     /// Lines changed since the last commit, marked beside the line numbers.
     line_changes: &'a [LineChange],
+    completion: Option<CompletionMarks<'a>>,
 }
 
 impl<'a> Editor<'a> {
@@ -123,6 +135,7 @@ impl<'a> Editor<'a> {
             compare: None,
             focused: true,
             line_changes: &[],
+            completion: None,
         }
     }
 
@@ -204,6 +217,12 @@ impl<'a> Editor<'a> {
     /// focus to it.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// Words to complete the word at the cursor, in a list below it.
+    pub fn completion(mut self, completion: Option<CompletionMarks<'a>>) -> Self {
+        self.completion = completion;
         self
     }
 }

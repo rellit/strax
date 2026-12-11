@@ -14,6 +14,7 @@ use strax_app::tabs::{TabId, TabList};
 use strax_app::terminal::Terminal;
 use strax_app::view_lines::ViewLines;
 
+use super::completion::CompletionList;
 use super::file_watch::{DiskStamp, Follow};
 use strax_core::{Document, EncodingOrigin, TabState, WindowState};
 
@@ -79,6 +80,8 @@ pub struct Tab {
     pub disk: Option<DiskStamp>,
     /// The tab follows its file as it grows (`tail -f`).
     pub follow: Option<Follow>,
+    /// Words offered to complete the word at the cursor (GOAL.md, M26).
+    pub completion: Option<CompletionList>,
 }
 
 /// The terminal of a tab (GOAL.md, M17).
@@ -140,6 +143,7 @@ impl Tab {
             sending: Sending::Idle,
             disk: None,
             follow: None,
+            completion: None,
             restored: state,
         }
     }

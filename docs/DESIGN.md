@@ -370,6 +370,18 @@ Auftrag von Tim (11. Dezember 2026, M24). Nach dem ersten Bild beobachtet Strax 
 
 Auf Xvfb geprüft (11. Dezember 2026): Anhängen von außen ohne Änderungen, Rückfrage mit Änderungen und „Reload“, Folgen mit drei angehängten Zeilen mit `✓`, Tippen während des Folgens.
 
+### Wortvervollständigung
+
+Auftrag von Tim (11. Dezember 2026, M26). Vorschläge kommen nur aus den Wörtern des Texts: keine KI, kein Sprachserver (Nicht-Ziele).
+
+- **Öffnen:** nach drei Buchstaben eines Worts am Wortende (Buchstaben, Ziffern, `_`, auch Umlaute), oder mit Strg+Leertaste ab einem Buchstaben, auf allen Systemen mit Strg (⌘+Leertaste ist auf macOS Spotlight). Abschaltbar mit `word_completion = false` (Einstellungen › Editor › Tippen › Complete words); Strg+Leertaste geht dann weiter.
+- **Vorschläge:** Wörter, die mit den getippten Buchstaben beginnen, Groß- und Kleinschreibung egal, jedes einmal, länger als das Getippte; zuerst die aus der Cursorzeile, dann abwechselnd darüber und darunter. Höchstens 12, gelesen werden höchstens 200 000 Zeichen um den Cursor, so bleibt jede Taste auch in großen Dateien billig.
+- **Liste:** unter dem Cursor (über ihm am unteren Rand), links bündig mit dem Wortanfang; Editorschrift in 13,5 px, Zeilen 26 px, höchstens 8 sichtbar, gewählte Zeile in `ui.accent_soft`, Karte wie der Zeichen-Tooltip (`ui.chrome`, `ui.border`, Radius 6, Schatten).
+- **Tasten:** Pfeil hoch und runter wählen (rundum), Enter oder Tab übernehmen, Esc schließt nur die Liste. Weitere Buchstaben grenzen ein, Rücktaste erweitert; jede andere Änderung an Text oder Cursorn schließt sie.
+- **Übernehmen** ersetzt die getippten Buchstaben an jedem Cursor, an dem sie zum Wort passen, als ein Rückgängig-Schritt.
+
+Nicht im Vergleich und nicht in schreibgeschützten Tabs. Auf Xvfb geprüft (11. Dezember 2026): Liste nach „rep“, Pfeil, Enter, Strg+Leertaste, Esc, Schalter in den Einstellungen.
+
 ### Lesezeichen
 
 Auftrag von Tim (11. Dezember 2026, M25), wie in Notepad++. Ein Lesezeichen markiert eine Zeile; es ist kein Teil des Texts, ändert also weder den Verlauf noch den Speicherstand und geht auch in schreibgeschützten Tabs.
