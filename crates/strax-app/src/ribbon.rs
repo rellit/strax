@@ -72,11 +72,19 @@ impl RibbonTab {
 pub const MENU_KEY_TIP: &str = "F";
 
 /// The tooltip of "All occurrences", which also says how to select a
-/// column: that is a drag, not a command, so it has no button.
+/// column: that is a drag, not a command, so it has no button. On macOS
+/// first, then on the other systems; the catalogs translate both, as a
+/// build only ever shows one.
+pub const ALL_OCCURRENCES_EXPLANATIONS: [&str; 2] = [
+    "Puts a cursor on every place with the same text. For a column, drag with Shift+Option held or with the middle mouse button.",
+    "Puts a cursor on every place with the same text. For a column, drag with Shift+Alt held or with the middle mouse button.",
+];
+
+/// The explanation of [`ALL_OCCURRENCES_EXPLANATIONS`] for this system.
 const ALL_OCCURRENCES_EXPLANATION: &str = if cfg!(target_os = "macos") {
-    "Puts a cursor on every place with the same text. For a column, drag with Shift+Option held or with the middle mouse button."
+    ALL_OCCURRENCES_EXPLANATIONS[0]
 } else {
-    "Puts a cursor on every place with the same text. For a column, drag with Shift+Alt held or with the middle mouse button."
+    ALL_OCCURRENCES_EXPLANATIONS[1]
 };
 
 /// What a button of the ribbon, an entry of the menu or a field of the

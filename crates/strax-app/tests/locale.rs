@@ -10,7 +10,7 @@ use strax_app::locale::{
     GERMAN, GERMAN_KEYS, InterfaceLanguage, fill, language_of_locale, placeholders,
     set_interface_language, tr, translation, trf,
 };
-use strax_app::ribbon::{RibbonTab, Shortcut, menu_items};
+use strax_app::ribbon::{ALL_OCCURRENCES_EXPLANATIONS, RibbonTab, Shortcut, menu_items};
 
 /// Every text the code hands to `tr` or `trf`, read from the sources.
 fn translated_in_sources() -> BTreeSet<String> {
@@ -100,6 +100,8 @@ fn texts_of_the_menus() -> BTreeSet<String> {
         texts.insert(item.label.to_string());
         texts.insert(item.explanation.to_string());
     }
+    // Both systems' texts, whichever this build shows.
+    texts.extend(ALL_OCCURRENCES_EXPLANATIONS.map(String::from));
     texts
 }
 

@@ -681,6 +681,10 @@ pub const GERMAN: &[(&str, &str)] = &[
         "Puts a cursor on every place with the same text. For a column, drag with Shift+Alt held or with the middle mouse button.",
         "Setzt einen Cursor an jede Stelle mit demselben Text. Für eine Spalte mit gedrückter Umschalt+Alt-Taste oder mit der mittleren Maustaste ziehen.",
     ),
+    (
+        "Puts a cursor on every place with the same text. For a column, drag with Shift+Option held or with the middle mouse button.",
+        "Setzt einen Cursor an jede Stelle mit demselben Text. Für eine Spalte mit gedrückter Umschalt- und Wahltaste oder mit der mittleren Maustaste ziehen.",
+    ),
     ("Quick open …", "Schnell öffnen …"),
     ("Quiet text", "Leiser Text"),
     ("Read the file again as", "Datei neu lesen als"),
