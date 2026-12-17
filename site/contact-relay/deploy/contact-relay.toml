@@ -66,8 +66,8 @@ security = "none"
 # user = "someone@example.org"
 
 # The form on each site posts to /api/contact/ on its own host (see
-# apache-contact-relay.conf); strax-edit.dev, on GitHub Pages, posts to
-# rellit.de. The sender is an address of the site's own domain.
+# apache-contact-relay.conf); strax-edit.dev and franko-mail.org, on GitHub
+# Pages, post to rellit.de. The sender is an address of the site's own domain.
 [[site]]
 name = "timhaller.de"
 origins = ["https://timhaller.de", "https://www.timhaller.de"]
@@ -92,3 +92,10 @@ origins = [
 from = "Kontaktformular Strax <contactform@strax-edit.dev>"
 to = "rellit <info@rellit.de>"
 subject_prefix = "[Strax]"
+
+[[site]]
+name = "franko-mail.org"
+origins = ["https://franko-mail.org", "https://www.franko-mail.org"]
+from = "Kontaktformular Franko <contactform@franko-mail.org>"
+to = "rellit <info@rellit.de>"
+subject_prefix = "[Franko]"

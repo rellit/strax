@@ -1,6 +1,6 @@
 # Kontaktformular
 
-Das Impressum braucht neben der E-Mail-Adresse eine zweite elektronische Kontaktmöglichkeit. Dafür haben drei Seiten ein Kontaktformular: strax-edit.dev (`/contact/`, deutsch `/de/kontakt/`), timhaller.de und rellit.de. GitHub Pages kann keine Formulare annehmen, und auch die beiden anderen Seiten sind statisch. Dahinter läuft deshalb ein kleiner Dienst auf Tims Server (server1.timhaller.de, dort liegen timhaller.de und rellit.de): das Kontakt-Relay in `site/contact-relay/`. Es prüft den Spamschutz und die Grenzen und stellt die Nachricht zu. Es speichert nichts.
+Das Impressum braucht neben der E-Mail-Adresse eine zweite elektronische Kontaktmöglichkeit. Dafür haben vier Seiten ein Kontaktformular: strax-edit.dev (`/contact/`, deutsch `/de/kontakt/`), franko-mail.org (`/kontakt/`, englisch `/en/kontakt/`, Repository rellit/franko), timhaller.de und rellit.de. GitHub Pages kann keine Formulare annehmen, und auch die beiden anderen Seiten sind statisch. Dahinter läuft deshalb ein kleiner Dienst auf Tims Server (server1.timhaller.de, dort liegen timhaller.de und rellit.de): das Kontakt-Relay in `site/contact-relay/`. Es prüft den Spamschutz und die Grenzen und stellt die Nachricht zu. Es speichert nichts.
 
 Das Relay ist ein eigenes Cargo-Projekt, kein Mitglied des Strax-Workspace, und hat mit dem Editor nichts zu tun. Die Rechtstexte stehen auf jeder Seite unter Impressum und Datenschutz.
 
@@ -9,6 +9,7 @@ Das Relay ist ein eigenes Cargo-Projekt, kein Mitglied des Strax-Workspace, und 
 | timhaller.de | `https://timhaller.de/api/contact` (eigene Domain) | contactform@timhaller.de | mail@timhaller.de |
 | rellit.de | `https://rellit.de/api/contact` (eigene Domain) | contactform@rellit.de | info@rellit.de |
 | strax-edit.dev | `https://rellit.de/api/contact` (fremde Domain, CORS) | contactform@strax-edit.dev | info@rellit.de |
+| franko-mail.org | `https://rellit.de/api/contact` (fremde Domain, CORS) | contactform@franko-mail.org | info@rellit.de |
 
 rellit.de ist auf dem Server eine Alias-Domain von timhaller.de; alle Nachrichten landen im Postfach mail@timhaller.de. Sie verlassen den Server nie. Die Seiten nennen neben dem Formular die E-Mail-Adresse aus der Tabelle; dass das Formular intern als Mail zustellt, schreiben sie nicht dazu.
 
@@ -71,7 +72,7 @@ ALTCHA ist der Spamschutz. Die Grenzen begrenzen nur, was ein Netz oder eine Flu
 | Aufgaben aller Absender | 300 je Minute | eine Aufgabe kostet eine Schlüsselableitung (1000 Iterationen); so bleibt eine Flut aus vielen Netzen bei einem Bruchteil eines Kerns |
 | Nachrichten aller Absender | 1000 je Tag | eine verteilte Spamwelle kann das Postfach nicht fluten |
 
-Ein Absender ist eine IPv4-Adresse oder ein IPv6-/64-Netz, gespeichert nur als HMAC mit einem zufälligen Schlüssel je Prozess und nur im Speicher. Alle Grenzen gelten für alle drei Seiten gemeinsam. Alle zehn Minuten fallen Absender weg, deren Ereignisse aus allen Fenstern heraus sind.
+Ein Absender ist eine IPv4-Adresse oder ein IPv6-/64-Netz, gespeichert nur als HMAC mit einem zufälligen Schlüssel je Prozess und nur im Speicher. Alle Grenzen gelten für alle vier Seiten gemeinsam. Alle zehn Minuten fallen Absender weg, deren Ereignisse aus allen Fenstern heraus sind.
 
 Hinter Apache kommt jede Anfrage von `127.0.0.1`. Mit `trust_forwarded_for = true` nimmt das Relay dann den letzten Eintrag aus `X-Forwarded-For`, den Apache selbst anhängt; Einträge davor kann der Browser fälschen und zählen nicht. Kommt eine Anfrage nicht von Loopback, gilt ihre eigene Adresse.
 
@@ -103,18 +104,22 @@ Server: server1.timhaller.de, Ubuntu 24.04, ISPConfig 3.3, Apache 2.4 mit `proxy
    curl https://rellit.de/api/contact/health           # ok
    curl -H 'Origin: https://strax-edit.dev' -D - -o /dev/null https://rellit.de/api/contact/challenge
                                                        # 200, access-control-allow-origin
+   curl -H 'Origin: https://franko-mail.org' -D - -o /dev/null https://rellit.de/api/contact/challenge
+                                                       # ebenso
    ```
 
    Am 6. Dezember 2026 kamen zwei Testnachrichten (von strax-edit.dev über rellit.de und von timhaller.de) laut `/var/log/mail.log` im Posteingang von mail@timhaller.de an, nicht im Spam-Ordner.
 
 ### Weitere Seiten
 
-Das Relay kann Formulare weiterer Seiten annehmen: je Seite ein `[[site]]`-Block mit eigenen `origins`, Absender, Empfänger und Betreff-Präfix. Liegt die Seite auf demselben Server, bekommt sie den Apache-Block in ihre Apache-Direktiven und schickt an ihre eigene Domain; sonst schickt sie an rellit.de wie strax-edit.dev. `https://rellit.github.io` steht für Strax drin, solange die Seite auch dort erreichbar ist.
+Das Relay kann Formulare weiterer Seiten annehmen: je Seite ein `[[site]]`-Block mit eigenen `origins`, Absender, Empfänger und Betreff-Präfix. Liegt die Seite auf demselben Server, bekommt sie den Apache-Block in ihre Apache-Direktiven und schickt an ihre eigene Domain; sonst schickt sie an rellit.de wie strax-edit.dev und franko-mail.org. `https://rellit.github.io` steht für Strax drin, solange die Seite auch dort erreichbar ist.
+
+franko-mail.org kam am 17. Dezember 2026 dazu: nur der `[[site]]`-Block und `systemctl restart contact-relay`, dazu die neue Beschreibung der Unit und `systemctl daemon-reload`. Einen Apache-Block braucht die Seite nicht, sie liegt wie Strax bei GitHub Pages. Die Dateien von vorher: `/etc/contact-relay/contact-relay.toml.before-franko`, `/root/contact-relay.service.before-franko`.
 
 ### Pflege
 
 - **Logs:** `journalctl -u contact-relay`. Das Relay schreibt keine IP-Adressen und keine Inhalte, nur „forwarded a message for …“, Fehler des Mailservers und „daily limit for all senders reached“. Die Zustellung steht in `/var/log/mail.log` (Absender `contactform@…`).
-- **Grenzen und Aufwand:** in `/etc/contact-relay/contact-relay.toml`, danach `systemctl restart contact-relay`. Ändern sich die Grenzen grundsätzlich, die Datenschutzerklärungen der drei Seiten prüfen; Zahlen nennen sie bewusst nicht.
+- **Grenzen und Aufwand:** in `/etc/contact-relay/contact-relay.toml`, danach `systemctl restart contact-relay`. Ändern sich die Grenzen grundsätzlich, die Datenschutzerklärungen der vier Seiten prüfen; Zahlen nennen sie bewusst nicht.
 - **Updates:** neues Programm installieren und den Dienst neu starten. Offene Aufgaben werden dabei ungültig; wer gerade absendet, sieht „The spam check did not pass“ und schickt noch einmal.
 - **Abhängigkeiten:** `docs/DEPENDENCIES.md`, Abschnitt „Kontakt-Relay“. Die CI prüft Lizenzen und Sicherheitsmeldungen (`.github/workflows/contact-relay.yml`).
 - **Logfiles von Apache:** ISPConfig hebt sie für timhaller.de und rellit.de 10 Tage auf (Feld `log_retention`); so steht es in den Datenschutzerklärungen.

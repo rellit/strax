@@ -509,6 +509,6 @@ mod tests {
                 ..
             }
         ));
-        assert_eq!(settings.sites.len(), 3);
+        assert_eq!(settings.sites.len(), 4);
     }
 }

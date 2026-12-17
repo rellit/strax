@@ -2,7 +2,7 @@
 # Installed as /etc/systemd/system/contact-relay.service; setup: docs/KONTAKT.md.
 
 [Unit]
-Description=Contact form relay for timhaller.de, rellit.de and strax-edit.dev
+Description=Contact form relay for timhaller.de, rellit.de, strax-edit.dev and franko-mail.org
 After=network-online.target
 Wants=network-online.target
 
