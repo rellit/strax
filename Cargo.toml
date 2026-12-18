@@ -187,9 +187,16 @@ winch-codegen.opt-level = "s"
 notify.opt-level = "s"
 regex-syntax.opt-level = "s"
 
+[profile.dev]
+# Line tables only for Strax's own crates: backtraces still name file and
+# line, a debugger shows no variables. Keeps the many test binaries small;
+# see docs/DEPENDENCIES.md.
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 # Dependencies optimised even in debug builds, so the editor stays usable while developing.
 opt-level = 2
-# Line tables only: backtraces still name file and line, but test binaries are
-# a fifth of the size; measured in docs/DEPENDENCIES.md.
-debug = "line-tables-only"
+# No debug information for dependencies: backtraces name their functions but
+# not file and line; test binaries are under a quarter of the size; measured
+# in docs/DEPENDENCIES.md.
+debug = false

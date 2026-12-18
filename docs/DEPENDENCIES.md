@@ -243,14 +243,28 @@ Die Startzeit (`cargo xtask bench-startup --renderer software --runs 20 --no-bui
 
 ## Debug- und Test-Profil
 
-Abhängigkeiten werden auch im Debug-Build mit `opt-level = 2` übersetzt, damit der Editor beim Entwickeln flüssig bleibt, und nur mit Zeilentabellen als Debug-Information (`debug = "line-tables-only"` für `[profile.dev.package."*"]`; das Test-Profil erbt das). Backtraces nennen auch in Abhängigkeiten weiter Datei und Zeile; Variablen von Abhängigkeiten zeigt ein Debugger nicht mehr. Die eigenen Crates behalten die volle Debug-Information.
+Abhängigkeiten werden auch im Debug-Build mit `opt-level = 2` übersetzt, damit der Editor beim Entwickeln flüssig bleibt, und ohne Debug-Information (`debug = false` für `[profile.dev.package."*"]`). Die eigenen Crates haben nur Zeilentabellen (`debug = "line-tables-only"` für `[profile.dev]`). Das Test-Profil erbt beides. Backtraces nennen in den eigenen Crates weiter Datei und Zeile, in Abhängigkeiten nur noch die Funktion; Variablen zeigt ein Debugger nicht mehr.
 
-Gemessen am 3. Dezember 2026 unter Linux (x86_64), Rust 1.100.1, am Test-Binary der Unit-Tests von strax-core (`cargo test -p strax-core --lib --no-run`, Branch `wasm-grammars`; es enthält wasmtime samt Cranelift und als Dev-Abhängigkeiten die 20 Grammatik-Crates):
+So eingestellt seit dem 18. Dezember 2026. Vom 3. bis 18. Dezember hatten die Abhängigkeiten Zeilentabellen und die eigenen Crates die volle Debug-Information, davor alles die volle. Anlass für den zweiten Schritt: Cargo vereinigt die Features der Abhängigkeiten nur über die Pakete, die ein Befehl auswählt. Jede andere Auswahl (`cargo test -p strax-core`, `cargo test -p strax-app`, `cargo test --workspace`, Clippy) ergibt bei manchen Abhängigkeiten andere Features, und Cargo baut alles darüber in neue Ordner, bis hinauf zu den Testprogrammen; alte Kopien löscht es nie. In einem Projekt mit demselben Grafikstapel wuchs `target/debug` so in vier Tagen auf 268 GB, ein einzelnes Testprogramm war dort 1,2 GB groß, davon etwa 950 MB Debug-Information. Darum außerdem immer mit `--workspace` bauen und testen, ein einzelnes Testprogramm mit `cargo test --workspace --test …`. Wird `target/` trotzdem groß, leert `cargo clean --profile dev` nur den Debug-Teil.
+
+Gemessen am 3. Dezember 2026 unter Linux (x86_64), Rust 1.100.1, am Test-Binary der Unit-Tests von strax-core (`cargo test -p strax-core --lib --no-run`, Branch `wasm-grammars`; es enthält wasmtime samt Cranelift und als Dev-Abhängigkeiten die 20 Grammatik-Crates), die eigenen Crates mit voller Debug-Information:
 
 | Debug-Information der Abhängigkeiten | Größe (Bytes) |
 | --- | ---: |
 | voll (Cargo-Standard) | 329 866 088 |
-| nur Zeilentabellen (eingestellt) | 138 142 824 (−58 %) |
-| keine (`debug = false`, zum Vergleich) | 74 816 152 (−77 %) |
+| nur Zeilentabellen (bis 18. Dezember eingestellt) | 138 142 824 (−58 %) |
+| keine (`debug = false`, seit 18. Dezember eingestellt) | 74 816 152 (−77 %) |
 
-Von den 138 MB sind 77 MB Debug-Information (vor allem aus strax-core selbst und dem Code, den es aus Abhängigkeiten erzeugt), 36 MB Konstanten (vor allem die Parse-Tabellen der gelinkten Grammatik-Crates) und 13 MB Code. Die 16 Integrationstests von strax-core sind mit der Einstellung je 83–104 MB groß; zusammen mit allen Abhängigkeiten belegt `cargo test -p strax-core --no-run` 3,4 GB in `target/debug`.
+Von den 138 MB sind 77 MB Debug-Information (vor allem aus strax-core selbst und dem Code, den es aus Abhängigkeiten erzeugt), 36 MB Konstanten (vor allem die Parse-Tabellen der gelinkten Grammatik-Crates) und 13 MB Code. Die 16 Integrationstests von strax-core waren mit der Einstellung je 83–104 MB groß; zusammen mit allen Abhängigkeiten belegte `cargo test -p strax-core --no-run` 3,4 GB in `target/debug`.
+
+Beide Schritte zusammen gemessen am 18. Dezember 2026 unter Linux (x86_64), Rust 1.100.1, Stand 0.3.0: `cargo test --workspace --no-run` je in einen leeren Zielordner, die alte Einstellung über `--config 'profile.dev.debug=2' --config 'profile.dev.package."*".debug="line-tables-only"'`:
+
+| | bis 18. Dezember | seit 18. Dezember |
+| --- | ---: | ---: |
+| 68 Testprogramme zusammen (Bytes) | 7 175 489 056 | 1 355 867 056 (−81 %) |
+| größtes davon, Unit-Tests von strax-core (Bytes) | 171 130 632 | 89 970 296 (−47 %) |
+| Debug-Build des Programms `strax` (Bytes) | 340 947 264 | 95 204 248 (−72 %) |
+| `target/debug` insgesamt (Bytes) | 12 241 513 803 | 4 080 407 936 (−67 %) |
+| Bauzeit, kalt, 16 Threads, `nice -n 19` (s) | 132 | 106 |
+
+Die Unit-Tests von strax-core schrumpfen am wenigsten: Von den 90 MB sind jetzt 49 MB Konstanten (vor allem die Parse-Tabellen der Grammatik-Crates) und 16 MB Code, nur noch rund 10 MB Debug-Information. Die Bauzeit ist je ein Lauf auf einem nebenbei genutzten Rechner, also nur ein Anhaltspunkt.
