@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: Strax starts without the Visual C++ runtime. 0.3.0 failed
+  on systems without it with "VCRUNTIME140.dll was not found".
+
 ## [0.3.0] - 2026-12-11
 
 What Notepad++ has and Strax lacked, except a plugin manager and a Run

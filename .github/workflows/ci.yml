@@ -61,6 +61,23 @@ jobs:
             echo "::error::Release binary is $size bytes, above $limit"
             exit 1
           fi
+      - name: No Visual C++ runtime needed (Windows)
+        # A fresh Windows lacks VCRUNTIME140.dll and the other Visual C++
+        # DLLs; .cargo/config.toml links the C runtime statically. llvm-objdump
+        # comes with the preinstalled LLVM.
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dlls=$(llvm-objdump -p target/release/strax.exe | sed -n 's/^ *DLL Name: //p')
+          if [ -z "$dlls" ]; then
+            echo "::error::Could not read the imports of strax.exe"
+            exit 1
+          fi
+          echo "Imported DLLs: $(echo $dlls)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if runtime=$(grep -i -E '^(vcruntime|msvcp|concrt|vccorlib)' <<< "$dlls"); then
+            echo "::error::strax.exe needs the Visual C++ runtime: $(echo $runtime)"
+            exit 1
+          fi
 
   grammars:
     # Exactly the "Build from source" commands of README.md, on all three

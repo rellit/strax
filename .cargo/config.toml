@@ -1,2 +1,11 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# Windows: the Visual C++ runtime (VCRUNTIME140.dll) is not part of Windows,
+# so a program linked against it does not start on a fresh installation.
+# Linking the C runtime statically makes strax.exe run on its own, as the
+# portable ZIP promises; the `cc` crate then builds C code (tree-sitter,
+# wasmtime) with /MT to match. A RUSTFLAGS environment variable replaces
+# these flags, see docs/DEPENDENCIES.md, "Release-Profil".
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
