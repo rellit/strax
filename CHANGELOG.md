@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
+A fix for Windows: Strax no longer needs the Visual C++ runtime
+installed. Nothing else changes for users.
+
 ### Fixed
 
 - Windows: Strax starts without the Visual C++ runtime. 0.3.0 failed
