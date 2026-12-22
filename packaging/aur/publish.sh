@@ -53,8 +53,26 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# Runs a command up to four times, with growing pauses in between. The AUR
+# drops connections now and then: the push of strax-bin 0.4.0 failed with
+# "Connection closed by ... port 22" while strax went through ten minutes
+# later with the same key.
+retry() {
+    local attempt
+    for attempt in 1 2 3; do
+        "$@" && return 0
+        echo "Attempt $attempt failed; trying again in $((attempt * 30)) s." >&2
+        sleep $((attempt * 30))
+    done
+    "$@"
+}
+
 # The package as the AUR has it; an empty repository for a new package.
-git clone --quiet "https://aur.archlinux.org/$package.git" "$work/aur"
+clone_aur() {
+    rm -rf "$work/aur"
+    git clone --quiet "https://aur.archlinux.org/$package.git" "$work/aur"
+}
+retry clone_aur
 aur_version='' aur_release=0
 if [ -f "$work/aur/.SRCINFO" ]; then
     aur_version=$(sed -n 's/^\tpkgver = //p' "$work/aur/.SRCINFO")
@@ -106,5 +124,5 @@ printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$work/ssh/key"
 chmod 600 "$work/ssh/key"
 echo "$aur_host_key" > "$work/ssh/known_hosts"
 export GIT_SSH_COMMAND="ssh -i $work/ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$work/ssh/known_hosts -o StrictHostKeyChecking=yes"
-git push "ssh://aur@aur.archlinux.org/$package.git" HEAD:master
+retry git push "ssh://aur@aur.archlinux.org/$package.git" HEAD:master
 echo "Published $package $version-$release to the AUR."

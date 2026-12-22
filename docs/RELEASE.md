@@ -88,7 +88,7 @@ Zwei Pakete, beide aus `packaging/aur/`:
 - `strax` baut den Tag aus den Quellen (Rust, clang, lld), samt Grammatiken und den Tests von `strax-core`.
 - `strax-bin` nimmt das `tar.xz` des Releases, für x86_64 und aarch64.
 
-`packaging/aur/publish.sh` setzt `pkgver`, `pkgrel` und die Prüfsummen, baut das Paket zur Probe in einem Arch-Linux-Container, prüft es mit namcap, schreibt `.SRCINFO` und pusht ins AUR. Ein Paket, das es im AUR noch nicht gibt, legt der erste Push an. Ändert sich nur das PKGBUILD einer schon veröffentlichten Version, erhöht das Skript `pkgrel`. Änderungen am Paket gehören in `packaging/aur/`, nicht ins AUR-Repository; *Actions › Publish › Run workflow* mit dem Tag veröffentlicht sie mit den Dateien des gewählten Branches.
+`packaging/aur/publish.sh` setzt `pkgver`, `pkgrel` und die Prüfsummen, baut das Paket zur Probe in einem Arch-Linux-Container, prüft es mit namcap, schreibt `.SRCINFO` und pusht ins AUR. Ein Paket, das es im AUR noch nicht gibt, legt der erste Push an. Ändert sich nur das PKGBUILD einer schon veröffentlichten Version, erhöht das Skript `pkgrel`. Klonen und Pushen versucht es bis zu viermal, mit 30, 60 und 90 s Pause: Bei 0.4.0 brach das AUR die SSH-Verbindung von `strax-bin` ab („Connection closed by … port 22“), während `strax` zehn Minuten später mit demselben Schlüssel durchging. Änderungen am Paket gehören in `packaging/aur/`, nicht ins AUR-Repository; *Actions › Publish › Run workflow* mit dem Tag veröffentlicht sie mit den Dateien des gewählten Branches.
 
 Einmalig einrichten:
 
