@@ -113,14 +113,20 @@ Den Host-Schlüssel des AUR hält `publish.sh` fest; sein Fingerabdruck ist mit 
 
 ## winget
 
-winget nimmt neue Pakete nur über einen Pull Request an `microsoft/winget-pkgs` auf. Die erste Version reicht Tim von Hand ein, danach übernimmt `publish.yml`:
+winget nimmt Pakete nur über einen Pull Request an `microsoft/winget-pkgs` auf. Den öffnet `packaging/winget/submit.sh` nach jedem veröffentlichten Release, für ein neues Paket genauso wie für eine neue Version; dasselbe Skript wie bei Franko.
 
-1. Nach dem ersten veröffentlichten Release das Manifest erzeugen und einreichen, z. B. mit `wingetcreate new <URL des MSI>` oder `komac new`. Vorschlag für die Kennung: `rellit.Strax` (Herausgeber im MSI ist „rellit“).
-2. Nach der Aufnahme `microsoft/winget-pkgs` unter dem Konto `rellit` forken.
-3. Einen klassischen Personal Access Token mit den Scopes `public_repo` und `workflow` anlegen (feingranulare Tokens kann die Action nicht) und als Secret `WINGET_TOKEN` speichern.
-4. Variable `WINGET_IDENTIFIER` auf die Kennung setzen.
+Die Manifeste stehen als Vorlagen in `packaging/winget/` (Kennung `rellit.Strax`, Texte der ersten Einreichung). Das Skript setzt Version und Tag der Veröffentlichung ein, die Prüfsumme des MSI aus `SHA256SUMS` und die Dateitypen aus `FileTypes` in `packaging/windows/strax.wxs`. Den `ProductCode` lässt es weg: WiX vergibt ihn bei jedem Bau neu, die Vorlage nennt nur den festen `UpgradeCode`. Die Manifeste schreibt es als einen Commit auf einen Branch `rellit.Strax-<Version>` im Fork `rellit/winget-pkgs` (legt den Fork bei Bedarf an) und öffnet den Pull Request.
 
-Ab dann öffnet jedes veröffentlichte Release einen Pull Request mit der neuen Version (Action `vedantmgoyal9/winget-releaser`, die Komac benutzt).
+Offene Pull Requests des Kontos für das Paket gleicht es vorher ab: Einen für dieselbe Version aktualisiert es, statt einen zweiten zu öffnen. Ältere schließt es danach mit „Superseded by #…“ und löscht ihre Branches im Fork, sonst stapelt sich je Release ein weiterer, solange winget keinen übernommen hat. Ist schon einer für eine neuere Version offen, reicht es nichts ein. Die Version liest es aus dem Branch-Namen, auch aus dem von Komac (`rellit.Strax-0.2.0-<GUID>`).
+
+Bis 0.4.0 lief hier die Action `vedantmgoyal9/winget-releaser`. Sie reicht nur neue Versionen von Paketen ein, die winget schon hat, und scheiterte bei 0.3.0 und 0.4.0 mit „rellit.Strax does not exist“: Die erste Einreichung (0.2.0, von Hand mit Komac, microsoft/winget-pkgs#501791) war seit dem 11. Dezember 2026 geprüft und wartete auf einen Moderator.
+
+Einrichten:
+
+1. Einen klassischen Personal Access Token des Kontos `rellit` mit den Scopes `public_repo` und `workflow` anlegen (feingranulare Tokens gehen nicht für Pull Requests an fremde Repositories) und als Secret `WINGET_TOKEN` speichern.
+2. Variable `WINGET_IDENTIFIER` auf `rellit.Strax` setzen; zu ihr gehören die Vorlagen `packaging/winget/rellit.Strax*.yaml`.
+
+Lokal ohne Änderung prüfen (mit angemeldetem `gh`): `packaging/winget/submit.sh rellit.Strax 0.4.0 --dry-run` zeigt die gefüllten Manifeste, den Text des Pull Requests und welche Pull Requests es schließen würde.
 
 Das MSI ist dafür gebaut: fester `UpgradeCode` in `packaging/windows/strax.wxs` (nie ändern), neuer `ProductCode` je Version, stille Installation mit `msiexec /i … /qn`. Ein neues MSI ersetzt das alte, auch bei gleicher Zahl (`0.2.0` nach `0.2.0-rc.1`).
 

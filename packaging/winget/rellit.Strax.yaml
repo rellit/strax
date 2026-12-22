@@ -1,0 +1,11 @@
+# Template: version manifest for winget (microsoft/winget-pkgs).
+# packaging/winget/submit.sh fills in @VERSION@ and submits the manifests;
+# the setup is in docs/RELEASE.md, section "winget". Comments stay here,
+# only the schema line goes to winget.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
+
+PackageIdentifier: rellit.Strax
+PackageVersion: "@VERSION@"
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.28.0

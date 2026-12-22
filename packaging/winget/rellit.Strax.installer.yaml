@@ -1,0 +1,34 @@
+# Template: installer manifest for winget. packaging/winget/submit.sh fills
+# in @VERSION@, @DATE@ (the day the release was published), the checksum of
+# the MSI from the release's SHA256SUMS, and one line per file type in place
+# of @FILE_EXTENSION@: those of FileTypes in packaging/windows/strax.wxs.
+# The MSI installs for all users and replaces older versions through its
+# fixed UpgradeCode. Its ProductCode is new with every build and cannot be
+# known before it, so the manifest names only the UpgradeCode.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: rellit.Strax
+PackageVersion: "@VERSION@"
+InstallerLocale: en-US
+InstallerType: wix
+Scope: machine
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+Commands:
+  - strax
+FileExtensions:
+  - "@FILE_EXTENSION@"
+ReleaseDate: "@DATE@"
+AppsAndFeaturesEntries:
+  - UpgradeCode: "{1B126367-FD45-453F-A7CB-F40874007107}"
+InstallationMetadata:
+  DefaultInstallLocation: "%ProgramFiles%/Strax"
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/rellit/strax/releases/download/v@VERSION@/strax-@VERSION@-windows-x86_64.msi
+    InstallerSha256: "@SHA256_WINDOWS_X86_64_MSI@"
+ManifestType: installer
+ManifestVersion: 1.28.0

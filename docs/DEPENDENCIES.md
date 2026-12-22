@@ -172,7 +172,7 @@ Die 16 Grundfarben des Terminals (M17, `crates/strax-app/src/terminal/palette.rs
 | WiX Toolset 5.0.2 mit WixToolset.UI.wixext (MS-RL) | – | baut das MSI (`packaging/windows/strax.wxs`, `docs/RELEASE.md`). Die Installationsdialoge (WixUI_Minimal) liegen im MSI, nicht im Programm. Version 5, weil WiX ab Version 6 die Zustimmung zur EULA der „Open Source Maintenance Fee“ verlangt |
 | appimagetool 1.9.1 und AppImage-Laufzeit type2-runtime 20251108 (beide MIT) | – | bauen die AppImage (`packaging/linux/package.sh`, Download mit fester SHA-256). Die Laufzeit ist der ausführbare Kopf jeder AppImage-Datei und statisch gegen libfuse3 (LGPL-2.1), squashfuse (BSD-2-Clause), zstd, zlib und mimalloc gelinkt. Sie läuft als eigenes Programm vor Strax, Strax ist nicht mit ihr gelinkt; mit jeder AppImage wird aber LGPL-Code mitverteilt |
 | 7-Zip (LGPL-2.1 u. a.), makepkg, updpkgsums und namcap (GPL) | – | packen das portable ZIP für Windows bzw. bauen und prüfen die AUR-Pakete (`packaging/aur/publish.sh`). Nur in der CI |
-| winget-releaser (AGPL-3.0) mit Komac (GPL-3.0) | – | öffnet nach einem Release den Pull Request an winget-pkgs (`.github/workflows/publish.yml`). Nur in der CI, sobald eingerichtet |
+| GitHub CLI `gh` (MIT) | – | `packaging/winget/submit.sh` öffnet damit nach einem Release den Pull Request an winget-pkgs (`.github/workflows/publish.yml`). Auf den GitHub-Runnern vorinstalliert, nur in der CI. Ersetzt winget-releaser (AGPL-3.0) mit Komac (GPL-3.0), die nur Pakete fortschreiben, die winget schon hat |
 
 ## Website (`site/`, nicht im Programm)
 
