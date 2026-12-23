@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+An About dialog, and Split view and New window where they are easier to
+find.
+
 ### Added
 
 - Menu › About Strax: version, commit and build date, links to the
