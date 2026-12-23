@@ -111,6 +111,7 @@ pub enum UiAction {
     NewWindow,
     Settings,
     Updates,
+    About,
     Exit,
     // Home
     Paste,
@@ -1083,6 +1084,14 @@ pub const MENU: &[Option<Item>] = &[
         "U",
         None,
         "Looks for a new release of Strax and shows what changed.",
+    )),
+    Some(small(
+        UiAction::About,
+        "About Strax",
+        Icon::About,
+        "I",
+        None,
+        "Version and build, links, and the licenses of Strax and its components.",
     )),
     Some(small(
         UiAction::Exit,

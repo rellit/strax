@@ -46,6 +46,8 @@ pub enum Icon {
     FoldAll,
     UnfoldAll,
     SplitView,
+    About,
+    Check,
     /// An indented list: the definitions of a file.
     FunctionList,
     /// A page with a marked part: the document map.
@@ -108,7 +110,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, for tests and previews.
-    pub const ALL: [Icon; 74] = [
+    pub const ALL: [Icon; 76] = [
         Icon::Paste,
         Icon::Cut,
         Icon::Copy,
@@ -143,6 +145,8 @@ impl Icon {
         Icon::FoldAll,
         Icon::UnfoldAll,
         Icon::SplitView,
+        Icon::About,
+        Icon::Check,
         Icon::FunctionList,
         Icon::DocumentMap,
         Icon::Print,
@@ -243,6 +247,8 @@ impl Icon {
             Icon::BlockComment => "M7 5L3 19 M21 5l-4 14 M12 8v8 M8.5 10l7 4 M15.5 10l-7 4",
             Icon::FoldAll => "M4 12h16 M8 3l4 4 4-4 M8 21l4-4 4 4",
             Icon::UnfoldAll => "M4 12h16 M8 7l4-4 4 4 M8 17l4 4 4-4",
+            Icon::About => "M20 12a8 8 0 1 1-16 0a8 8 0 1 1 16 0z M12 11v5 M12 8h0.01",
+            Icon::Check => "M5 12.5l4.5 4.5L19 7.5",
             Icon::SplitView => "M4 5h16v14H4z M12 5v14",
             Icon::FunctionList => "M4 6h2 M9 6h11 M8 12h2 M13 12h7 M8 18h2 M13 18h7",
             Icon::DocumentMap => "M6 3h12v18H6z M9 7h6 M9 10h4 M6 13h12v4H6z",

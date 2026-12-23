@@ -151,3 +151,11 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check licenses bans sources
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: The licenses in the About dialog match Cargo.lock
+        run: |
+          cargo fetch --locked
+          cargo xtask licenses --check

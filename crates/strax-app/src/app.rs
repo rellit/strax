@@ -5,6 +5,7 @@
 //! `view` for each window. Widgets of a window send [`WindowEvent`]s, which
 //! `view` tags with the window's id.
 
+mod about;
 mod background;
 mod bookmarks;
 mod chrome;
@@ -80,6 +81,7 @@ use crate::startup::{self, Opened, Startup};
 use crate::theme::EditorTheme;
 use crate::{BIN_NAME, app_name};
 
+use self::about::AboutEvent;
 use self::background::Background;
 use self::chrome::UiEvent;
 use self::compare::CompareEvent;
@@ -301,6 +303,8 @@ pub enum WindowEvent {
     Frame(FrameEvent),
     /// The update dialog and the header button.
     Update(UpdateEvent),
+    /// The About dialog.
+    About(AboutEvent),
     /// The terminal below the text.
     Terminal(PanelEvent),
     /// The hex view in place of the text.
@@ -727,6 +731,7 @@ impl App {
             WindowEvent::Settings(event) => self.on_settings_event(id, event),
             WindowEvent::Frame(event) => self.on_frame_event(id, event),
             WindowEvent::Update(event) => self.on_update_event(id, event),
+            WindowEvent::About(event) => self.on_about_event(id, event),
             WindowEvent::Terminal(event) => self.on_panel_event(id, event),
             WindowEvent::Hex(event) => self.on_hex_event(id, event),
         }

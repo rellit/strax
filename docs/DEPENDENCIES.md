@@ -166,7 +166,7 @@ Die 16 Grundfarben des Terminals (M17, `crates/strax-app/src/terminal/palette.rs
 | Werkzeug | Lizenz | Zweck |
 | --- | --- | --- |
 | cargo-deny | MIT oder Apache-2.0 | Lizenzen, verbotene Crates und Quellen in der CI prüfen |
-| cargo-about | MIT oder Apache-2.0 | `THIRD-PARTY-LICENSES.html` für Releases erzeugen (`cargo about generate about.hbs`) |
+| cargo-about | MIT oder Apache-2.0 | `THIRD-PARTY-LICENSES.html` für Releases erzeugen (`cargo about generate about.hbs`) und die Liste im Dialog „Über Strax“ (`cargo xtask licenses`, nach jeder Änderung an `Cargo.lock`) |
 | Python 3 mit Pillow (MIT-CMU), potrace (GPL-2.0), rsvg-convert aus librsvg (LGPL-2.1+), rustfmt | – | `assets/logo/generate.py` schreibt Logo, Bildmarke, `logo.rs` und die Programm-Icons in `assets/icon/`. Nur Werkzeuge: Was sie schreiben, sind eigene Dateien unter der Lizenz von Strax, keines der Werkzeuge kommt ins Programm |
 | clang und wasm-ld (LLVM, Apache-2.0 WITH LLVM-exception) | – | `cargo xtask build-grammars` übersetzt die Grammatiken nach WebAssembly (`wasm32-unknown-unknown`, ohne C-Bibliothek). Die wenigen C-Header, die die Scanner brauchen, liegen in `xtask/wasm-include/` (eigene, MIT); was sie nur deklarieren, stellt tree-sitters Wasm-Laufzeit bereit. Nicht im Programm |
 | WiX Toolset 5.0.2 mit WixToolset.UI.wixext (MS-RL) | – | baut das MSI (`packaging/windows/strax.wxs`, `docs/RELEASE.md`). Die Installationsdialoge (WixUI_Minimal) liegen im MSI, nicht im Programm. Version 5, weil WiX ab Version 6 die Zustimmung zur EULA der „Open Source Maintenance Fee“ verlangt |

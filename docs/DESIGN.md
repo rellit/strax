@@ -72,9 +72,19 @@ Seit dem 4. Dezember 2026 ist die Kopfzeile die Titelleiste; die des Systems ent
 
 Das Logo ist der Menüknopf und öffnet ein Aufklappmenü (keine ganzseitige „Backstage“ wie in Office, das wäre zu schwer). Es ist ein flacher Knopf, 42 px hoch wie Suchen rechts, mit Tooltip „Menu“ und KeyTip F, und bleibt gedrückt (`ui.tab_hover`), solange sein Menü offen ist. Bis zum 4. Dezember 2026 stand hier erst ein in Akzentfarbe gefüllter Knopf **Datei**, der neben den Reiter-Pillen wie ein gewählter Reiter aussah, dann kurz ein Knopf ☰ neben dem Logo. Auf Tims Wunsch ist seither das Logo selbst der Menüknopf.
 
-Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Vom Server öffnen … (KeyTip V, siehe „Dateien auf einem Server“) · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Schreibgeschützt (KeyTip K, Schalter; zeigt rechts „On“, siehe „Schreibschutz“) · Datei folgen (KeyTip G, Schalter, siehe „Änderungen von außen“) · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Nach Updates suchen (KeyTip U; heißt „Update to 0.2.0 …“, solange eine neuere Version bereitsteht) · Beenden
+Neu · Öffnen … · Zuletzt geöffnet ▸ · Ordner öffnen … · Vom Server öffnen … (KeyTip V, siehe „Dateien auf einem Server“) · Schnell öffnen … · Speichern · Speichern unter … · Speichern mit Zeichensatz … · Neu öffnen mit Zeichensatz … · Alle speichern · Schreibgeschützt (KeyTip K, Schalter; zeigt rechts „On“, siehe „Schreibschutz“) · Datei folgen (KeyTip G, Schalter, siehe „Änderungen von außen“) · Einstellungen … (öffnet den Dialog, siehe „Einstellungen“) · Nach Updates suchen (KeyTip U; heißt „Update to 0.2.0 …“, solange eine neuere Version bereitsteht) · Über Strax (KeyTip I, siehe „Über Strax“) · Beenden
 
 Jeder Eintrag zeigt sein Tastenkürzel rechtsbündig.
+
+### Über Strax
+
+Auftrag von Tim (23. Dezember 2026), nach dem Vorbild von Franko. Menü › Über Strax (KeyTip I, Befehl `about`) öffnet einen Dialog über dem abgedunkelten Fenster, wie die Einstellungen; Franko nimmt dafür ein eigenes Fenster.
+
+- Karte auf `ui.ribbon`, höchstens 920 × 660 px. Oben das Logo, „Strax“, darunter Version, Commit und Build-Datum, dann System, Zeichenweg (`wgpu (GPU)` oder `tiny-skia (software)`) und Lizenz. Links: Website, Quellcode, Fehler melden; sie öffnen den Browser. Rechts „Diagnose kopieren“: dieselben Angaben als Text für einen Fehlerbericht, immer auf Englisch und ohne persönliche Daten.
+- **Info:** ein Satz zu Strax, einer zu den Lizenzen, der MIT-Text.
+- **Lizenzen:** links Suche, Filter je Lizenz mit Anzahl und die Liste der Komponenten, rechts der Lizenztext der gewählten. Gezählt wird die Lizenz, unter der Strax eine Komponente nutzt, nicht jede Wahl eines `OR`. Schrift und Farbthemes stehen mit in der Liste; die Grammatiken nicht, weil sie eigene Dateien mit eigener `LICENSE` sind.
+- Schließen mit Esc, „Schließen“ oder einem Klick daneben. Die übrigen Bedienelemente erreicht bisher nur die Maus, wie im Update-Dialog.
+- **Technik:** `cargo xtask licenses` schreibt die Liste mit cargo-about nach `crates/strax-app/assets/licenses.txt`; nach jeder Änderung an `Cargo.lock` neu ausführen, die CI prüft es mit `--check`. Das Programm liest sie erst, wenn der Reiter Lizenzen zum ersten Mal erscheint. Commit und Datum setzt `crates/strax-app/build.rs` (`STRAX_COMMIT` und `SOURCE_DATE_EPOCH` gehen vor).
 
 ### Updates
 

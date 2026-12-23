@@ -19,6 +19,7 @@ use super::completion::CompletionList;
 use super::file_watch::{DiskStamp, Follow};
 use strax_core::{Document, EncodingOrigin, Language, TabState, WindowState};
 
+use super::about::AboutDialog;
 use super::chrome::Chrome;
 use super::compare::Comparison;
 use super::folder_view::FolderView;
@@ -385,6 +386,8 @@ pub struct Window {
     pub settings: Option<SettingsDialog>,
     /// The update dialog is open over the window.
     pub update_dialog: bool,
+    /// The About dialog is open over the window.
+    pub about: Option<AboutDialog>,
     /// The window closes and asks about unsaved tabs one by one.
     pub closing: bool,
     /// Menus, key tips and dragging in the header, ribbon and tab bar.

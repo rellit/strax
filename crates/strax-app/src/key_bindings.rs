@@ -40,6 +40,7 @@ const UI_COMMANDS: &[(&str, UiAction)] = &[
     ("new_window", UiAction::NewWindow),
     ("settings", UiAction::Settings),
     ("check_for_updates", UiAction::Updates),
+    ("about", UiAction::About),
     ("exit", UiAction::Exit),
     ("paste", UiAction::Paste),
     ("cut", UiAction::Cut),

@@ -57,6 +57,8 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
   export CARGO_NET_OFFLINE=true
+  # The archive has no git history; the About dialog names the tag.
+  export STRAX_COMMIT="v$pkgver"
   cargo build --frozen --release -p strax-app
   cargo xtask build-grammars --out target/grammars
   cargo xtask build-extensions --out target/extensions

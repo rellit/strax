@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Menu › About Strax: version, commit and build date, links to the
+  website, the source and the issue list, a button that copies these
+  facts for a bug report, and the licenses of Strax and of every
+  component in it, with a search.
+
 ### Changed
 
 - Split view and New window are in the ribbon now (View › Window)

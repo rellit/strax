@@ -101,6 +101,7 @@ impl App {
                 | UiAction::NewWindow
                 | UiAction::Settings
                 | UiAction::Updates
+                | UiAction::About
                 | UiAction::Exit
                 | UiAction::Whitespace
                 | UiAction::LineEndingMarks

@@ -29,7 +29,7 @@ impl App {
         let Some(window) = self.window_mut(id) else {
             return Task::none();
         };
-        if window.prompt.is_some() || window.update_dialog {
+        if window.prompt.is_some() || window.update_dialog || window.about.is_some() {
             return Task::none();
         }
         if window.settings.is_some() {
@@ -217,6 +217,9 @@ impl App {
         }
         let asking = window.prompt.is_some();
         if !asking && self.close_update_dialog(id) {
+            return Task::none();
+        }
+        if !asking && self.close_about_dialog(id) {
             return Task::none();
         }
         if !asking && self.leave_theme_editor(id) {

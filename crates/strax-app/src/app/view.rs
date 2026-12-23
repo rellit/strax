@@ -49,6 +49,7 @@ impl App {
         let interactive = window.prompt.is_none()
             && window.settings.is_none()
             && !window.update_dialog
+            && window.about.is_none()
             && !window.chrome.takes_keys();
         let terminal_focused = window.folder_view.focus == Focus::Terminal;
         let editor = Editor::new(active.and_then(Tab::document), view, notice, &self.theme)
@@ -233,6 +234,9 @@ impl App {
         }
         if window.update_dialog {
             layers = layers.push(self.update_dialog(look));
+        }
+        if let Some(dialog) = &window.about {
+            layers = layers.push(self.about_dialog(window, dialog, look));
         }
         // A question (a broken theme, say) comes above the settings.
         if let Some(prompt) = &window.prompt {

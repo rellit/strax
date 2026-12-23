@@ -5,12 +5,18 @@
 //! themselves, so no resource compiler and no build dependency is needed
 //! (docs/DEPENDENCIES.md). Builds for `windows-gnu` get no icon: GNU's ld
 //! would need the resource as a COFF object made by windres. Elsewhere
-//! the script does nothing.
+//! that part does nothing.
+//!
+//! It also tells the About dialog the commit and the day of the build:
+//! `STRAX_COMMIT` and `SOURCE_DATE_EPOCH` if they are set (builds without
+//! git, reproducible builds), else what git and the clock say.
 
 use std::env;
 use std::error::Error;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The resource ID of the icon group; `app/window_icon.rs` loads it.
 const ICON_ID: u16 = 1;
@@ -29,6 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("no CARGO_MANIFEST_DIR")?);
     let icon = manifest.join("../../assets/icon/strax.ico");
     println!("cargo::rerun-if-changed=build.rs");
+    describe_build();
     println!("cargo::rerun-if-changed={}", icon.display());
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
@@ -40,6 +47,73 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("cargo::rustc-link-arg-bins={}", res.display());
     }
     Ok(())
+}
+
+/// Hands `STRAX_COMMIT` and `STRAX_BUILD_DATE` to the compiler.
+fn describe_build() {
+    println!("cargo::rerun-if-env-changed=STRAX_COMMIT");
+    println!("cargo::rerun-if-env-changed=SOURCE_DATE_EPOCH");
+    // A new commit changes HEAD or the branch it names.
+    if let Some(head) = git(&["rev-parse", "--git-path", "HEAD"]) {
+        println!("cargo::rerun-if-changed={head}");
+    }
+    let branch = git(&["symbolic-ref", "--quiet", "HEAD"]);
+    if let Some(file) = branch.and_then(|branch| git(&["rev-parse", "--git-path", &branch]))
+        && Path::new(&file).exists()
+    {
+        println!("cargo::rerun-if-changed={file}");
+    }
+    let commit = env::var("STRAX_COMMIT")
+        .ok()
+        .filter(|commit| !commit.is_empty())
+        .or_else(|| git(&["rev-parse", "--short=7", "HEAD"]))
+        .unwrap_or_else(|| "unknown".into());
+    let seconds = env::var("SOURCE_DATE_EPOCH")
+        .ok()
+        .and_then(|seconds| seconds.parse().ok())
+        .or_else(|| {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+            Some(now.as_secs())
+        })
+        .unwrap_or(0);
+    println!("cargo::rustc-env=STRAX_COMMIT={commit}");
+    println!("cargo::rustc-env=STRAX_BUILD_DATE={}", date(seconds));
+}
+
+/// What git answers about the repository of Strax, or `None` without git
+/// or an answer. Sources unpacked inside another repository, as the AUR
+/// package `strax` does, must not take that one's commit.
+fn git(arguments: &[&str]) -> Option<String> {
+    if !Path::new("../../.git").exists() {
+        return None;
+    }
+    let output = Command::new("git").args(arguments).output().ok()?;
+    let answer = String::from_utf8(output.stdout).ok()?;
+    let answer = answer.trim();
+    (output.status.success() && !answer.is_empty()).then(|| answer.to_string())
+}
+
+/// The day in UTC, `seconds` after 1970 began, as in `2026-12-23`.
+fn date(seconds: u64) -> String {
+    let leap = |year: u64| {
+        year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+    };
+    let mut day = seconds / 86_400;
+    let mut year = 1970;
+    while day >= 365 + u64::from(leap(year)) {
+        day -= 365 + u64::from(leap(year));
+        year += 1;
+    }
+    let february = 28 + u64::from(leap(year));
+    let mut month = 1;
+    for days in [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] {
+        if day < days {
+            break;
+        }
+        day -= days;
+        month += 1;
+    }
+    format!("{year:04}-{month:02}-{:02}", day + 1)
 }
 
 /// A .res file with every image of the .ico file `ico` as an icon

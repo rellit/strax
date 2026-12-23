@@ -3,6 +3,7 @@
 mod bench;
 mod extensions;
 mod grammars;
+mod licenses;
 mod single_instance;
 mod wasm;
 
@@ -22,6 +23,9 @@ commands:
   build-extensions  compile the extensions in extensions/ to WebAssembly and
                     write one folder per extension to target/extensions/
                     [--out DIR]
+  licenses          write the licenses the About dialog shows to
+                    crates/strax-app/assets/licenses.txt, with cargo-about
+                    [--check]
   bench-startup     start the release build repeatedly and write median and p95
                     of the start-up times to docs/measurements/results-<os>-<renderer>.md
                     [--renderer auto|gpu|software] [--runs 20] [--file PATH]
@@ -63,6 +67,7 @@ fn main() -> ExitCode {
         Some("gen-testdata") => gen_testdata(),
         Some("build-grammars") => grammars::build_grammars(&args[1..]),
         Some("build-extensions") => extensions::build_extensions(&args[1..]),
+        Some("licenses") => licenses::licenses(&args[1..]),
         Some("bench-startup") => bench::bench_startup(&args[1..]),
         Some("bench-single-instance") => single_instance::bench_single_instance(&args[1..]),
         _ => Err(USAGE.to_string()),

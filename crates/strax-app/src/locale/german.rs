@@ -41,6 +41,7 @@ pub const GERMAN: &[(&str, &str)] = &[
         "A language file has problems",
         "Eine Sprachdatei hat Fehler",
     ),
+    ("About Strax", "Über Strax"),
     ("Accent", "Akzent"),
     ("Active tab", "Aktiver Tab"),
     ("Add theme file", "Theme-Datei hinzufügen"),
@@ -105,6 +106,10 @@ pub const GERMAN: &[(&str, &str)] = &[
     ("Characters would be lost", "Zeichen würden verloren gehen"),
     ("Check for updates", "Nach Updates suchen"),
     ("Checksum", "Prüfsumme"),
+    (
+        "Choose a component to read its license.",
+        "Wähle eine Komponente, um ihre Lizenz zu lesen.",
+    ),
     ("Classic Mac OS", "Klassisches Mac OS"),
     ("Clipboard", "Zwischenablage"),
     ("Close", "Schließen"),
@@ -121,6 +126,7 @@ pub const GERMAN: &[(&str, &str)] = &[
         "Collapse the ribbon (Ctrl+F1)",
         "Menüband einklappen (Strg+F1)",
     ),
+    ("Colour themes", "Farbthemes"),
     (
         "Columns per indentation level.",
         "Spalten je Einrückungsebene.",
@@ -175,6 +181,7 @@ pub const GERMAN: &[(&str, &str)] = &[
         "Converts the text to another character set and saves it.",
         "Wandelt den Text in einen anderen Zeichensatz um und speichert ihn.",
     ),
+    ("Copied", "Kopiert"),
     (
         "Copies the selected lines below them.",
         "Kopiert die ausgewählten Zeilen darunter.",
@@ -184,6 +191,7 @@ pub const GERMAN: &[(&str, &str)] = &[
         "Kopiert die Auswahl oder ohne Auswahl die Zeile.",
     ),
     ("Copy", "Kopieren"),
+    ("Copy diagnostics", "Diagnose kopieren"),
     ("Copy path", "Pfad kopieren"),
     ("Ctrl+Plus and Ctrl+Minus.", "Strg+Plus und Strg+Minus."),
     ("Current line", "Aktuelle Zeile"),
@@ -361,6 +369,7 @@ pub const GERMAN: &[(&str, &str)] = &[
         "Indents with tabs and converts existing spaces.",
         "Rückt mit Tabs ein und wandelt vorhandene Leerzeichen um.",
     ),
+    ("Info", "Info"),
     ("Insert", "Einfügen"),
     ("Insert at every cursor", "An jedem Cursor einfügen"),
     (
@@ -403,6 +412,8 @@ pub const GERMAN: &[(&str, &str)] = &[
     ("Larger", "Größer"),
     ("Later", "Später"),
     ("Left", "Links"),
+    ("License: {}", "Lizenz: {}"),
+    ("Licenses", "Lizenzen"),
     ("Light", "Hell"),
     ("Like the system", "Wie das System"),
     (
@@ -728,6 +739,7 @@ pub const GERMAN: &[(&str, &str)] = &[
     ),
     ("Repeat", "Wiederholung"),
     ("Replace", "Ersetzen"),
+    ("Report a problem", "Fehler melden"),
     ("Reset to 100 %", "Auf 100 % zurücksetzen"),
     (
         "Restart Strax to use it. Unsaved tabs come back after the restart.",
@@ -783,6 +795,7 @@ pub const GERMAN: &[(&str, &str)] = &[
         "Saves the tab as a PDF with line numbers and syntax colours.",
         "Speichert den Tab als PDF mit Zeilennummern und Syntaxfarben.",
     ),
+    ("Search components", "Komponenten durchsuchen"),
     ("Search match", "Suchtreffer"),
     (
         "Searches and replaces, one by one or all at once.",
@@ -859,6 +872,7 @@ pub const GERMAN: &[(&str, &str)] = &[
         "Sorts the selected lines, or all lines.",
         "Sortiert die ausgewählten Zeilen oder alle Zeilen.",
     ),
+    ("Source code", "Quellcode"),
     ("Spaces", "Leerzeichen"),
     (
         "Spaces and tabs as · and →.",
@@ -889,6 +903,14 @@ pub const GERMAN: &[(&str, &str)] = &[
     (
         "Strax found no folder for its settings.",
         "Strax hat keinen Ordner für seine Einstellungen gefunden.",
+    ),
+    (
+        "Strax is a lean text editor that starts in a moment.",
+        "Strax ist ein schlanker Texteditor, der sofort startet.",
+    ),
+    (
+        "Strax is under the MIT license and uses only components with permissive licenses. The syntax grammars are separate files; each has its license beside it.",
+        "Strax steht unter der MIT-Lizenz und nutzt nur Komponenten mit freizügigen Lizenzen. Die Syntax-Grammatiken sind eigene Dateien; ihre Lizenz liegt jeweils daneben.",
     ),
     ("Strax is up to date", "Strax ist aktuell"),
     (
@@ -1139,8 +1161,14 @@ pub const GERMAN: &[(&str, &str)] = &[
         "Use what a file already has.",
         "Das nehmen, was eine Datei schon hat.",
     ),
+    (
+        "Version and build, links, and the licenses of Strax and its components.",
+        "Version und Build, Links und die Lizenzen von Strax und seinen Komponenten.",
+    ),
+    ("Version {}", "Version {}"),
     ("View", "Ansicht"),
     ("Waiting for the window.", "Warte auf das Fenster."),
+    ("Website", "Website"),
     ("Whitespace", "Leerraum"),
     ("Whitespace counts", "Leerraum zählt"),
     ("Width", "Breite"),
