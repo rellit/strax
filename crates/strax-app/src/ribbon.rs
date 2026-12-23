@@ -551,6 +551,27 @@ const VIEW: &[Group] = &[
         ],
     },
     Group {
+        name: "Window",
+        items: &[
+            small(
+                UiAction::SplitView,
+                "Split view",
+                Icon::SplitView,
+                "I",
+                Some(Shortcut::command("2")),
+                "Shows a second view beside the text: the same file at another place, or another tab from the tab menu. Ctrl+1 and Ctrl+2 move the keyboard between them.",
+            ),
+            small(
+                UiAction::NewWindow,
+                "New window",
+                Icon::Window,
+                "N",
+                Some(Shortcut::command_shift("N")),
+                "Opens another window.",
+            ),
+        ],
+    },
+    Group {
         name: "Show",
         items: &[
             small(
@@ -1048,22 +1069,6 @@ pub const MENU: &[Option<Item>] = &[
     )),
     None,
     Some(small(
-        UiAction::SplitView,
-        "Split view",
-        Icon::SplitView,
-        "I",
-        Some(Shortcut::command("2")),
-        "Shows a second view beside the text: the same file at another place, or another tab from the tab menu. Ctrl+1 and Ctrl+2 move the keyboard between them.",
-    )),
-    Some(small(
-        UiAction::NewWindow,
-        "New window",
-        Icon::Window,
-        "W",
-        Some(Shortcut::command_shift("N")),
-        "Opens another window.",
-    )),
-    Some(small(
         UiAction::Settings,
         "Settings",
         Icon::Settings,
@@ -1174,7 +1179,7 @@ mod tests {
         );
         assert_eq!(
             labels(RibbonTab::View),
-            ["Panels", "Show", "Font size", "Compare"]
+            ["Panels", "Window", "Show", "Font size", "Compare"]
         );
         assert_eq!(
             labels(RibbonTab::Encoding),

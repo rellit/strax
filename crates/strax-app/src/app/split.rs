@@ -163,7 +163,7 @@ impl App {
         }
     }
 
-    /// Menu › Split view: opens it with the active tab, or closes it.
+    /// View › Window › Split view: opens it with the active tab, or closes it.
     pub(super) fn toggle_split(&mut self, id: window::Id) -> Task<Message> {
         let Some(window) = self.window_mut(id) else {
             return Task::none();

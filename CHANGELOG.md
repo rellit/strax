@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Split view and New window are in the ribbon now (View › Window)
+  instead of the menu. Their shortcuts stay Ctrl+2 and Ctrl+Shift+N.
+
 ## [0.4.0] - 2026-12-21
 
 A fix for Windows: Strax no longer needs the Visual C++ runtime
