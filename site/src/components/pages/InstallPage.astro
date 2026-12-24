@@ -1,5 +1,6 @@
 ---
 import Window from "../Window.astro";
+import AurCommands from "../AurCommands.astro";
 import InstallOverview from "../InstallOverview.astro";
 import LinuxPackages from "../LinuxPackages.astro";
 import Desk from "../../layouts/Desk.astro";
@@ -63,11 +64,9 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
             <p>
               The AUR has <a href={aurPackage("strax")}><code>strax</code></a>,
               built from source, and <a href={aurPackage("strax-bin")}><code>strax-bin</code></a>, the
-              finished program. With an AUR helper such as paru:
+              finished program. Pick your AUR helper, or <code>git</code> if you use none:
             </p>
-            <pre><code>paru -S strax-bin</code></pre>
-            <p>If you'd rather compile it yourself:</p>
-            <pre><code>paru -S strax</code></pre>
+            <AurCommands language={language} />
             <h3 id="appimage">AppImage</h3>
             <p>
               The file (<code>…-linux-x86_64.AppImage</code> or{" "}
@@ -176,7 +175,7 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
             </p>
             <ul>
               <li><strong>deb and rpm:</strong> with the normal system updates.</li>
-              <li><strong>AUR:</strong> update as usual, for example with <code>paru -Syu</code>.</li>
+              <li><strong>AUR:</strong> update as usual, for example with <code>paru -Syu</code> or <code>yay -Syu</code>.</li>
               <li><strong>AppImage:</strong> Strax replaces the file with the new one.</li>
               <li>
                 <strong>MSI:</strong> Strax downloads the new MSI and starts it; it replaces the old
@@ -239,11 +238,9 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
             <p>
               Im AUR gibt es <a href={aurPackage("strax")}><code>strax</code></a>,
               aus dem Quelltext gebaut, und <a href={aurPackage("strax-bin")}><code>strax-bin</code></a>, das
-              fertige Programm. Mit einem AUR-Helfer wie paru:
+              fertige Programm. Wähle deinen AUR-Helfer oder <code>git</code>, wenn du keinen nutzt:
             </p>
-            <pre><code>paru -S strax-bin</code></pre>
-            <p>Wenn du lieber selbst kompilieren willst:</p>
-            <pre><code>paru -S strax</code></pre>
+            <AurCommands language={language} />
             <h3 id="appimage">AppImage</h3>
             <p>
               Die Datei (<code>…-linux-x86_64.AppImage</code> oder{" "}
@@ -358,7 +355,7 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
             </p>
             <ul>
               <li><strong>deb und rpm:</strong> mit den normalen Systemupdates.</li>
-              <li><strong>AUR:</strong> wie gewohnt, zum Beispiel mit <code>paru -Syu</code>.</li>
+              <li><strong>AUR:</strong> wie gewohnt, zum Beispiel mit <code>paru -Syu</code> oder <code>yay -Syu</code>.</li>
               <li><strong>AppImage:</strong> Strax ersetzt die Datei durch die neue.</li>
               <li>
                 <strong>MSI:</strong> Strax lädt das neue MSI und startet es; es ersetzt die alte Version.

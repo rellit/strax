@@ -58,6 +58,7 @@ Die englischen Adressen sind dieselben wie vor der deutschen Fassung. `licenses.
 | `site/src/data/repository.ts` | Adresse des Repositorys aus `Cargo.toml` (`[workspace.package] repository`) |
 | `site/src/data/measurements.ts` | die Messwerte der Tabelle, ihre Beschreibung in beiden Sprachen |
 | `site/src/data/maintainer.ts` | Name, Anschrift und E-Mail für Impressum, Datenschutz und Kontakt: Anschrift aus dem Impressum von timhaller.de, E-Mail info@rellit.de |
+| `site/src/components/AurCommands.astro` | AUR-Befehle mit Umschalter zwischen paru, yay, pikaur und git (Radioknöpfe, geht ohne Skript) und Kopierknöpfen (erscheinen nur mit Skript) |
 | `site/src/data/packages.ts` | Adresse und Schlüssel-Fingerabdruck des Paket-Repositorys, für `LinuxPackages.astro` auf der Installationsseite |
 | `site/src/data/contact.ts` | Adresse des Kontakt-Relays, Vorgabe `https://rellit.de/api/contact`, beim Bauen änderbar mit `PUBLIC_CONTACT_ENDPOINT` |
 | `site/contact-relay/` | der Dienst hinter dem Formular, ein eigenes Rust-Projekt (`docs/KONTAKT.md`) |

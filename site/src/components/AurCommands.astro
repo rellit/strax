@@ -1,0 +1,187 @@
+---
+import type { Language } from "../data/language";
+
+/**
+ * The commands for the two AUR packages, with a switch between the AUR
+ * helpers and a button that copies a command. The switch is a group of
+ * radio buttons and works without script; the copy buttons appear only
+ * with it.
+ */
+interface Props {
+  language: Language;
+}
+
+const { language } = Astro.props;
+
+const texts = {
+  en: {
+    helper: "AUR helper",
+    binary: "The finished program:",
+    source: "If you'd rather compile it yourself:",
+    copy: "Copy",
+    copied: "Copied",
+  },
+  de: {
+    helper: "AUR-Helfer",
+    binary: "Das fertige Programm:",
+    source: "Wenn du lieber selbst kompilieren willst:",
+    copy: "Kopieren",
+    copied: "Kopiert",
+  },
+}[language];
+
+// The helpers in wide use, by their popularity in the AUR (December 2026),
+// and the way without one.
+const withHelper = (helper: string) => (name: string) => `${helper} -S ${name}`;
+const ways = [
+  { id: "paru", command: withHelper("paru") },
+  { id: "yay", command: withHelper("yay") },
+  { id: "pikaur", command: withHelper("pikaur") },
+  {
+    id: "git",
+    command: (name: string) =>
+      `git clone https://aur.archlinux.org/${name}.git\ncd ${name}\nmakepkg -si`,
+  },
+];
+const packages = [
+  { name: "strax-bin", label: texts.binary },
+  { name: "strax", label: texts.source },
+];
+---
+
+<div class="aur" role="radiogroup" aria-label={texts.helper}>
+  {
+    ways.map((way, index) => (
+      <>
+        <input type="radio" name="aur-helper" id={`aur-${way.id}`} checked={index === 0} />
+        <label for={`aur-${way.id}`}>{way.id}</label>
+      </>
+    ))
+  }
+  {
+    ways.map((way) => (
+      <div class="aur-way" data-way={way.id}>
+        {packages.map((entry) => (
+          <>
+            <p>{entry.label}</p>
+            <div class="aur-command">
+              <pre><code>{way.command(entry.name)}</code></pre>
+              <button type="button" hidden data-copied={texts.copied}>
+                {texts.copy}
+              </button>
+            </div>
+          </>
+        ))}
+      </div>
+    ))
+  }
+</div>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".aur-command button")) {
+    // The clipboard is only there on a secure address.
+    if (!navigator.clipboard) {
+      break;
+    }
+    const label = button.textContent;
+    let reset: number | undefined;
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      const command = button.parentElement?.querySelector("code")?.textContent ?? "";
+      try {
+        await navigator.clipboard.writeText(command);
+      } catch {
+        // Refused by the browser: the command can still be selected.
+        return;
+      }
+      button.textContent = button.dataset.copied ?? label;
+      clearTimeout(reset);
+      reset = window.setTimeout(() => (button.textContent = label), 2000);
+    });
+  }
+</script>
+
+<style>
+  .aur {
+    max-width: 44em;
+    margin: 0 0 14px;
+  }
+
+  /* Hidden from view, still reached by keyboard and screen readers. */
+  .aur > input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .aur > label {
+    display: inline-block;
+    padding: 6px 14px;
+    border-bottom: 2px solid transparent;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .aur > label:hover {
+    color: var(--text);
+  }
+
+  .aur > input:checked + label {
+    border-bottom-color: var(--accent);
+    color: var(--accent-strong);
+  }
+
+  .aur > input:focus-visible + label {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .aur-way {
+    display: none;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  #aur-paru:checked ~ [data-way="paru"],
+  #aur-yay:checked ~ [data-way="yay"],
+  #aur-pikaur:checked ~ [data-way="pikaur"],
+  #aur-git:checked ~ [data-way="git"] {
+    display: block;
+  }
+
+  .aur-way p {
+    margin-bottom: 6px;
+  }
+
+  .aur-command {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .aur-command pre {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .aur-command button {
+    min-width: 92px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font: 600 14px var(--font-ui);
+    cursor: pointer;
+  }
+
+  .aur-command button:hover {
+    background: var(--chrome);
+  }
+</style>
