@@ -53,8 +53,9 @@ const texts = {
       "German for straight away, without detours, at once. That is the whole philosophy of the editor: a double-click leads straight to the text, ready for typing, with nothing in between. No splash screen, no project to load, no plugins starting up first. Every change is weighed against that path, and whatever would make it slower or the window busier stays out.",
     neverHeading: "What Strax will never be",
     neverList: ["an IDE", "an AI editor", "a language-server host", "an extension marketplace"],
+    repository: "apt · dnf · zypper · AUR",
     packages: {
-      linux: "AppImage · AUR strax",
+      linux: "AppImage",
       windows: "MSI installer",
       macos: "Disk image",
     },
@@ -62,7 +63,7 @@ const texts = {
       "The packages aren't signed. Windows therefore warns when you start them, or blocks them if Smart App Control is on.",
     windowsHintLink: "What this means and what you can do",
     install: "Installation",
-    morePackages: "Linux aarch64, portable archives and checksums:",
+    morePackages: "deb, rpm, Linux aarch64, portable archives and checksums:",
     allFiles: "all files",
     note: "Measured on Linux · Windows and macOS built by CI, not yet tried by people",
   },
@@ -94,8 +95,9 @@ const texts = {
       "Ohne Umwege, auf der Stelle. Das ist die ganze Philosophie des Editors: Ein Doppelklick führt geradewegs zum Text, bereit zum Tippen, und nichts steht dazwischen. Kein Startbildschirm, kein Projekt, das erst geladen wird, keine Plugins, die vorher hochfahren. Jede Änderung wird an diesem Weg gemessen, und was ihn langsamer oder das Fenster voller machen würde, bleibt draußen.",
     neverHeading: "Was Strax nie sein wird",
     neverList: ["eine IDE", "ein KI-Editor", "ein Sprachserver-Host", "ein Extension-Marktplatz"],
+    repository: "apt · dnf · zypper · AUR",
     packages: {
-      linux: "AppImage · AUR strax",
+      linux: "AppImage",
       windows: "MSI-Installer",
       macos: "Disk-Image",
     },
@@ -103,7 +105,7 @@ const texts = {
       "Die Pakete sind nicht signiert. Windows warnt deshalb beim Start oder blockiert sie, wenn Smart App Control aktiv ist.",
     windowsHintLink: "Was das bedeutet und was du tun kannst",
     install: "Installation",
-    morePackages: "Linux aarch64, portable Archive und Prüfsummen:",
+    morePackages: "deb, rpm, Linux aarch64, portable Archive und Prüfsummen:",
     allFiles: "alle Dateien",
     note: "Gemessen unter Linux · Windows und macOS von der CI gebaut, noch nicht von Menschen ausprobiert",
   },
@@ -309,6 +311,10 @@ const otherLocale = language === "en" ? "de_DE" : "en_GB";
 
         <Window title="Download" id="download">
           <div class="downloads">
+            <a href={`${installPage}#linux`} class="download" data-os="linux">
+              Linux
+              <span>{texts.repository}</span>
+            </a>
             {
               downloads.map((download) => (
                 <a href={download.url ?? releasePage} class="download" data-os={download.os}>
