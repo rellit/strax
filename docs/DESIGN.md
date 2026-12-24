@@ -96,7 +96,7 @@ Der Update-Dialog (Knopf in der Kopfzeile oder Menü › Nach Updates suchen) si
 - **Knöpfe:** links „Release page“ als flacher Textknopf; rechts der Hauptknopf je Installation („Install update“, „Download update“, „Update in terminal“ oder „Open download page“), „Skip this version“ und „Later“. Während des Herunterladens steht statt des Hauptknopfs „Downloading … “ in der Zeile darüber.
 - **Fehler** (keine Verbindung, falsche Prüfsumme) stehen in `ui.warning` an der Stelle des Satzes; der Hauptknopf wird „Open download page“.
 - **Ohne neue Version** (nur nach Menü › Nach Updates suchen): „Looking for updates“, dann „Strax is up to date“ oder „No answer about updates“ mit der Meldung von curl bzw. wget.
-- **Danach:** AppImage: „Strax 0.2.0 is installed“ mit „Restart now“ und „Later“. AUR: „The update runs in <Terminal>“. MSI und Disk-Image schließen Strax sofort; ungespeicherte Tabs kommen wie beim Beenden beim nächsten Start wieder.
+- **Danach:** AppImage: „Strax 0.2.0 is installed“ mit „Restart now“ und „Later“. AUR: „The update runs in <Terminal>“. deb und rpm: Der Dialog verweist auf die Paketverwaltung, „Open download page“ öffnet die Release-Seite. MSI und Disk-Image schließen Strax sofort; ungespeicherte Tabs kommen wie beim Beenden beim nächsten Start wieder.
 - Esc und „Later“ schließen den Dialog. Solange er offen ist, gehen keine Tasten an den Text.
 
 ## Menüband

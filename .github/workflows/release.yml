@@ -4,11 +4,11 @@ name: Release
 #
 #   Windows  MSI installer (also for winget) and portable ZIP, x86_64
 #   macOS    disk image with Strax.app, universal (Apple silicon and Intel)
-#   Linux    AppImage and portable tarball, x86_64 and aarch64
+#   Linux    AppImage, portable tarball, deb and rpm, x86_64 and aarch64
 #
 # Push a tag vX.Y.Z equal to the version in Cargo.toml to release. Started
 # by hand, the workflow is a dry run: the packages stay workflow artifacts.
-# Publishing the draft starts publish.yml (AUR, winget). Steps and secrets:
+# Publishing the draft starts publish.yml (AUR, winget, rellit/packages). Steps and secrets:
 # docs/RELEASE.md.
 
 on:
@@ -129,13 +129,53 @@ jobs:
         run: test "$(target/release/$BIN --version)" = "$BIN $VERSION"
       - name: zsyncmake for the AppImage update file
         run: sudo apt-get update && sudo apt-get install -y zsync
-      - name: Tarball and AppImage
+      - name: Tarball, AppImage, deb and rpm
         run: packaging/linux/package.sh "target/release/$BIN" ${{ matrix.arch }} common dist
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+      # no-changelog: the changes are in CHANGELOG.md and on the release
+      # page, not in Debian's format inside the package.
+      - name: Check the deb and the rpm
+        run: |
+          sudo apt-get install -y lintian rpm
+          lintian --fail-on error --suppress-tags no-changelog dist/*.deb
+          rpm -qp --requires dist/*.rpm
+
+  linux-install:
+    name: Install on ${{ matrix.image }} (${{ matrix.arch }})
+    needs: [prepare, linux]
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:12
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - fedora:latest
+          - opensuse/tumbleweed
+        arch: [x86_64, aarch64]
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      IMAGE: ${{ matrix.image }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-linux-${{ matrix.arch }}
+          path: dist
+      - name: Install, start and remove
+        run: |
+          docker run --rm -v "$PWD:/work:ro" "$IMAGE" \
+            /work/packaging/linux/test-install.sh /work/dist "$VERSION"
 
   macos:
     name: macOS (universal)
@@ -216,7 +256,7 @@ jobs:
 
   release:
     name: Draft release
-    needs: [prepare, linux, macos, windows]
+    needs: [prepare, linux, linux-install, macos, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

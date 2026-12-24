@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Packages for Debian, Ubuntu, Fedora and openSUSE (deb and rpm), for
+  x86_64 and ARM64. In them, the update dialog points to the package
+  manager.
+
 ## [0.5.0] - 2026-12-23
 
 An About dialog, and Split view and New window where they are easier to

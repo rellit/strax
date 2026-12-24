@@ -5,6 +5,8 @@
 | --- | --- | --- |
 | Linux | `…-linux-<arch>.AppImage` | Runs without installation: make it executable and start it. |
 | | `…-linux-<arch>.tar.xz` | Portable: start `bin/strax` in place, or copy `bin` and `share` into `~/.local` or `/usr/local`. |
+| Debian 12, Ubuntu 22.04 or newer | `strax_…_amd64.deb`, `strax_…_arm64.deb` | `sudo apt install ./strax_*.deb` |
+| Fedora, openSUSE | `strax-….x86_64.rpm`, `strax-….aarch64.rpm` | `sudo dnf install ./strax-*.rpm` or `sudo zypper install --allow-unsigned-rpm ./strax-*.rpm` |
 | Arch Linux | AUR | `strax` (built from source) or `strax-bin`. |
 | Windows 10 and 11 | `…-windows-x86_64.msi` | Installs Strax for all users, with a Start menu entry, *Open with* for text files and `strax` on the `PATH`. |
 | | `…-windows-x86_64.zip` | Portable: unpack anywhere and start `strax.exe`. |

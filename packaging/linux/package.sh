@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Linux release packages of Strax: a portable tarball and an AppImage.
+# Linux release packages of Strax: a portable tarball, an AppImage and
+# packages for apt (deb) and dnf or zypper (rpm).
 #
 # usage: packaging/linux/package.sh BINARY ARCH COMMON OUT
 #
@@ -13,7 +14,7 @@
 # from the environment, as the release workflow sets them. Run it from the
 # repository root.
 #
-# Both packages hold the same tree, an installation prefix in which the
+# All packages hold the same tree, an installation prefix in which the
 # program finds its grammars and extensions (crates/strax-app/src/paths.rs):
 #
 #   bin/strax
@@ -23,22 +24,27 @@
 #   share/icons/hicolor/<size>/apps/strax.png
 #
 # The tarball adds LICENSE and THIRD-PARTY-LICENSES.html at the top; the
-# AppImage keeps them in share/doc/strax.
+# AppImage keeps them in share/doc/strax. deb and rpm are described in
+# packaging/linux/nfpm.yaml.
 
 set -euo pipefail
 
 binary=$1 arch=$2 common=$3 out=$4
 : "${VERSION:?}" "${BIN:?}"
 
-# appimagetool and the AppImage runtime in fixed versions, checked against
-# the SHA-256 sums GitHub lists for the release files.
+# appimagetool, the AppImage runtime and nFPM in fixed versions, checked
+# against the SHA-256 sums GitHub lists for the release files.
 appimagetool_url=https://github.com/AppImage/appimagetool/releases/download/1.9.1
 runtime_url=https://github.com/AppImage/type2-runtime/releases/download/20251108
+nfpm_version=2.44.1
+nfpm_url=https://github.com/goreleaser/nfpm/releases/download/v$nfpm_version
 declare -A sha256=(
     [appimagetool-x86_64.AppImage]=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
     [appimagetool-aarch64.AppImage]=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
     [runtime-x86_64]=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
     [runtime-aarch64]=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+    [nfpm_2.44.1_Linux_x86_64.tar.gz]=c9dbdb62bece673053f8a5a002fc26e392b16f239ee23970a0dba506d967dbbd
+    [nfpm_2.44.1_Linux_arm64.tar.gz]=2264e8d533184df26f4b94fd0ee538b860ff9c1b0d0ff592acd7191f2b677e46
 )
 
 # Downloads a file into the tool cache once and checks its sum every time.
@@ -111,5 +117,24 @@ update="gh-releases-zsync|${repository%/*}|${repository#*/}|latest|$BIN-*-linux-
         --runtime-file "$runtime" --updateinformation "$update" \
         "$appdir" "$name.AppImage"
 )
+
+# deb and rpm from the tree of the tarball.
+case $(uname -m) in
+    aarch64 | arm64) nfpm_host=arm64 ;;
+    *) nfpm_host=x86_64 ;;
+esac
+case $arch in
+    aarch64) nfpm_arch=arm64 ;;
+    x86_64) nfpm_arch=amd64 ;;
+    *) echo "no deb and rpm architecture for $arch" >&2; exit 1 ;;
+esac
+nfpm_archive=$(fetch "$nfpm_url" "nfpm_${nfpm_version}_Linux_$nfpm_host.tar.gz")
+tar -C "$work" -xzf "$nfpm_archive" nfpm
+mkdir "$work/formats"
+for format in deb rpm; do
+    echo "$format" > "$work/formats/$format"
+    NFPM_ARCH=$nfpm_arch VERSION=$VERSION TREE=$root FORMATS=$work/formats \
+        "$work/nfpm" package -f packaging/linux/nfpm.yaml -p "$format" -t "$out/"
+done
 
 ls -l "$out"
