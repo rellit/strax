@@ -338,7 +338,7 @@ impl App {
 
     fn open_release_page(&mut self) {
         let url = match (&self.updates.plan, &self.updates.release, source()) {
-            (Some(Plan::Page { url }), _, _) => url.clone(),
+            (Some(Plan::Page { url } | Plan::Packaged { url }), _, _) => url.clone(),
             (_, Some(release), Some(source)) => source.page_url(&release.version),
             _ => return,
         };
@@ -352,7 +352,7 @@ impl App {
             return Task::none();
         };
         match plan {
-            Plan::Page { .. } => {
+            Plan::Page { .. } | Plan::Packaged { .. } => {
                 self.open_release_page();
                 self.close_update_dialog(id);
                 Task::none()

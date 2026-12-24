@@ -1,7 +1,8 @@
 //! How Strax was installed, and what installing a release means for that
 //! way (docs/RELEASE.md, "Updates"): the MSI installer runs again, the disk
 //! image opens, an AppImage is replaced, an AUR package is rebuilt by the
-//! AUR helper; everything else gets the release page.
+//! AUR helper, a deb or rpm is left to the package manager; everything else
+//! gets the release page.
 
 use std::ffi::OsString;
 use std::fs;
@@ -44,6 +45,8 @@ pub enum Install {
     AppImage(PathBuf),
     /// A pacman package of this name (`strax`, `strax-bin`) from the AUR.
     Aur(String),
+    /// The deb or rpm, updated by apt, dnf or zypper.
+    Packaged,
     /// The portable ZIP or tarball, a build from source, or unknown.
     Other,
 }
@@ -60,6 +63,8 @@ pub struct Facts {
     pub program_files: Vec<PathBuf>,
     /// The pacman package that installed `/usr/bin/<program>`.
     pub pacman_package: Option<String>,
+    /// Whether the program came in a deb or rpm (see [`has_package_format`]).
+    pub packaged: bool,
 }
 
 impl Facts {
@@ -83,12 +88,17 @@ impl Facts {
         let pacman_package = (system == System::Linux && in_usr_bin)
             .then(|| pacman_owner(Path::new("/var/lib/pacman/local"), program))
             .flatten();
+        let packaged = system == System::Linux
+            && executable
+                .as_deref()
+                .is_some_and(|path| has_package_format(path, program));
         Self {
             system,
             executable,
             appimage: environment("APPIMAGE").map(PathBuf::from),
             program_files,
             pacman_package,
+            packaged,
         }
     }
 }
@@ -102,6 +112,8 @@ impl Install {
                     Self::AppImage(appimage.clone())
                 } else if let Some(package) = &facts.pacman_package {
                     Self::Aur(package.clone())
+                } else if facts.packaged {
+                    Self::Packaged
                 } else {
                     Self::Other
                 }
@@ -146,6 +158,18 @@ fn starts_with_ignoring_case(path: &Path, folder: &Path) -> bool {
     let folder = folder.trim_end_matches(['\\', '/']);
     path.strip_prefix(folder)
         .is_some_and(|rest| rest.starts_with(['\\', '/']))
+}
+
+/// Whether the installation of `executable` (`<prefix>/bin/<program>`) has
+/// the mark that only the deb and rpm packages carry: the file
+/// `<prefix>/share/<program>/package-format` with `deb` or `rpm`
+/// (packaging/linux/nfpm.yaml).
+pub fn has_package_format(executable: &Path, program: &str) -> bool {
+    let Some(prefix) = executable.parent().and_then(Path::parent) else {
+        return false;
+    };
+    let mark = prefix.join("share").join(program).join("package-format");
+    fs::read_to_string(mark).is_ok_and(|format| matches!(format.trim(), "deb" | "rpm"))
 }
 
 /// The package in pacman's database `local` that owns `usr/bin/<program>`.
@@ -201,6 +225,9 @@ pub enum Plan {
     },
     /// Rebuild the AUR package with an AUR helper in a terminal.
     Aur { package: String },
+    /// Leave it to the package manager; the button opens the release page,
+    /// for those who installed the deb or rpm by hand.
+    Packaged { url: String },
     /// Open the release page; the user downloads by hand.
     Page { url: String },
 }
@@ -235,6 +262,9 @@ impl Plan {
             }),
             Install::Aur(package) => Self::Aur {
                 package: package.clone(),
+            },
+            Install::Packaged => Self::Packaged {
+                url: source.page_url(version),
             },
             Install::Other => page(),
         }

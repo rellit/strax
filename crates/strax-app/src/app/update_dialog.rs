@@ -141,8 +141,8 @@ impl App {
         }
         answers.push(answer(tr("Later"), UpdateEvent::Close, false));
         // The page has the downloads for every system and the full notes.
-        let page =
-            !matches!(plan, Some(Plan::Page { .. }) | None) && !matches!(phase, Phase::Failed(_));
+        let page = !matches!(plan, Some(Plan::Page { .. } | Plan::Packaged { .. }) | None)
+            && !matches!(phase, Phase::Failed(_));
         card(
             trf("Strax {} is available", &[&release.version]),
             body.into(),
@@ -171,7 +171,7 @@ fn install_label(plan: &Plan) -> &'static str {
         Plan::Installer { .. } | Plan::AppImage { .. } => tr("Install update"),
         Plan::DiskImage { .. } => tr("Download update"),
         Plan::Aur { .. } => tr("Update in terminal"),
-        Plan::Page { .. } => tr("Open download page"),
+        Plan::Page { .. } | Plan::Packaged { .. } => tr("Open download page"),
     }
 }
 
@@ -189,6 +189,9 @@ fn explain(plan: &Plan) -> String {
             &[&target.display()],
         ),
         Plan::Aur { package } => trf("Your AUR helper rebuilds {} in a terminal.", &[package]),
+        Plan::Packaged { .. } => tr("Update Strax with your package manager, \
+             or download the new package from the release page.")
+        .into(),
         Plan::Page { .. } => tr("Download the new version from the release page.").into(),
     }
 }

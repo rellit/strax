@@ -24,8 +24,8 @@ pub use fetch::{
     spawn,
 };
 pub use install::{
-    AUR_HELPERS, Facts, Install, Plan, System, appimage_target, aur_command, pacman_package_name,
-    terminal_candidates, terminal_command,
+    AUR_HELPERS, Facts, Install, Plan, System, appimage_target, aur_command, has_package_format,
+    pacman_package_name, terminal_candidates, terminal_command,
 };
 pub use version::Version;
 

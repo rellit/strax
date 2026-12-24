@@ -8,8 +8,8 @@ use std::thread;
 
 use strax_app::update::{
     Block, Changes, Check, Downloader, Facts, Install, Plan, Release, ReleaseFile, Source, System,
-    UpdateError, Version, appimage_target, check, download_checked, is_due, pacman_package_name,
-    parse_checksums, sha256, terminal_candidates, terminal_command,
+    UpdateError, Version, appimage_target, check, download_checked, has_package_format, is_due,
+    pacman_package_name, parse_checksums, sha256, terminal_candidates, terminal_command,
 };
 
 const ARCH: &str = std::env::consts::ARCH;
@@ -61,6 +61,7 @@ fn facts(system: System) -> Facts {
         appimage: None,
         program_files: Vec::new(),
         pacman_package: None,
+        packaged: false,
     }
 }
 
@@ -260,6 +261,41 @@ fn a_pacman_package_means_the_aur() {
 }
 
 #[test]
+fn a_deb_or_rpm_belongs_to_the_package_manager() {
+    let mut facts = facts(System::Linux);
+    facts.executable = Some("/usr/bin/strax".into());
+    facts.packaged = true;
+    assert_eq!(Install::from_facts(&facts), Install::Packaged);
+}
+
+#[test]
+fn the_mark_of_deb_and_rpm_lies_beside_the_grammars() {
+    let prefix = tempfile::tempdir().expect("a temporary folder");
+    let program = prefix.path().join("bin/strax");
+    let shared = prefix.path().join("share/strax");
+    std::fs::create_dir_all(&shared).expect("share");
+    assert!(!has_package_format(&program, "strax"), "the tarball");
+    for (content, expected) in [("deb\n", true), ("rpm\n", true), ("other\n", false)] {
+        std::fs::write(shared.join("package-format"), content).expect("the mark");
+        assert_eq!(has_package_format(&program, "strax"), expected, "{content}");
+    }
+}
+
+/// Released versions read the version from the first name they understand,
+/// and deb and rpm come first in the sorted list.
+#[test]
+fn deb_and_rpm_names_do_not_change_the_version() {
+    let text = format!(
+        "{}  strax-0.2.0-1.x86_64.rpm\n{}  strax_0.2.0-1_amd64.deb\n{}",
+        sum('1'),
+        sum('2'),
+        checksums("0.2.0")
+    );
+    let (found, _) = parse_checksums(&text, "strax").expect("checksums");
+    assert_eq!(found, version("0.2.0"));
+}
+
+#[test]
 fn pacman_folders_name_their_package() {
     assert_eq!(pacman_package_name("strax-bin-0.1.0-1"), Some("strax-bin"));
     assert_eq!(pacman_package_name("strax-0.1.0-2"), Some("strax"));
@@ -339,6 +375,12 @@ fn each_installation_gets_its_own_package() {
         Plan::new(&Install::Aur("strax".into()), &release, &source, "strax"),
         Plan::Aur {
             package: "strax".into()
+        }
+    );
+    assert_eq!(
+        Plan::new(&Install::Packaged, &release, &source, "strax"),
+        Plan::Packaged {
+            url: "https://github.com/rellit/strax/releases/tag/v0.2.0".into()
         }
     );
     assert_eq!(

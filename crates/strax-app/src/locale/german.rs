@@ -1153,6 +1153,12 @@ pub const GERMAN: &[(&str, &str)] = &[
     ("Unsaved bytes", "Ungespeicherte Bytes"),
     ("Unsaved changes", "Ungespeicherte Änderungen"),
     ("Untitled", "Unbenannt"),
+    (
+        "Update Strax with your package manager, \
+         or download the new package from the release page.",
+        "Aktualisiere Strax über deine Paketverwaltung \
+         oder lade das neue Paket von der Release-Seite.",
+    ),
     ("Update in terminal", "Im Terminal aktualisieren"),
     ("Update to {}", "Update auf {}"),
     ("Update to {} …", "Update auf {} …"),
