@@ -10,10 +10,9 @@ in under 150 ms.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Early stage.** Strax 0.2 is its second version. It has only been used
-> and measured on Linux so far; Windows and macOS are built and tested by
-> CI, but nobody has tried them yet. Packages are on the
-> [releases page](https://github.com/rellit/strax/releases). Expect rough
+> **Early stage.** Strax is at 0.5 and has only been used and measured on
+> Linux so far; Windows and macOS are built and tested by CI, but nobody
+> has tried them yet. [Install](#install) says how to get it. Expect rough
 > edges, and please do not trust it with files you cannot restore.
 
 <picture>
@@ -137,7 +136,7 @@ New in 0.2:
   [`docs/EXTENSIONS.md`](docs/EXTENSIONS.md).
 
 Planned (see the roadmap below): more kinds of extensions, files above
-1 GB, input methods, screen readers and signed installers.
+1 GB, input methods and screen readers.
 
 ## What Strax will never be
 
@@ -150,6 +149,28 @@ These are firm, and they keep Strax fast:
 
 Every change is checked against one question: does it make start-up slower
 or the interface busier? If it does, it does not belong in the core.
+
+## Install
+
+Packages are on the
+[releases page](https://github.com/rellit/strax/releases/latest).
+
+- **Linux:** `strax` or `strax-bin` from the AUR on Arch Linux; elsewhere
+  the AppImage or the portable `.tar.xz`, for x86_64 and aarch64.
+- **Windows 10 and 11:** the MSI, or the portable ZIP.
+- **macOS 11 or newer:** the disk image, for Apple silicon and Intel.
+  macOS blocks the first start;
+  [how to allow it](https://strax-edit.dev/install/#macos).
+
+**Windows:** The packages aren't signed. Windows therefore warns when you
+start them, or blocks them if Smart App Control is on.
+[What this means and what you can do](https://strax-edit.dev/install/#windows-warning)
+
+**winget: coming later.** The package has been submitted but not accepted
+yet. Until then, use the MSI or the ZIP.
+
+Every step, checking the download, updating and uninstalling:
+[strax-edit.dev/install](https://strax-edit.dev/install/).
 
 ## Build from source
 
@@ -216,8 +237,8 @@ table, per system, is in
 - **0.2** (9 December 2026): extension API in WebAssembly with the hex
   editor, Git (using the comparison view), files on SSH servers, a
   terminal for each tab and the update check.
-- **1.0:** files above 1 GB, input methods, accessibility, signed
-  installers, winget, Homebrew and Flatpak.
+- **1.0:** files above 1 GB, input methods, accessibility, winget,
+  Homebrew and Flatpak.
 
 The concept, the design and the plan are in [`docs/`](docs/), written in
 German: [`docs/KONZEPT.md`](docs/KONZEPT.md) (short),

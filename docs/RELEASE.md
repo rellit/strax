@@ -47,6 +47,9 @@ Die Skripte unter `packaging/` bauen je System aus fertigem Programm, Grammatike
    Der Workflow bricht ab, wenn Tag und Version nicht übereinstimmen. Eine Version mit Bindestrich (`0.2.0-rc.1`) wird ein Pre-Release.
 4. Den Entwurf unter *Releases* prüfen: Pakete herunterladen und auf Windows und macOS starten.
 5. *Publish release*. Das startet `.github/workflows/publish.yml`: AUR und winget, soweit eingerichtet. Pre-Releases gehen nicht ins AUR und nicht zu winget. Danach baut `.github/workflows/pages.yml` die Website neu, die Version und Downloads vom neuesten Release nimmt (`docs/WEBSITE.md`).
+6. Installationshinweise prüfen: Stimmen sie noch? Sie stehen auf der Installationsseite (`site/src/components/pages/InstallPage.astro`, beide Sprachen; dort ausführlich), im Fenster „Download“ der Startseite, in `README.md` und in `packaging/release-notes-footer.md`.
+   - **winget:** Der Hinweis „kommt noch“ (Installationsseite, README) fällt erst weg, wenn `winget show rellit.Strax` auf einem Windows-PC das Paket findet; dann alle Stellen gemeinsam ändern. Er hängt an der Aufnahme, nicht an einer Version. Auch danach gilt: Smart App Control prüft unsignierte Programme aus winget genauso.
+   - **Signatur:** Der Windows-Hinweis bleibt an allen Stellen, bis die Pakete signiert sind.
 
 Läuft der Workflow für einen Tag erneut, ersetzt er die Dateien des Entwurfs; ein veröffentlichtes Release fasst er nicht an.
 
@@ -132,7 +135,7 @@ Das MSI ist dafür gebaut: fester `UpgradeCode` in `packaging/windows/strax.wxs`
 
 ## Signieren
 
-Ohne Signatur warnen Windows (SmartScreen) und macOS (Gatekeeper) beim ersten Start; der Text des Releases sagt, wie man trotzdem startet. Laut Konzept ist Code-Signierung vor 1.0 zu klären.
+Ohne Signatur warnen Windows (SmartScreen) und macOS (Gatekeeper) beim ersten Start; die Installationsseite der Website erklärt, warum und was man tun kann; Release-Text, README und Startseite verweisen darauf. Laut Konzept ist Code-Signierung vor 1.0 zu klären.
 
 **macOS** (optional, schon vorbereitet): Mit einem Apple-Developer-Konto (99 USD im Jahr) signiert der Workflow mit einer Developer ID und lässt das Abbild notarisieren. Secrets:
 
