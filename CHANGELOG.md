@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
+Packages for Debian, Ubuntu, Fedora and openSUSE. Nothing changes on
+Windows and macOS.
+
 ### Added
 
 - Packages for Debian, Ubuntu, Fedora and openSUSE (deb and rpm), for
