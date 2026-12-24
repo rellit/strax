@@ -123,11 +123,12 @@ Den Host-Schlüssel des AUR hält `publish.sh` fest; sein Fingerabdruck ist mit 
 
 `rellit/packages` hält ein signiertes Repository für Strax und Franko. Es holt sich deb und rpm der neuesten Releases selbst; Aufbau, Schlüssel und Einrichtung stehen in dessen README. Der Job `packages` in `publish.yml` stößt es nach einem Release an (`repository_dispatch`, Ereignis `release`).
 
-Einrichten, sobald `rellit/packages` läuft:
+Einrichten:
 
 1. Secret `PACKAGES_TOKEN`: feingranulares Token nur für `rellit/packages` mit *Contents: Read and write*. Es läuft ab; das Datum notieren.
 2. Variable `PACKAGES_PUBLISH`: `true`.
-3. Hilfe einschalten, wenn die Installation aus dem Repository klappt: Adresse und Fingerabdruck in `site/src/data/packages.ts` eintragen. Ohne Fingerabdruck zeigt die Installationsseite den Abschnitt nicht. Danach die Linux-Zeile in `README.md` ergänzen.
+
+Beides ist seit dem 24. Dezember 2026 eingerichtet. Adresse und Fingerabdruck des Schlüssels für die Installationsseite stehen in `site/src/data/packages.ts`; ändern sie sich, dort nachziehen.
 
 ## winget
 

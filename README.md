@@ -155,8 +155,11 @@ or the interface busier? If it does, it does not belong in the core.
 Packages are on the
 [releases page](https://github.com/rellit/strax/releases/latest).
 
-- **Linux:** `strax` or `strax-bin` from the AUR on Arch Linux; elsewhere
-  the AppImage or the portable `.tar.xz`, for x86_64 and aarch64.
+- **Linux:** on Debian, Ubuntu, Fedora and openSUSE from
+  [our package repository](https://strax-edit.dev/install/#linux), so
+  updates come with the system; on Arch Linux `strax` or `strax-bin` from
+  the AUR; elsewhere the AppImage or the portable `.tar.xz`. All for
+  x86_64 and aarch64.
 - **Windows 10 and 11:** the MSI, or the portable ZIP.
 - **macOS 11 or newer:** the disk image, for Apple silicon and Intel.
   macOS blocks the first start;

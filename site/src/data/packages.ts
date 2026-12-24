@@ -1,13 +1,9 @@
 /**
  * The apt and rpm repository of rellit (github.com/rellit/packages), shared
- * by Strax and Franko. The install page shows it once the fingerprint of
- * the signing key is entered here, and only then: nobody should find
- * commands for a repository that does not exist yet (docs/RELEASE.md).
+ * by Strax and Franko, as the install page shows it.
  */
 export const packageRepository = {
   url: "https://packages.rellit.de",
   /** 40 hex digits in groups of four, as gpg prints them. */
-  keyFingerprint: "",
-};
-
-export const hasPackageRepository = packageRepository.keyFingerprint !== "";
+  keyFingerprint: "3D62 EB89 76BB F1ED 5B00 69B4 4F63 DC65 E51C 5E82",
+} as const;

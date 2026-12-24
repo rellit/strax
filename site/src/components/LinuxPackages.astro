@@ -22,7 +22,7 @@ const dnf = [
   `sudo curl -fsSLo /etc/yum.repos.d/rellit.repo ${url}/rellit.repo`,
   "sudo dnf install strax",
 ].join("\n");
-const zypper = [`sudo zypper addrepo ${url}/rellit.repo`, "sudo zypper install strax"].join("\n");
+const zypper = [`sudo zypper addrepo --refresh ${url}/rellit.repo`, "sudo zypper install strax"].join("\n");
 const removal = [
   "sudo rm /etc/apt/sources.list.d/rellit.sources /etc/apt/keyrings/rellit-packages.asc  # apt",
   "sudo rm /etc/yum.repos.d/rellit.repo  # Fedora",
