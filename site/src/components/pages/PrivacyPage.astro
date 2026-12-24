@@ -3,6 +3,7 @@ import Window from "../Window.astro";
 import Desk from "../../layouts/Desk.astro";
 import { type Language, pageUrl } from "../../data/language";
 import { maintainer } from "../../data/maintainer";
+import { packageRepository } from "../../data/packages";
 
 /**
  * The privacy policy. Its text is German on both versions of the site; the
@@ -57,9 +58,10 @@ const githubPrivacy =
           oder einem CDN.
         </p>
         <p>
-          Personenbezogene Daten fallen nur an zwei Stellen an: beim Abruf der Seite über den
-          Hoster GitHub (Ziffer 3) und wenn du mir über das Kontaktformular oder per E-Mail
-          schreibst (Ziffern 5 und 6).
+          Personenbezogene Daten fallen auf dieser Seite nur an zwei Stellen an: beim Abruf über
+          den Hoster GitHub (Ziffer 3) und wenn du mir über das Kontaktformular oder per E-Mail
+          schreibst (Ziffern 5 und 6). Für das Paket-Repository für Linux gilt Ziffer 4, für den
+          Editor selbst Ziffer 8.
         </p>
         <p>
           <strong>Sprache.</strong> Die Seite gibt es auf Englisch und auf Deutsch. Ist dein Browser
@@ -98,6 +100,21 @@ const githubPrivacy =
           externe Links werden erst aufgerufen, wenn du sie anklickst. Für die Verarbeitung auf
           den verlinkten Seiten ist der jeweilige Anbieter verantwortlich; es gilt dessen
           Datenschutzerklärung.
+        </p>
+        <p>
+          <strong>Paket-Repository für Linux.</strong> Die Pakete für apt, dnf und zypper liegen
+          unter <a href={packageRepository.url} hreflang="en">packages.rellit.de</a>, das ich
+          ebenfalls bei GitHub Pages betreibe. Wenn du die Seite aufrufst oder die Paketverwaltung
+          deines Systems dort nach Updates sucht oder Pakete lädt, verarbeitet GitHub deine
+          IP-Adresse und die Angaben der Anfrage (abgerufene Datei, Zeitpunkt, Browser oder
+          Paketverwaltung und Betriebssystem). Hast du das Repository eingerichtet, fragt dein
+          System dort regelmäßig von selbst nach, bis du es wieder entfernst; wie das geht, steht
+          auf der <a
+            href={pageUrl("install", language)}
+            hreflang={language === "de" ? undefined : language}>Installationsseite</a
+          >. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO, mein berechtigtes Interesse liegt in
+          einer zuverlässigen und sicheren Verteilung von Strax und seinen Updates. Für die
+          Protokolle und die Übermittlung in die USA gilt dasselbe wie in Ziffer 3.
         </p>
 
         <h2>5. Kontaktformular</h2>
