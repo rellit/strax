@@ -615,7 +615,7 @@ html[data-os="linux"] .download[data-os="linux"] span {
   color: var(--text);
 }
 
-/* Pages with one window: the legal pages and the contact form */
+/* Pages with one window: installation, the legal pages and the contact form */
 
 .windows.single {
   max-width: 860px;
@@ -635,7 +635,9 @@ html[data-os="linux"] .download[data-os="linux"] span {
 }
 
 .legal p,
-.legal ul {
+.legal ul,
+.legal ol,
+.legal pre {
   max-width: 44em;
   margin: 0 0 14px;
 }
@@ -644,6 +646,16 @@ html[data-os="linux"] .download[data-os="linux"] span {
   margin: 28px 0 8px;
   font-size: 18px;
   color: var(--text);
+}
+
+.legal h3 {
+  margin: 22px 0 8px;
+  font-size: 16.5px;
+  color: var(--text);
+}
+
+.legal :is(h2, h3) {
+  scroll-margin-top: 24px;
 }
 
 .legal-note,
@@ -655,6 +667,21 @@ html[data-os="linux"] .download[data-os="linux"] span {
 .legal code {
   font-family: var(--font-mono);
   font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+/* A command scrolls inside its box instead of breaking. */
+.legal pre {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--chrome);
+  color: var(--text);
+  overflow-x: auto;
+}
+
+.legal pre code {
+  overflow-wrap: normal;
 }
 
 .contact-form {

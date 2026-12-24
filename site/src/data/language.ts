@@ -8,7 +8,7 @@ export type Language = "en" | "de";
 export const languages: readonly Language[] = ["en", "de"];
 
 /** A page that exists in every language. */
-export type Page = "home" | "contact" | "impressum" | "privacy";
+export type Page = "home" | "install" | "contact" | "impressum" | "privacy";
 
 /**
  * Path of each page per language, below the base path. The English paths
@@ -16,6 +16,7 @@ export type Page = "home" | "contact" | "impressum" | "privacy";
  */
 const paths: Record<Page, Record<Language, string>> = {
   home: { en: "", de: "de/" },
+  install: { en: "install/", de: "de/installation/" },
   contact: { en: "contact/", de: "de/kontakt/" },
   impressum: { en: "impressum/", de: "de/impressum/" },
   privacy: { en: "datenschutz/", de: "de/datenschutz/" },

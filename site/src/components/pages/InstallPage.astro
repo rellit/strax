@@ -1,0 +1,385 @@
+---
+import Window from "../Window.astro";
+import Desk from "../../layouts/Desk.astro";
+import type { Language } from "../../data/language";
+import { fetchLatestRelease, latestReleasePage } from "../../data/release";
+
+/**
+ * How to install, check, update and remove Strax, and why Windows and
+ * macOS warn about it. README and release notes link the sections, so the
+ * anchors stay as they are and are the same in both languages: the
+ * redirect to the German page keeps the anchor.
+ */
+interface Props {
+  language: Language;
+}
+
+const { language } = Astro.props;
+
+const texts = {
+  en: {
+    title: "Install Strax – Linux, Windows, macOS",
+    description:
+      "How to install Strax on Linux, Windows and macOS, why Windows warns about it, and how to check, update and remove it.",
+    file: "install.md",
+  },
+  de: {
+    title: "Strax installieren – Linux, Windows, macOS",
+    description:
+      "So installierst du Strax unter Linux, Windows und macOS, warum Windows davor warnt und wie du es prüfst, aktualisierst und entfernst.",
+    file: "installation.md",
+  },
+}[language];
+
+const release = await fetchLatestRelease();
+const releasePage = release?.pageUrl ?? latestReleasePage;
+const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}`;
+---
+
+<Desk
+  title={texts.title}
+  description={texts.description}
+  page="install"
+  language={language}
+  downloadUrl={releasePage}
+>
+  <div class="windows single">
+    <Window title={texts.file} main id="install">
+      {
+        language === "en" ? (
+          <div class="window-body legal">
+            <h1>Install Strax</h1>
+            <p>
+              All packages are on the <a href={releasePage}>releases page on GitHub</a>. Jump to{" "}
+              <a href="#linux">Linux</a>, <a href="#windows">Windows</a> or <a href="#macos">macOS</a>.
+            </p>
+
+            <h2 id="linux">Linux</h2>
+            <p>
+              <strong>Arch Linux:</strong> the AUR has <a href={aurPackage("strax")}><code>strax</code></a>,
+              built from source, and <a href={aurPackage("strax-bin")}><code>strax-bin</code></a>, the
+              finished program. With an AUR helper such as paru:
+            </p>
+            <pre><code>paru -S strax-bin</code></pre>
+            <p>
+              <strong>AppImage</strong> (<code>…-linux-x86_64.AppImage</code> or{" "}
+              <code>…-linux-aarch64.AppImage</code>): runs without installation. Make it executable and
+              start it:
+            </p>
+            <pre><code>{"chmod +x strax-*.AppImage\n./strax-*.AppImage"}</code></pre>
+            <p>
+              <strong>Archive</strong> (<code>…-linux-x86_64.tar.xz</code> or{" "}
+              <code>…-linux-aarch64.tar.xz</code>): portable. Unpack it and start <code>bin/strax</code>,
+              or copy <code>bin</code> and <code>share</code> into <code>~/.local</code> or{" "}
+              <code>/usr/local</code>.
+            </p>
+            <p>AppImage and archive need glibc 2.35 or newer, as in Ubuntu 22.04.</p>
+
+            <h2 id="windows">Windows</h2>
+            <p>For Windows 10 and 11 on x86_64.</p>
+            <p>
+              <strong>MSI</strong> (<code>…-windows-x86_64.msi</code>): installs Strax for all users, with
+              a Start menu entry, <em>Open with</em> for text files and <code>strax</code> on the{" "}
+              <code>PATH</code>.
+            </p>
+            <p>
+              <strong>ZIP</strong> (<code>…-windows-x86_64.zip</code>): portable. Unpack it anywhere and
+              start <code>strax.exe</code>.
+            </p>
+            <p>
+              <strong>winget: coming later.</strong> The package has been submitted but not accepted yet.
+              Until then, use the MSI or the ZIP.
+            </p>
+
+            <h3 id="windows-warning">Why does Windows warn about Strax?</h3>
+            <p>
+              Strax is a new project. Our Windows packages aren't digitally signed, and Windows doesn't
+              know the files yet. That's why a warning appears when you start them. It doesn't mean
+              Windows found anything harmful, only that it can't judge Strax.
+            </p>
+            <p>
+              <strong>“Windows protected your PC” (SmartScreen):</strong> Click <strong>More info</strong>,
+              then <strong>Run anyway</strong>. The warning may come back with each new version.
+            </p>
+            <p>
+              <strong>Windows blocks Strax completely, with no “Run anyway”:</strong>{" "}
+              <strong>Smart App Control</strong> is probably on, a protection feature of Windows 11. It
+              allows no exceptions for single programs, so Strax doesn't run on this PC at the moment. We
+              advise against turning it off just for Strax. On a work computer, a policy set by your IT
+              department may also be the reason.
+            </p>
+            <p>
+              <strong>Checking that the file is genuine:</strong> Download Strax only from our{" "}
+              <a href={releasePage}>releases page on GitHub</a> and{" "}
+              <a href="#verify">compare the checksum</a> with <code>SHA256SUMS</code>. The source code is
+              open, and GitHub builds the packages from it in public.
+            </p>
+            <p>
+              <strong>Why don't you just sign it?</strong> Certificates cost money and need regular
+              renewal, and even newly signed programs can trigger a warning at first. Free offers for open
+              source expect a project to be well known already. We aren't there yet.
+            </p>
+
+            <h2 id="macos">macOS</h2>
+            <p>
+              <strong>Disk image</strong> (<code>…-macos-universal.dmg</code>): for macOS 11 or newer, on
+              Apple silicon and Intel. Open it and drag Strax to <em>Applications</em>.{" "}
+              <em>Open With</em> then offers it for text files.
+            </p>
+            <p>
+              Strax isn't signed with a Developer ID from Apple and isn't notarized, so macOS (Gatekeeper)
+              blocks the first start. To allow it:
+            </p>
+            <ol>
+              <li>Open Strax once and close the message.</li>
+              <li>
+                Go to <em>System Settings › Privacy &amp; Security</em> and scroll down to{" "}
+                <em>Security</em>.
+              </li>
+              <li>
+                Click <strong>Open Anyway</strong> next to the note about Strax and confirm.
+              </li>
+            </ol>
+            <p>CI builds and tests the Mac version, but nobody has tried it on a Mac yet.</p>
+
+            <h2 id="verify">Check the download</h2>
+            <p>
+              The release has a file <code>SHA256SUMS</code> with the checksum of every package. Download
+              it into the same folder.
+            </p>
+            <p><strong>Linux</strong> compares by itself and reports <code>OK</code>:</p>
+            <pre><code>sha256sum --check --ignore-missing SHA256SUMS</code></pre>
+            <p>
+              <strong>Windows</strong> (PowerShell) shows the checksum; compare it with the line of your
+              file in <code>SHA256SUMS</code>. Upper and lower case don't matter:
+            </p>
+            <pre><code>Get-FileHash .\strax-*-windows-x86_64.*</code></pre>
+            <p><strong>macOS</strong> shows it as well:</p>
+            <pre><code>shasum -a 256 strax-*-macos-universal.dmg</code></pre>
+
+            <h2 id="update">Update</h2>
+            <p>
+              Strax looks for a new version once a day and offers it in the header. You can also check
+              from the menu, or switch it off with <code>check_for_updates = false</code> in the settings.
+            </p>
+            <ul>
+              <li><strong>AUR:</strong> update as usual, for example with <code>paru -Syu</code>.</li>
+              <li><strong>AppImage:</strong> Strax replaces the file with the new one.</li>
+              <li>
+                <strong>MSI:</strong> Strax downloads the new MSI and starts it; it replaces the old
+                version.
+              </li>
+              <li>
+                <strong>Disk image:</strong> Strax downloads and opens it; drag Strax to{" "}
+                <em>Applications</em> again.
+              </li>
+              <li>
+                <strong>ZIP and archive:</strong> download the new version and replace the old files.
+              </li>
+            </ul>
+
+            <h2 id="uninstall">Uninstall</h2>
+            <ul>
+              <li>
+                <strong>AUR:</strong> <code>sudo pacman -R strax-bin</code> or{" "}
+                <code>sudo pacman -R strax</code>.
+              </li>
+              <li><strong>AppImage and ZIP:</strong> delete the file or the folder.</li>
+              <li>
+                <strong>Archive:</strong> delete the folder. If you copied it into{" "}
+                <code>~/.local</code>, delete <code>bin/strax</code>, <code>share/strax/grammars</code>,{" "}
+                <code>share/strax/extensions</code>, <code>share/applications/strax.desktop</code> and the{" "}
+                <code>strax</code> icons in <code>share/icons/hicolor</code> there.
+              </li>
+              <li><strong>MSI:</strong> <em>Settings › Apps › Installed apps › Strax › Uninstall</em>.</li>
+              <li><strong>macOS:</strong> move Strax from <em>Applications</em> to the Trash.</li>
+            </ul>
+            <p>
+              Your settings and the session stay. The session also holds text you haven't saved yet, so
+              look before you delete these folders:
+            </p>
+            <ul>
+              <li>Linux: <code>~/.config/strax</code> and <code>~/.local/share/strax</code></li>
+              <li>Windows: <code>%APPDATA%\Strax</code></li>
+              <li>
+                macOS: <code>~/Library/Preferences/Strax</code> and{" "}
+                <code>~/Library/Application Support/Strax</code>
+              </li>
+            </ul>
+          </div>
+        ) : (
+          <div class="window-body legal">
+            <h1>Strax installieren</h1>
+            <p>
+              Alle Pakete liegen auf der <a href={releasePage}>Release-Seite auf GitHub</a>. Direkt zu{" "}
+              <a href="#linux">Linux</a>, <a href="#windows">Windows</a> oder <a href="#macos">macOS</a>.
+            </p>
+
+            <h2 id="linux">Linux</h2>
+            <p>
+              <strong>Arch Linux:</strong> Im AUR gibt es <a href={aurPackage("strax")}><code>strax</code></a>,
+              aus dem Quelltext gebaut, und <a href={aurPackage("strax-bin")}><code>strax-bin</code></a>, das
+              fertige Programm. Mit einem AUR-Helfer wie paru:
+            </p>
+            <pre><code>paru -S strax-bin</code></pre>
+            <p>
+              <strong>AppImage</strong> (<code>…-linux-x86_64.AppImage</code> oder{" "}
+              <code>…-linux-aarch64.AppImage</code>): läuft ohne Installation. Mach die Datei ausführbar
+              und starte sie:
+            </p>
+            <pre><code>{"chmod +x strax-*.AppImage\n./strax-*.AppImage"}</code></pre>
+            <p>
+              <strong>Archiv</strong> (<code>…-linux-x86_64.tar.xz</code> oder{" "}
+              <code>…-linux-aarch64.tar.xz</code>): portabel. Entpacke es und starte <code>bin/strax</code>,
+              oder kopiere <code>bin</code> und <code>share</code> nach <code>~/.local</code> oder{" "}
+              <code>/usr/local</code>.
+            </p>
+            <p>AppImage und Archiv brauchen glibc 2.35 oder neuer, wie in Ubuntu 22.04.</p>
+
+            <h2 id="windows">Windows</h2>
+            <p>Für Windows 10 und 11 auf x86_64.</p>
+            <p>
+              <strong>MSI</strong> (<code>…-windows-x86_64.msi</code>): installiert Strax für alle
+              Benutzer, mit Eintrag im Startmenü, <em>Öffnen mit</em> für Textdateien und{" "}
+              <code>strax</code> im <code>PATH</code>.
+            </p>
+            <p>
+              <strong>ZIP</strong> (<code>…-windows-x86_64.zip</code>): portabel. Entpacke es an einen
+              beliebigen Ort und starte <code>strax.exe</code>.
+            </p>
+            <p>
+              <strong>winget: kommt noch.</strong> Das Paket ist eingereicht, aber noch nicht aufgenommen.
+              Bis dahin nimm das MSI oder das ZIP.
+            </p>
+
+            <h3 id="windows-warning">Warum warnt Windows vor Strax?</h3>
+            <p>
+              Strax ist ein neues Projekt. Unsere Windows-Pakete sind nicht digital signiert, und Windows
+              kennt die Dateien noch nicht. Deshalb erscheint beim Start eine Warnung. Sie bedeutet nicht,
+              dass Windows etwas Schädliches gefunden hat, sondern dass es Strax nicht einschätzen kann.
+            </p>
+            <p>
+              <strong>„Der Computer wurde durch Windows geschützt“ (SmartScreen):</strong> Klicke auf{" "}
+              <strong>Weitere Informationen</strong> und dann auf <strong>Trotzdem ausführen</strong>. Die
+              Warnung kann bei jeder neuen Version wiederkommen.
+            </p>
+            <p>
+              <strong>Windows blockiert Strax ganz, ohne „Trotzdem ausführen“:</strong> Dann ist
+              wahrscheinlich <strong>Smart App Control</strong> aktiv, eine Schutzfunktion von Windows 11.
+              Sie lässt keine Ausnahme für einzelne Programme zu, Strax läuft auf diesem PC deshalb zurzeit
+              nicht. Wir raten davon ab, sie nur für Strax auszuschalten. Auf Firmenrechnern kann auch eine
+              Richtlinie deiner IT der Grund sein.
+            </p>
+            <p>
+              <strong>Prüfen, ob die Datei echt ist:</strong> Lade Strax nur von unserer{" "}
+              <a href={releasePage}>Release-Seite auf GitHub</a> und{" "}
+              <a href="#verify">vergleiche die Prüfsumme</a> mit <code>SHA256SUMS</code>. Der Quelltext ist
+              offen, und GitHub baut die Pakete öffentlich nachvollziehbar daraus.
+            </p>
+            <p>
+              <strong>Warum signiert ihr nicht einfach?</strong> Zertifikate kosten Geld und müssen
+              regelmäßig erneuert werden, und auch frisch signierte Programme können anfangs eine Warnung
+              auslösen. Kostenlose Angebote für Open Source setzen voraus, dass ein Projekt schon bekannt
+              ist. Das sind wir noch nicht.
+            </p>
+
+            <h2 id="macos">macOS</h2>
+            <p>
+              <strong>Disk-Image</strong> (<code>…-macos-universal.dmg</code>): für macOS 11 oder neuer,
+              auf Apple silicon und Intel. Öffne es und zieh Strax in den Ordner <em>Programme</em>.{" "}
+              <em>Öffnen mit</em> bietet es dann für Textdateien an.
+            </p>
+            <p>
+              Strax ist nicht mit einer Developer ID von Apple signiert und nicht notarisiert, deshalb
+              blockiert macOS (Gatekeeper) den ersten Start. So erlaubst du ihn:
+            </p>
+            <ol>
+              <li>Öffne Strax einmal und schließe die Meldung.</li>
+              <li>
+                Geh zu <em>Systemeinstellungen › Datenschutz &amp; Sicherheit</em> und scrolle zu{" "}
+                <em>Sicherheit</em>.
+              </li>
+              <li>
+                Klicke beim Hinweis zu Strax auf <strong>Dennoch öffnen</strong> und bestätige.
+              </li>
+            </ol>
+            <p>
+              Die Mac-Version wird von der CI gebaut und getestet, aber noch niemand hat sie auf einem Mac
+              ausprobiert.
+            </p>
+
+            <h2 id="verify">Download prüfen</h2>
+            <p>
+              Zum Release gehört die Datei <code>SHA256SUMS</code> mit der Prüfsumme jedes Pakets. Lade sie
+              in denselben Ordner.
+            </p>
+            <p><strong>Linux</strong> vergleicht selbst und meldet <code>OK</code>:</p>
+            <pre><code>sha256sum --check --ignore-missing SHA256SUMS</code></pre>
+            <p>
+              <strong>Windows</strong> (PowerShell) zeigt die Prüfsumme an; vergleiche sie mit der Zeile
+              deiner Datei in <code>SHA256SUMS</code>. Groß- und Kleinschreibung ist egal:
+            </p>
+            <pre><code>Get-FileHash .\strax-*-windows-x86_64.*</code></pre>
+            <p><strong>macOS</strong> zeigt sie ebenfalls an:</p>
+            <pre><code>shasum -a 256 strax-*-macos-universal.dmg</code></pre>
+
+            <h2 id="update">Aktualisieren</h2>
+            <p>
+              Strax sucht einmal am Tag nach einer neuen Version und bietet sie in der Kopfzeile an. Du
+              kannst auch über das Menü suchen oder die Suche mit <code>check_for_updates = false</code> in
+              den Einstellungen abschalten.
+            </p>
+            <ul>
+              <li><strong>AUR:</strong> wie gewohnt, zum Beispiel mit <code>paru -Syu</code>.</li>
+              <li><strong>AppImage:</strong> Strax ersetzt die Datei durch die neue.</li>
+              <li>
+                <strong>MSI:</strong> Strax lädt das neue MSI und startet es; es ersetzt die alte Version.
+              </li>
+              <li>
+                <strong>Disk-Image:</strong> Strax lädt und öffnet es; zieh Strax wieder in den Ordner{" "}
+                <em>Programme</em>.
+              </li>
+              <li>
+                <strong>ZIP und Archiv:</strong> Lade die neue Version und ersetze die alten Dateien.
+              </li>
+            </ul>
+
+            <h2 id="uninstall">Deinstallieren</h2>
+            <ul>
+              <li>
+                <strong>AUR:</strong> <code>sudo pacman -R strax-bin</code> oder{" "}
+                <code>sudo pacman -R strax</code>.
+              </li>
+              <li><strong>AppImage und ZIP:</strong> Lösche die Datei oder den Ordner.</li>
+              <li>
+                <strong>Archiv:</strong> Lösche den Ordner. Hast du es nach <code>~/.local</code> kopiert,
+                lösche dort <code>bin/strax</code>, <code>share/strax/grammars</code>,{" "}
+                <code>share/strax/extensions</code>, <code>share/applications/strax.desktop</code> und die
+                Symbole <code>strax</code> in <code>share/icons/hicolor</code>.
+              </li>
+              <li>
+                <strong>MSI:</strong>{" "}
+                <em>Einstellungen › Apps › Installierte Apps › Strax › Deinstallieren</em>.
+              </li>
+              <li><strong>macOS:</strong> Leg Strax aus dem Ordner <em>Programme</em> in den Papierkorb.</li>
+            </ul>
+            <p>
+              Deine Einstellungen und die Sitzung bleiben. Zur Sitzung gehört auch Text, den du noch nicht
+              gespeichert hast; sieh also nach, bevor du diese Ordner löschst:
+            </p>
+            <ul>
+              <li>Linux: <code>~/.config/strax</code> und <code>~/.local/share/strax</code></li>
+              <li>Windows: <code>%APPDATA%\Strax</code></li>
+              <li>
+                macOS: <code>~/Library/Preferences/Strax</code> und{" "}
+                <code>~/Library/Application Support/Strax</code>
+              </li>
+            </ul>
+          </div>
+        )
+      }
+    </Window>
+  </div>
+
+  <a slot="tabs" href="#install" class="tab tab-active">{texts.file}</a>
+</Desk>

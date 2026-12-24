@@ -3,7 +3,7 @@ import screenshot from "~repository/docs/images/strax-light.png";
 import DesktopIcon from "../DesktopIcon.astro";
 import Window from "../Window.astro";
 import Desk from "../../layouts/Desk.astro";
-import type { Language } from "../../data/language";
+import { type Language, pageUrl } from "../../data/language";
 import {
   coldStart,
   formatQuantity,
@@ -54,10 +54,14 @@ const texts = {
     neverHeading: "What Strax will never be",
     neverList: ["an IDE", "an AI editor", "a language-server host", "an extension marketplace"],
     packages: {
+      linux: "AppImage · AUR strax",
       windows: "MSI installer",
       macos: "Disk image",
-      linux: "AppImage · AUR strax",
     },
+    windowsHint:
+      "The packages aren't signed. Windows therefore warns when you start them, or blocks them if Smart App Control is on.",
+    windowsHintLink: "What this means and what you can do",
+    install: "Installation",
     morePackages: "Linux aarch64, portable archives and checksums:",
     allFiles: "all files",
     note: "Measured on Linux · Windows and macOS built by CI, not yet tried by people",
@@ -91,10 +95,14 @@ const texts = {
     neverHeading: "Was Strax nie sein wird",
     neverList: ["eine IDE", "ein KI-Editor", "ein Sprachserver-Host", "ein Extension-Marktplatz"],
     packages: {
+      linux: "AppImage · AUR strax",
       windows: "MSI-Installer",
       macos: "Disk-Image",
-      linux: "AppImage · AUR strax",
     },
+    windowsHint:
+      "Die Pakete sind nicht signiert. Windows warnt deshalb beim Start oder blockiert sie, wenn Smart App Control aktiv ist.",
+    windowsHintLink: "Was das bedeutet und was du tun kannst",
+    install: "Installation",
     morePackages: "Linux aarch64, portable Archive und Prüfsummen:",
     allFiles: "alle Dateien",
     note: "Gemessen unter Linux · Windows und macOS von der CI gebaut, noch nicht von Menschen ausprobiert",
@@ -112,10 +120,12 @@ const releaseDate = release?.published.toLocaleDateString(texts.dateLocale, {
 });
 
 const downloads = [
+  { os: "linux", name: "Linux", url: release?.linux },
   { os: "windows", name: "Windows", url: release?.windows },
   { os: "macos", name: "macOS", url: release?.macos },
-  { os: "linux", name: "Linux", url: release?.linux },
 ] as const;
+
+const installPage = pageUrl("install", language);
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const previewImage = new URL(screenshot.src, Astro.site);
@@ -308,7 +318,12 @@ const otherLocale = language === "en" ? "de_DE" : "en_GB";
               ))
             }
             <p class="downloads-more">
-              {texts.morePackages} <a href={releasePage}>{texts.allFiles}</a>
+              <strong>Windows:</strong> {texts.windowsHint}{" "}
+              <a href={`${installPage}#windows-warning`}>{texts.windowsHintLink}</a>
+            </p>
+            <p class="downloads-more">
+              {texts.morePackages} <a href={releasePage}>{texts.allFiles}</a>{" · "}
+              <a href={installPage}>{texts.install}</a>
             </p>
           </div>
         </Window>

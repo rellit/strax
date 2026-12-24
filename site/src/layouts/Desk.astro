@@ -18,8 +18,9 @@ import { folderUrl, repositoryUrl } from "../data/repository";
 
 /**
  * A page of the site: the desk with the menu bar on top and the task bar
- * at the bottom, which links the contact form and the legal pages. The
- * menu bar switches between the English and the German page.
+ * at the bottom, which links the installation page, the contact form and
+ * the legal pages. The menu bar switches between the English and the
+ * German page.
  */
 interface Props {
   /** Title in the browser tab. */
@@ -48,6 +49,7 @@ const {
 const texts = {
   en: {
     menu: "Main",
+    install: "Install",
     measured: "Measured",
     never: "Never",
     docs: "Docs",
@@ -58,6 +60,7 @@ const texts = {
   },
   de: {
     menu: "Hauptmenü",
+    install: "Installation",
     measured: "Messwerte",
     never: "Niemals",
     docs: "Doku",
@@ -169,6 +172,7 @@ const hasNote = Astro.slots.has("note");
         </nav>
         <span class="taskbar-note">
           <slot name="note" />{hasNote && " · "}
+          <a href={pageUrl("install", language)}>{texts.install}</a>{" · "}
           <a href={pageUrl("contact", language)}>{texts.contact}</a>{" · "}
           <a href={pageUrl("impressum", language)} hreflang={hreflangFor("de")}>Impressum</a>{" · "}
           <a href={pageUrl("privacy", language)} hreflang={hreflangFor("de")}>{texts.privacy}</a>{" · "}

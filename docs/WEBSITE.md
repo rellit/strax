@@ -1,6 +1,6 @@
 # Website
 
-Die Website ist eine Startseite mit drei Nebenseiten (Kontakt, Impressum, Datenschutz), auf Englisch und auf Deutsch, gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages: zuerst unter `rellit.github.io/strax`, sobald die Domain eingerichtet ist unter `strax-edit.dev`. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework. Jede Seite hat ein paar Zeilen Skript für die Sprache (siehe „Sprachen“), die Startseite dazu wenige Zeilen für die Download-Markierung; das Skript des Kontaktformulars samt ALTCHA-Löser für den Spamschutz lädt nur die Kontaktseite. Die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
+Die Website ist eine Startseite mit vier Nebenseiten (Installation, Kontakt, Impressum, Datenschutz), auf Englisch und auf Deutsch, gebaut mit Astro aus `site/` und veröffentlicht über GitHub Pages: zuerst unter `rellit.github.io/strax`, sobald die Domain eingerichtet ist unter `strax-edit.dev`. Sie folgt derselben Prüffrage wie das Programm: schnell da, ruhig, nichts Überflüssiges. Im Browser läuft kein Framework. Jede Seite hat ein paar Zeilen Skript für die Sprache (siehe „Sprachen“), die Startseite dazu wenige Zeilen für die Download-Markierung; das Skript des Kontaktformulars samt ALTCHA-Löser für den Spamschutz lädt nur die Kontaktseite. Die Abhängigkeiten stehen in `docs/DEPENDENCIES.md`, Abschnitt „Website“.
 
 ## Gestaltung
 
@@ -10,11 +10,11 @@ Abweichungen vom Entwurf:
 
 - Statt des Platzhalters zeigt das zweite Fenster das Bildschirmfoto aus dem README (`docs/images/strax-light.png`). Es bekommt keine eigene Titelleiste, weil es selbst ein Strax-Fenster ist; sein Tab in der Taskleiste heißt deshalb `brackets.rs` statt `main.rs`. Ein Klick öffnet das Bild in voller Größe.
 - Inter und JetBrains Mono kommen von der Seite selbst, nicht von Google Fonts: keine Anfrage an Dritte.
-- Die Download-Zeilen laden das Paket direkt (MSI, Disk-Image, AppImage für x86_64). Markiert ist die Zeile für das System des Besuchers, nicht fest Linux; ohne JavaScript ist keine markiert. Darunter verweist eine Zeile auf alle Dateien des Release (aarch64, portable Archive, Prüfsummen).
+- Die Download-Zeilen laden das Paket direkt (MSI, Disk-Image, AppImage für x86_64). Markiert ist die Zeile für das System des Besuchers, nicht fest Linux; ohne JavaScript ist keine markiert. Linux steht an erster Stelle, wie überall, wo es um Downloads geht. Darunter steht der Hinweis, dass Windows vor den unsignierten Paketen warnt, mit Link auf die Erklärung, dann eine Zeile mit allen Dateien des Release (aarch64, portable Archive, Prüfsummen) und der Installationsseite.
 - Neu ist das Fenster `name.md` unter den Messwerten: Strax kommt von „schnurstracks“ (ohne Umwege, sofort), und das ist die Philosophie des Editors. Derselbe Text steht im README unter „The name“.
-- Die Tabs der Taskleiste springen zu ihren Fenstern. Rechts stehen auf jeder Seite „Contact“, „Impressum“, „Privacy“ (die Datenschutzerklärung) und „Licenses“ mit den Lizenztexten der Schriften und Skripte (`/licenses.txt`), auf den deutschen Seiten „Kontakt“, „Impressum“, „Datenschutz“ und „Lizenzen“.
+- Die Tabs der Taskleiste springen zu ihren Fenstern. Rechts stehen auf jeder Seite „Install“, „Contact“, „Impressum“, „Privacy“ (die Datenschutzerklärung) und „Licenses“ mit den Lizenztexten der Schriften und Skripte (`/licenses.txt`), auf den deutschen Seiten „Installation“, „Kontakt“, „Impressum“, „Datenschutz“ und „Lizenzen“.
 - Rechts in der Menüleiste schaltet „EN | DE“ die Sprache um (siehe „Sprachen“).
-- Kontakt, Impressum und Datenschutz sind je ein einzelnes Fenster in der Mitte des Schreibtischs, ohne Datei-Symbole. Impressum und Datenschutz sind in beiden Sprachen deutsch (`lang="de"`); auf den englischen Seiten bleiben Menü- und Taskleiste englisch.
+- Installation, Kontakt, Impressum und Datenschutz sind je ein einzelnes Fenster in der Mitte des Schreibtischs, ohne Datei-Symbole. Impressum und Datenschutz sind in beiden Sprachen deutsch (`lang="de"`); auf den englischen Seiten bleiben Menü- und Taskleiste englisch.
 - Version, Datum und Download-Adressen stehen nicht im Text, sie kommen beim Bauen von GitHub (siehe unten).
 - Unter 1140 px Breite stehen Willkommensfenster und Bildschirmfoto untereinander statt überlappend, unter 960 px fehlen die Datei-Symbole (wie im Entwurf), unter 600 px werden die Abstände kleiner.
 
@@ -25,6 +25,7 @@ Die Seite gibt es auf Englisch (Vorgabe, an der Wurzel) und auf Deutsch (unter `
 | Seite | Englisch | Deutsch |
 | --- | --- | --- |
 | Startseite | `/` | `/de/` |
+| Installation | `/install/` | `/de/installation/` |
 | Kontakt | `/contact/` | `/de/kontakt/` |
 | Impressum | `/impressum/` | `/de/impressum/` |
 | Datenschutz | `/datenschutz/` | `/de/datenschutz/` |
@@ -45,11 +46,12 @@ Die englischen Adressen sind dieselben wie vor der deutschen Fassung. `licenses.
 | --- | --- |
 | `site/src/pages/`, `site/src/pages/de/` | die Adressen je Sprache; jede Datei bindet nur ihre Seiten-Komponente mit der Sprache ein |
 | `site/src/components/pages/HomePage.astro` | die Startseite |
+| `site/src/components/pages/InstallPage.astro` | Installation, Warnungen von Windows und macOS, Download prüfen, Aktualisieren, Deinstallieren. README, Release-Text und Startseite verlinken `#windows-warning` und `#macos`: Die Anker sind in beiden Sprachen gleich und bleiben, wie sie sind |
 | `site/src/components/pages/ContactPage.astro`, `site/src/scripts/contact-form.ts`, `site/src/scripts/contact-texts.ts` | das Kontaktformular, sein Skript und dessen Texte je Sprache (`docs/KONTAKT.md`). Dasselbe Skript läuft auf timhaller.de und rellit.de; nur die Texte unterscheiden sich |
 | `site/src/components/pages/ImpressumPage.astro`, `PrivacyPage.astro` | Impressum und Datenschutzerklärung |
 | `site/src/data/language.ts` | die Sprachen, die Pfade jeder Seite je Sprache, der Speicherschlüssel des Umschalters |
 | `site/src/pages/licenses.txt.ts` | Lizenztexte der Schriften und von ALTCHA, beim Bauen aus den npm-Paketen gelesen |
-| `site/src/layouts/Desk.astro` | Rahmen jeder Seite: Kopf mit `hreflang`-Verweisen und Weiterleitung, Menüleiste mit Sprachumschalter, Taskleiste mit den Links zu Kontakt und Rechtstexten |
+| `site/src/layouts/Desk.astro` | Rahmen jeder Seite: Kopf mit `hreflang`-Verweisen und Weiterleitung, Menüleiste mit Sprachumschalter, Taskleiste mit den Links zu Installation, Kontakt und Rechtstexten |
 | `site/src/components/Window.astro`, `DesktopIcon.astro` | Fenster mit Titelleiste, Symbol auf dem Schreibtisch |
 | `site/src/styles/global.css` | alle Stile; landen eingebettet im HTML |
 | `site/src/data/release.ts` | neuestes veröffentlichtes Release über die GitHub-API: Version, Datum, Release-Seite, Download-Adressen |
@@ -119,6 +121,7 @@ Läuft der Workflow auf `main`, bevor Pages eingeschaltet ist, scheitert er im S
 
 - **Messwerte:** `site/src/data/measurements.ts` von Hand, zusammen mit einem neuen Bericht wie `docs/V01-REPORT.md`; Werte als Zahl, Beschreibung englisch und deutsch. Die Fußnote verweist auf `docs/measurements/results-linux-v01.md`.
 - **Version und Downloads:** nichts zu tun. Die Seite nimmt die Dateien nach den Namen aus `docs/RELEASE.md` (`strax-<v>-windows-x86_64.msi`, `-macos-universal.dmg`, `-linux-x86_64.AppImage`). Wer die Namen ändert, ändert auch `site/src/data/release.ts`; fehlt eine Datei, führt ihre Zeile zur Release-Seite.
+- **Installationshinweise:** ausführlich nur auf der Installationsseite, sonst ein Satz mit Link. Wann der winget- und der Windows-Hinweis wegfallen, steht in `docs/RELEASE.md`, „Ablauf eines Releases“.
 - **Bildschirmfoto:** `docs/images/strax-light.png`, dasselbe wie im README.
 - **Abhängigkeiten:** Versionen fest in `site/package.json`. Nach einer Aktualisierung die Lizenzen erneut prüfen (`docs/DEPENDENCIES.md`, Abschnitt „Website“). Bei einer neuen ALTCHA-Version prüfen, ob `altcha/lib` und `altcha/workers/pbkdf2` noch so heißen und ob das Protokoll zur Rust-Bibliothek `altcha` im Relay passt (`docs/KONTAKT.md`).
 - **Texte:** Jede Änderung an einem Text in beiden Sprachen machen; sie stehen in derselben Datei nebeneinander. Eine neue Seite bekommt ihre Pfade in `site/src/data/language.ts` und je eine Datei unter `site/src/pages/` und `site/src/pages/de/`.
