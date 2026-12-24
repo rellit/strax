@@ -1,11 +1,11 @@
 ---
+import Command from "./Command.astro";
 import type { Language } from "../data/language";
 
 /**
  * The commands for the two AUR packages, with a switch between the AUR
- * helpers and a button that copies a command. The switch is a group of
- * radio buttons and works without script; the copy buttons appear only
- * with it.
+ * helpers. The switch is a group of radio buttons and works without
+ * script.
  */
 interface Props {
   language: Language;
@@ -18,15 +18,11 @@ const texts = {
     helper: "AUR helper",
     binary: "The finished program:",
     source: "If you'd rather compile it yourself:",
-    copy: "Copy",
-    copied: "Copied",
   },
   de: {
     helper: "AUR-Helfer",
     binary: "Das fertige Programm:",
     source: "Wenn du lieber selbst kompilieren willst:",
-    copy: "Kopieren",
-    copied: "Kopiert",
   },
 }[language];
 
@@ -64,42 +60,13 @@ const packages = [
         {packages.map((entry) => (
           <>
             <p>{entry.label}</p>
-            <div class="aur-command">
-              <pre><code>{way.command(entry.name)}</code></pre>
-              <button type="button" hidden data-copied={texts.copied}>
-                {texts.copy}
-              </button>
-            </div>
+            <Command language={language} command={way.command(entry.name)} />
           </>
         ))}
       </div>
     ))
   }
 </div>
-
-<script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>(".aur-command button")) {
-    // The clipboard is only there on a secure address.
-    if (!navigator.clipboard) {
-      break;
-    }
-    const label = button.textContent;
-    let reset: number | undefined;
-    button.hidden = false;
-    button.addEventListener("click", async () => {
-      const command = button.parentElement?.querySelector("code")?.textContent ?? "";
-      try {
-        await navigator.clipboard.writeText(command);
-      } catch {
-        // Refused by the browser: the command can still be selected.
-        return;
-      }
-      button.textContent = button.dataset.copied ?? label;
-      clearTimeout(reset);
-      reset = window.setTimeout(() => (button.textContent = label), 2000);
-    });
-  }
-</script>
 
 <style>
   .aur {
@@ -154,34 +121,5 @@ const packages = [
 
   .aur-way p {
     margin-bottom: 6px;
-  }
-
-  .aur-command {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    margin-bottom: 14px;
-  }
-
-  .aur-command pre {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-  }
-
-  .aur-command button {
-    min-width: 92px;
-    min-height: 44px;
-    padding: 0 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--text);
-    font: 600 14px var(--font-ui);
-    cursor: pointer;
-  }
-
-  .aur-command button:hover {
-    background: var(--chrome);
   }
 </style>

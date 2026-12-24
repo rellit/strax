@@ -1,6 +1,7 @@
 ---
 import Window from "../Window.astro";
 import AurCommands from "../AurCommands.astro";
+import Command from "../Command.astro";
 import InstallOverview from "../InstallOverview.astro";
 import LinuxPackages from "../LinuxPackages.astro";
 import Desk from "../../layouts/Desk.astro";
@@ -73,7 +74,7 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
               <code>…-linux-aarch64.AppImage</code>): runs without installation. Make it executable and
               start it:
             </p>
-            <pre><code>{"chmod +x strax-*.AppImage\n./strax-*.AppImage"}</code></pre>
+            <Command language={language} command={"chmod +x strax-*.AppImage\n./strax-*.AppImage"} />
             <h3 id="archive">Archive</h3>
             <p>
               The file (<code>…-linux-x86_64.tar.xz</code> or{" "}
@@ -159,14 +160,14 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
               it into the same folder.
             </p>
             <p><strong>Linux</strong> compares by itself and reports <code>OK</code>:</p>
-            <pre><code>sha256sum --check --ignore-missing SHA256SUMS</code></pre>
+            <Command language={language} command="sha256sum --check --ignore-missing SHA256SUMS" />
             <p>
               <strong>Windows</strong> (PowerShell) shows the checksum; compare it with the line of your
               file in <code>SHA256SUMS</code>. Upper and lower case don't matter:
             </p>
-            <pre><code>Get-FileHash .\strax-*-windows-x86_64.*</code></pre>
+            <Command language={language} command="Get-FileHash .\strax-*-windows-x86_64.*" />
             <p><strong>macOS</strong> shows it as well:</p>
-            <pre><code>shasum -a 256 strax-*-macos-universal.dmg</code></pre>
+            <Command language={language} command="shasum -a 256 strax-*-macos-universal.dmg" />
 
             <h2 id="update">Update</h2>
             <p>
@@ -247,7 +248,7 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
               <code>…-linux-aarch64.AppImage</code>): läuft ohne Installation. Mach die Datei ausführbar
               und starte sie:
             </p>
-            <pre><code>{"chmod +x strax-*.AppImage\n./strax-*.AppImage"}</code></pre>
+            <Command language={language} command={"chmod +x strax-*.AppImage\n./strax-*.AppImage"} />
             <h3 id="archive">Archiv</h3>
             <p>
               Die Datei (<code>…-linux-x86_64.tar.xz</code> oder{" "}
@@ -338,14 +339,14 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
               in denselben Ordner.
             </p>
             <p><strong>Linux</strong> vergleicht selbst und meldet <code>OK</code>:</p>
-            <pre><code>sha256sum --check --ignore-missing SHA256SUMS</code></pre>
+            <Command language={language} command="sha256sum --check --ignore-missing SHA256SUMS" />
             <p>
               <strong>Windows</strong> (PowerShell) zeigt die Prüfsumme an; vergleiche sie mit der Zeile
               deiner Datei in <code>SHA256SUMS</code>. Groß- und Kleinschreibung ist egal:
             </p>
-            <pre><code>Get-FileHash .\strax-*-windows-x86_64.*</code></pre>
+            <Command language={language} command="Get-FileHash .\strax-*-windows-x86_64.*" />
             <p><strong>macOS</strong> zeigt sie ebenfalls an:</p>
-            <pre><code>shasum -a 256 strax-*-macos-universal.dmg</code></pre>
+            <Command language={language} command="shasum -a 256 strax-*-macos-universal.dmg" />
 
             <h2 id="update">Aktualisieren</h2>
             <p>

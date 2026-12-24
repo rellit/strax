@@ -1,4 +1,5 @@
 ---
+import Command from "./Command.astro";
 import type { Language } from "../data/language";
 import { packageRepository } from "../data/packages";
 
@@ -23,15 +24,19 @@ const dnf = [
 ].join("\n");
 const zypper = [`sudo zypper addrepo --refresh ${url}/rellit.repo`, "sudo zypper install strax"].join("\n");
 const files = [
-  "sudo apt install ./strax_*.deb                         # Debian, Ubuntu",
-  "sudo dnf install ./strax-*.rpm                         # Fedora",
-  "sudo zypper install --allow-unsigned-rpm ./strax-*.rpm # openSUSE",
-].join("\n");
+  { system: "Debian, Ubuntu, Linux Mint", command: "sudo apt install ./strax_*.deb" },
+  { system: "Fedora", command: "sudo dnf install ./strax-*.rpm" },
+  { system: "openSUSE", command: "sudo zypper install --allow-unsigned-rpm ./strax-*.rpm" },
+];
 const removal = [
-  "sudo rm /etc/apt/sources.list.d/rellit.sources /etc/apt/keyrings/rellit-packages.asc  # apt",
-  "sudo rm /etc/yum.repos.d/rellit.repo  # Fedora",
-  "sudo zypper removerepo rellit  # openSUSE",
-].join("\n");
+  {
+    system: "Debian, Ubuntu, Linux Mint",
+    command:
+      "sudo rm /etc/apt/sources.list.d/rellit.sources /etc/apt/keyrings/rellit-packages.asc",
+  },
+  { system: "Fedora", command: "sudo rm /etc/yum.repos.d/rellit.repo" },
+  { system: "openSUSE", command: "sudo zypper removerepo rellit" },
+];
 ---
 
 <h3 id="apt">Debian, Ubuntu, Linux Mint</h3>
@@ -42,11 +47,11 @@ const removal = [
       : "Unser eigenes apt-Repository leistet dasselbe wie ein PPA und geht auch unter Debian. Einmal einrichten, dann installieren:"
   }
 </p>
-<pre><code>{apt}</code></pre>
+<Command language={language} command={apt} />
 <h3 id="dnf">Fedora</h3>
-<pre><code>{dnf}</code></pre>
+<Command language={language} command={dnf} />
 <h3 id="zypper">openSUSE</h3>
-<pre><code>{zypper}</code></pre>
+<Command language={language} command={zypper} />
 {
   language === "en" ? (
     <>
@@ -59,7 +64,7 @@ const removal = [
         dnf and zypper show the fingerprint of the signing key and ask whether to trust it. It must be{" "}
         <code>{keyFingerprint}</code>.
       </p>
-      <p>To remove the repository again, run the line for your system:</p>
+      <p>To remove the repository again, run the command for your system:</p>
     </>
   ) : (
     <>
@@ -72,11 +77,18 @@ const removal = [
         dnf und zypper zeigen den Fingerabdruck des Signierschlüssels und fragen, ob du ihm vertraust. Er
         muss <code>{keyFingerprint}</code> lauten.
       </p>
-      <p>So entfernst du das Repository wieder, je nach System mit einer dieser Zeilen:</p>
+      <p>So entfernst du das Repository wieder, je nach System:</p>
     </>
   )
 }
-<pre><code>{removal}</code></pre>
+{
+  removal.map((entry) => (
+    <>
+      <p class="command-system">{entry.system}:</p>
+      <Command language={language} command={entry.command} />
+    </>
+  ))
+}
 
 <h3 id="package-files">{language === "en" ? ".deb or .rpm by hand" : ".deb oder .rpm von Hand"}</h3>
 <p>
@@ -86,4 +98,17 @@ const removal = [
       : "Ohne Repository: Lade die Datei aus der Tabelle oben und installiere sie in ihrem Ordner. Aktualisieren musst du dann von Hand."
   }
 </p>
-<pre><code>{files}</code></pre>
+{
+  files.map((entry) => (
+    <>
+      <p class="command-system">{entry.system}:</p>
+      <Command language={language} command={entry.command} />
+    </>
+  ))
+}
+
+<style>
+  .command-system {
+    margin-bottom: 6px;
+  }
+</style>
