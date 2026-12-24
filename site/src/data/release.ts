@@ -16,6 +16,8 @@ export interface Release {
   macos?: string;
   /** AppImage for Linux x86_64, if the release has one. */
   linux?: string;
+  /** Address of the file whose name ends like this, if the release has it. */
+  fileUrl: (ending: string) => string | undefined;
 }
 
 /** Page that always shows the newest published release. */
@@ -91,5 +93,6 @@ function toRelease(release: GitHubRelease): Release {
     windows: assetUrl("-windows-x86_64.msi"),
     macos: assetUrl("-macos-universal.dmg"),
     linux: assetUrl("-linux-x86_64.AppImage"),
+    fileUrl: assetUrl,
   };
 }

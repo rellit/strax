@@ -1,5 +1,6 @@
 ---
 import Window from "../Window.astro";
+import InstallOverview from "../InstallOverview.astro";
 import LinuxPackages from "../LinuxPackages.astro";
 import Desk from "../../layouts/Desk.astro";
 import type { Language } from "../../data/language";
@@ -51,26 +52,30 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
           <div class="window-body legal">
             <h1>Install Strax</h1>
             <p>
-              All packages are on the <a href={releasePage}>releases page on GitHub</a>. Jump to{" "}
-              <a href="#linux">Linux</a>, <a href="#windows">Windows</a> or <a href="#macos">macOS</a>.
+              Every way at a glance; the name leads to the steps. All files are also on the{" "}
+              <a href={releasePage}>releases page on GitHub</a>.
             </p>
+            <InstallOverview language={language} release={release} releasePage={releasePage} />
 
             <h2 id="linux">Linux</h2>
-            <LinuxPackages language={language} releasePage={releasePage} />
+            <LinuxPackages language={language} />
+            <h3 id="aur">Arch Linux</h3>
             <p>
-              <strong>Arch Linux:</strong> the AUR has <a href={aurPackage("strax")}><code>strax</code></a>,
+              The AUR has <a href={aurPackage("strax")}><code>strax</code></a>,
               built from source, and <a href={aurPackage("strax-bin")}><code>strax-bin</code></a>, the
               finished program. With an AUR helper such as paru:
             </p>
             <pre><code>paru -S strax-bin</code></pre>
+            <h3 id="appimage">AppImage</h3>
             <p>
-              <strong>AppImage</strong> (<code>…-linux-x86_64.AppImage</code> or{" "}
+              The file (<code>…-linux-x86_64.AppImage</code> or{" "}
               <code>…-linux-aarch64.AppImage</code>): runs without installation. Make it executable and
               start it:
             </p>
             <pre><code>{"chmod +x strax-*.AppImage\n./strax-*.AppImage"}</code></pre>
+            <h3 id="archive">Archive</h3>
             <p>
-              <strong>Archive</strong> (<code>…-linux-x86_64.tar.xz</code> or{" "}
+              The file (<code>…-linux-x86_64.tar.xz</code> or{" "}
               <code>…-linux-aarch64.tar.xz</code>): portable. Unpack it and start <code>bin/strax</code>,
               or copy <code>bin</code> and <code>share</code> into <code>~/.local</code> or{" "}
               <code>/usr/local</code>.
@@ -79,17 +84,20 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
 
             <h2 id="windows">Windows</h2>
             <p>For Windows 10 and 11 on x86_64.</p>
+            <h3 id="msi">MSI installer</h3>
             <p>
-              <strong>MSI</strong> (<code>…-windows-x86_64.msi</code>): installs Strax for all users, with
+              <code>…-windows-x86_64.msi</code> installs Strax for all users, with
               a Start menu entry, <em>Open with</em> for text files and <code>strax</code> on the{" "}
               <code>PATH</code>.
             </p>
+            <h3 id="zip">ZIP</h3>
             <p>
-              <strong>ZIP</strong> (<code>…-windows-x86_64.zip</code>): portable. Unpack it anywhere and
+              <code>…-windows-x86_64.zip</code> is portable. Unpack it anywhere and
               start <code>strax.exe</code>.
             </p>
+            <h3 id="winget">winget: coming later</h3>
             <p>
-              <strong>winget: coming later.</strong> The package has been submitted but not accepted yet.
+              The package has been submitted but not accepted yet.
               Until then, use the MSI or the ZIP.
             </p>
 
@@ -218,26 +226,30 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
           <div class="window-body legal">
             <h1>Strax installieren</h1>
             <p>
-              Alle Pakete liegen auf der <a href={releasePage}>Release-Seite auf GitHub</a>. Direkt zu{" "}
-              <a href="#linux">Linux</a>, <a href="#windows">Windows</a> oder <a href="#macos">macOS</a>.
+              Alle Wege auf einen Blick; der Name führt zu den Schritten. Alle Dateien liegen auch auf der{" "}
+              <a href={releasePage}>Release-Seite auf GitHub</a>.
             </p>
+            <InstallOverview language={language} release={release} releasePage={releasePage} />
 
             <h2 id="linux">Linux</h2>
-            <LinuxPackages language={language} releasePage={releasePage} />
+            <LinuxPackages language={language} />
+            <h3 id="aur">Arch Linux</h3>
             <p>
-              <strong>Arch Linux:</strong> Im AUR gibt es <a href={aurPackage("strax")}><code>strax</code></a>,
+              Im AUR gibt es <a href={aurPackage("strax")}><code>strax</code></a>,
               aus dem Quelltext gebaut, und <a href={aurPackage("strax-bin")}><code>strax-bin</code></a>, das
               fertige Programm. Mit einem AUR-Helfer wie paru:
             </p>
             <pre><code>paru -S strax-bin</code></pre>
+            <h3 id="appimage">AppImage</h3>
             <p>
-              <strong>AppImage</strong> (<code>…-linux-x86_64.AppImage</code> oder{" "}
+              Die Datei (<code>…-linux-x86_64.AppImage</code> oder{" "}
               <code>…-linux-aarch64.AppImage</code>): läuft ohne Installation. Mach die Datei ausführbar
               und starte sie:
             </p>
             <pre><code>{"chmod +x strax-*.AppImage\n./strax-*.AppImage"}</code></pre>
+            <h3 id="archive">Archiv</h3>
             <p>
-              <strong>Archiv</strong> (<code>…-linux-x86_64.tar.xz</code> oder{" "}
+              Die Datei (<code>…-linux-x86_64.tar.xz</code> oder{" "}
               <code>…-linux-aarch64.tar.xz</code>): portabel. Entpacke es und starte <code>bin/strax</code>,
               oder kopiere <code>bin</code> und <code>share</code> nach <code>~/.local</code> oder{" "}
               <code>/usr/local</code>.
@@ -246,17 +258,20 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
 
             <h2 id="windows">Windows</h2>
             <p>Für Windows 10 und 11 auf x86_64.</p>
+            <h3 id="msi">MSI-Installer</h3>
             <p>
-              <strong>MSI</strong> (<code>…-windows-x86_64.msi</code>): installiert Strax für alle
+              <code>…-windows-x86_64.msi</code> installiert Strax für alle
               Benutzer, mit Eintrag im Startmenü, <em>Öffnen mit</em> für Textdateien und{" "}
               <code>strax</code> im <code>PATH</code>.
             </p>
+            <h3 id="zip">ZIP</h3>
             <p>
-              <strong>ZIP</strong> (<code>…-windows-x86_64.zip</code>): portabel. Entpacke es an einen
+              <code>…-windows-x86_64.zip</code> ist portabel. Entpacke es an einen
               beliebigen Ort und starte <code>strax.exe</code>.
             </p>
+            <h3 id="winget">winget: kommt noch</h3>
             <p>
-              <strong>winget: kommt noch.</strong> Das Paket ist eingereicht, aber noch nicht aufgenommen.
+              Das Paket ist eingereicht, aber noch nicht aufgenommen.
               Bis dahin nimm das MSI oder das ZIP.
             </p>
 

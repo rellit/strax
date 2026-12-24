@@ -670,6 +670,22 @@ html[data-os="linux"] .download[data-os="linux"] span {
   overflow-wrap: anywhere;
 }
 
+.install-overview {
+  margin: 0 0 14px;
+  overflow-x: auto;
+}
+
+.install-overview :is(th, td) {
+  padding: 6px 12px 6px 0;
+  text-align: left;
+}
+
+.install-overview .install-system {
+  padding-top: 16px;
+  font-size: 15px;
+  color: var(--text);
+}
+
 /* A command scrolls inside its box instead of breaking. */
 .legal pre {
   padding: 10px 14px;

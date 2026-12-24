@@ -5,10 +5,9 @@ import { packageRepository } from "../data/packages";
 /** Installing from the apt and rpm repository, on the install page. */
 interface Props {
   language: Language;
-  releasePage: string;
 }
 
-const { language, releasePage } = Astro.props;
+const { language } = Astro.props;
 const { url, keyFingerprint } = packageRepository;
 
 const apt = [
@@ -23,6 +22,11 @@ const dnf = [
   "sudo dnf install strax",
 ].join("\n");
 const zypper = [`sudo zypper addrepo --refresh ${url}/rellit.repo`, "sudo zypper install strax"].join("\n");
+const files = [
+  "sudo apt install ./strax_*.deb                         # Debian, Ubuntu",
+  "sudo dnf install ./strax-*.rpm                         # Fedora",
+  "sudo zypper install --allow-unsigned-rpm ./strax-*.rpm # openSUSE",
+].join("\n");
 const removal = [
   "sudo rm /etc/apt/sources.list.d/rellit.sources /etc/apt/keyrings/rellit-packages.asc  # apt",
   "sudo rm /etc/yum.repos.d/rellit.repo  # Fedora",
@@ -30,15 +34,23 @@ const removal = [
 ].join("\n");
 ---
 
-<p><strong>Debian, Ubuntu, Linux Mint:</strong></p>
+<h3 id="apt">Debian, Ubuntu, Linux Mint</h3>
+<p>
+  {
+    language === "en"
+      ? "Our own apt repository does what a PPA does, and works on Debian too. Set it up once, then install:"
+      : "Unser eigenes apt-Repository leistet dasselbe wie ein PPA und geht auch unter Debian. Einmal einrichten, dann installieren:"
+  }
+</p>
 <pre><code>{apt}</code></pre>
-<p><strong>Fedora:</strong></p>
+<h3 id="dnf">Fedora</h3>
 <pre><code>{dnf}</code></pre>
-<p><strong>openSUSE:</strong></p>
+<h3 id="zypper">openSUSE</h3>
 <pre><code>{zypper}</code></pre>
 {
   language === "en" ? (
     <>
+      <h3 id="repository">About the repository</h3>
       <p>
         Updates then come with the normal system updates. The packages need glibc 2.35 or newer:
         Debian 12, Ubuntu 22.04, a current Fedora or openSUSE. RHEL 9 and its relatives are too old.
@@ -47,14 +59,11 @@ const removal = [
         dnf and zypper show the fingerprint of the signing key and ask whether to trust it. It must be{" "}
         <code>{keyFingerprint}</code>.
       </p>
-      <p>
-        If you don't want to add a repository, download the <code>.deb</code> or <code>.rpm</code> from
-        the <a href={releasePage}>releases page</a> and update by hand.
-      </p>
       <p>To remove the repository again, run the line for your system:</p>
     </>
   ) : (
     <>
+      <h3 id="repository">Zum Repository</h3>
       <p>
         Updates kommen danach mit den normalen Systemupdates. Die Pakete brauchen glibc 2.35 oder neuer:
         Debian 12, Ubuntu 22.04, ein aktuelles Fedora oder openSUSE. RHEL 9 und Ableger sind zu alt.
@@ -63,12 +72,18 @@ const removal = [
         dnf und zypper zeigen den Fingerabdruck des Signierschlüssels und fragen, ob du ihm vertraust. Er
         muss <code>{keyFingerprint}</code> lauten.
       </p>
-      <p>
-        Willst du kein Repository einrichten, lade <code>.deb</code> oder <code>.rpm</code> von der{" "}
-        <a href={releasePage}>Release-Seite</a> und aktualisiere von Hand.
-      </p>
       <p>So entfernst du das Repository wieder, je nach System mit einer dieser Zeilen:</p>
     </>
   )
 }
 <pre><code>{removal}</code></pre>
+
+<h3 id="package-files">{language === "en" ? ".deb or .rpm by hand" : ".deb oder .rpm von Hand"}</h3>
+<p>
+  {
+    language === "en"
+      ? "Without a repository: download the file from the table above and install it in its folder. You then update by hand."
+      : "Ohne Repository: Lade die Datei aus der Tabelle oben und installiere sie in ihrem Ordner. Aktualisieren musst du dann von Hand."
+  }
+</p>
+<pre><code>{files}</code></pre>

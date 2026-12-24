@@ -1,0 +1,143 @@
+---
+import type { Language } from "../data/language";
+import type { Release } from "../data/release";
+
+/** Every way to install Strax in one table, on top of the install page. */
+interface Props {
+  language: Language;
+  release?: Release;
+  releasePage: string;
+}
+
+const { language, release, releasePage } = Astro.props;
+const german = language === "de";
+const file = (ending: string) => release?.fileUrl(ending) ?? releasePage;
+
+const automatic = german ? "mit den Systemupdates" : "with the system updates";
+const byStrax = german ? "Strax bietet sie an" : "offered by Strax";
+const byHand = german ? "von Hand" : "by hand";
+
+interface Way {
+  name: string;
+  /** Section of this page that explains the way. */
+  section: string;
+  files?: { label: string; ending: string }[];
+  updates: string;
+}
+
+const systems: { name: string; ways: Way[] }[] = [
+  {
+    name: "Linux",
+    ways: [
+      { name: "Debian, Ubuntu, Mint: apt", section: "apt", updates: automatic },
+      { name: "Fedora: dnf", section: "dnf", updates: automatic },
+      { name: "openSUSE: zypper", section: "zypper", updates: automatic },
+      { name: "Arch Linux: AUR", section: "aur", updates: german ? "mit dem AUR-Helfer" : "with the AUR helper" },
+      {
+        name: german ? ".deb als Datei" : ".deb file",
+        section: "package-files",
+        files: [
+          { label: "x86_64", ending: "_amd64.deb" },
+          { label: "ARM64", ending: "_arm64.deb" },
+        ],
+        updates: byHand,
+      },
+      {
+        name: german ? ".rpm als Datei" : ".rpm file",
+        section: "package-files",
+        files: [
+          { label: "x86_64", ending: ".x86_64.rpm" },
+          { label: "ARM64", ending: ".aarch64.rpm" },
+        ],
+        updates: byHand,
+      },
+      {
+        name: "AppImage",
+        section: "appimage",
+        files: [
+          { label: "x86_64", ending: "-linux-x86_64.AppImage" },
+          { label: "ARM64", ending: "-linux-aarch64.AppImage" },
+        ],
+        updates: byStrax,
+      },
+      {
+        name: german ? "Archiv (portabel)" : "Archive (portable)",
+        section: "archive",
+        files: [
+          { label: "x86_64", ending: "-linux-x86_64.tar.xz" },
+          { label: "ARM64", ending: "-linux-aarch64.tar.xz" },
+        ],
+        updates: byHand,
+      },
+    ],
+  },
+  {
+    name: "Windows",
+    ways: [
+      {
+        name: german ? "MSI-Installer" : "MSI installer",
+        section: "msi",
+        files: [{ label: "x86_64", ending: "-windows-x86_64.msi" }],
+        updates: byStrax,
+      },
+      {
+        name: german ? "ZIP (portabel)" : "ZIP (portable)",
+        section: "zip",
+        files: [{ label: "x86_64", ending: "-windows-x86_64.zip" }],
+        updates: byHand,
+      },
+      { name: german ? "winget: kommt noch" : "winget: coming later", section: "winget", updates: "–" },
+    ],
+  },
+  {
+    name: "macOS",
+    ways: [
+      {
+        name: german ? "Disk-Image" : "Disk image",
+        section: "macos",
+        files: [{ label: "Apple silicon + Intel", ending: "-macos-universal.dmg" }],
+        updates: byStrax,
+      },
+    ],
+  },
+];
+---
+
+<div class="install-overview">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">{german ? "Weg" : "Way"}</th>
+        <th scope="col">Download</th>
+        <th scope="col">Updates</th>
+      </tr>
+    </thead>
+    {
+      systems.map((system) => (
+        <tbody>
+          <tr>
+            <th scope="rowgroup" colspan="3" class="install-system">
+              {system.name}
+            </th>
+          </tr>
+          {system.ways.map((way) => (
+            <tr>
+              <td>
+                <a href={`#${way.section}`}>{way.name}</a>
+              </td>
+              <td>
+                {way.files?.map((entry, index) => (
+                  <>
+                    {index > 0 && " · "}
+                    <a href={file(entry.ending)}>{entry.label}</a>
+                  </>
+                )) ?? (way.updates === "–" ? "–" : german ? "Befehl" : "command")}
+              </td>
+              <td>{way.updates}</td>
+            </tr>
+          ))}
+        </tbody>
+      ))
+    }
+  </table>
+</div>

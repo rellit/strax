@@ -136,6 +136,7 @@ const hasNote = Astro.slots.has("note");
     <div class="desk">
       <nav class="menubar" aria-label={texts.menu} lang={chromeLang}>
         <a href={home} class="home"><img src={markUrl} alt="" />Strax</a>
+        <a href={pageUrl("install", language)}>{texts.install}</a>
         <a href={downloadUrl}>Download</a>
         <a href={`${home}#measured`}>{texts.measured}</a>
         <a href={`${home}#never`}>{texts.never}</a>
