@@ -1,7 +1,9 @@
 ---
 import Window from "../Window.astro";
+import LinuxPackages from "../LinuxPackages.astro";
 import Desk from "../../layouts/Desk.astro";
 import type { Language } from "../../data/language";
+import { hasPackageRepository } from "../../data/packages";
 import { fetchLatestRelease, latestReleasePage } from "../../data/release";
 
 /**
@@ -55,6 +57,7 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
             </p>
 
             <h2 id="linux">Linux</h2>
+            {hasPackageRepository && <LinuxPackages language={language} releasePage={releasePage} />}
             <p>
               <strong>Arch Linux:</strong> the AUR has <a href={aurPackage("strax")}><code>strax</code></a>,
               built from source, and <a href={aurPackage("strax-bin")}><code>strax-bin</code></a>, the
@@ -163,6 +166,9 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
               from the menu, or switch it off with <code>check_for_updates = false</code> in the settings.
             </p>
             <ul>
+              {hasPackageRepository && (
+                <li><strong>deb and rpm:</strong> with the normal system updates.</li>
+              )}
               <li><strong>AUR:</strong> update as usual, for example with <code>paru -Syu</code>.</li>
               <li><strong>AppImage:</strong> Strax replaces the file with the new one.</li>
               <li>
@@ -180,6 +186,12 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
 
             <h2 id="uninstall">Uninstall</h2>
             <ul>
+              {hasPackageRepository && (
+                <li>
+                  <strong>deb and rpm:</strong> <code>sudo apt remove strax</code>,{" "}
+                  <code>sudo dnf remove strax</code> or <code>sudo zypper remove strax</code>.
+                </li>
+              )}
               <li>
                 <strong>AUR:</strong> <code>sudo pacman -R strax-bin</code> or{" "}
                 <code>sudo pacman -R strax</code>.
@@ -216,6 +228,7 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
             </p>
 
             <h2 id="linux">Linux</h2>
+            {hasPackageRepository && <LinuxPackages language={language} releasePage={releasePage} />}
             <p>
               <strong>Arch Linux:</strong> Im AUR gibt es <a href={aurPackage("strax")}><code>strax</code></a>,
               aus dem Quelltext gebaut, und <a href={aurPackage("strax-bin")}><code>strax-bin</code></a>, das
@@ -330,6 +343,9 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
               den Einstellungen abschalten.
             </p>
             <ul>
+              {hasPackageRepository && (
+                <li><strong>deb und rpm:</strong> mit den normalen Systemupdates.</li>
+              )}
               <li><strong>AUR:</strong> wie gewohnt, zum Beispiel mit <code>paru -Syu</code>.</li>
               <li><strong>AppImage:</strong> Strax ersetzt die Datei durch die neue.</li>
               <li>
@@ -346,6 +362,12 @@ const aurPackage = (name: string) => `https://aur.archlinux.org/packages/${name}
 
             <h2 id="uninstall">Deinstallieren</h2>
             <ul>
+              {hasPackageRepository && (
+                <li>
+                  <strong>deb und rpm:</strong> <code>sudo apt remove strax</code>,{" "}
+                  <code>sudo dnf remove strax</code> oder <code>sudo zypper remove strax</code>.
+                </li>
+              )}
               <li>
                 <strong>AUR:</strong> <code>sudo pacman -R strax-bin</code> oder{" "}
                 <code>sudo pacman -R strax</code>.

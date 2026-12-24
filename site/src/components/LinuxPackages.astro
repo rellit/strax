@@ -1,0 +1,74 @@
+---
+import type { Language } from "../data/language";
+import { packageRepository } from "../data/packages";
+
+/** Installing from the apt and rpm repository, on the install page. */
+interface Props {
+  language: Language;
+  releasePage: string;
+}
+
+const { language, releasePage } = Astro.props;
+const { url, keyFingerprint } = packageRepository;
+
+const apt = [
+  "sudo install -d -m 0755 /etc/apt/keyrings",
+  `sudo curl -fsSLo /etc/apt/keyrings/rellit-packages.asc ${url}/rellit-packages.asc`,
+  `sudo curl -fsSLo /etc/apt/sources.list.d/rellit.sources ${url}/rellit.sources`,
+  "sudo apt update",
+  "sudo apt install strax",
+].join("\n");
+const dnf = [
+  `sudo curl -fsSLo /etc/yum.repos.d/rellit.repo ${url}/rellit.repo`,
+  "sudo dnf install strax",
+].join("\n");
+const zypper = [`sudo zypper addrepo ${url}/rellit.repo`, "sudo zypper install strax"].join("\n");
+const removal = [
+  "sudo rm /etc/apt/sources.list.d/rellit.sources /etc/apt/keyrings/rellit-packages.asc  # apt",
+  "sudo rm /etc/yum.repos.d/rellit.repo  # Fedora",
+  "sudo zypper removerepo rellit  # openSUSE",
+].join("\n");
+---
+
+<p><strong>Debian, Ubuntu, Linux Mint:</strong></p>
+<pre><code>{apt}</code></pre>
+<p><strong>Fedora:</strong></p>
+<pre><code>{dnf}</code></pre>
+<p><strong>openSUSE:</strong></p>
+<pre><code>{zypper}</code></pre>
+{
+  language === "en" ? (
+    <>
+      <p>
+        Updates then come with the normal system updates. The packages need glibc 2.35 or newer:
+        Debian 12, Ubuntu 22.04, a current Fedora or openSUSE. RHEL 9 and its relatives are too old.
+      </p>
+      <p>
+        dnf and zypper show the fingerprint of the signing key and ask whether to trust it. It must be{" "}
+        <code>{keyFingerprint}</code>.
+      </p>
+      <p>
+        If you don't want to add a repository, download the <code>.deb</code> or <code>.rpm</code> from
+        the <a href={releasePage}>releases page</a> and update by hand.
+      </p>
+      <p>To remove the repository again, run the line for your system:</p>
+    </>
+  ) : (
+    <>
+      <p>
+        Updates kommen danach mit den normalen Systemupdates. Die Pakete brauchen glibc 2.35 oder neuer:
+        Debian 12, Ubuntu 22.04, ein aktuelles Fedora oder openSUSE. RHEL 9 und Ableger sind zu alt.
+      </p>
+      <p>
+        dnf und zypper zeigen den Fingerabdruck des Signierschlüssels und fragen, ob du ihm vertraust. Er
+        muss <code>{keyFingerprint}</code> lauten.
+      </p>
+      <p>
+        Willst du kein Repository einrichten, lade <code>.deb</code> oder <code>.rpm</code> von der{" "}
+        <a href={releasePage}>Release-Seite</a> und aktualisiere von Hand.
+      </p>
+      <p>So entfernst du das Repository wieder, je nach System mit einer dieser Zeilen:</p>
+    </>
+  )
+}
+<pre><code>{removal}</code></pre>

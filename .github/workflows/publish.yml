@@ -1,9 +1,10 @@
 name: Publish
 
 # Hands a published release on to the package sources: the AUR packages
-# strax and strax-bin (packaging/aur) and a pull request to winget-pkgs
-# (packaging/winget). Each is off until its repository variable is set:
-# AUR_PUBLISH = true, WINGET_IDENTIFIER = the winget package id.
+# strax and strax-bin (packaging/aur), a pull request to winget-pkgs
+# (packaging/winget) and the apt and rpm repository in rellit/packages.
+# Each is off until its repository variable is set: AUR_PUBLISH = true,
+# WINGET_IDENTIFIER = the winget package id, PACKAGES_PUBLISH = true.
 # Pre-releases are skipped. Started by hand, it publishes the given tag
 # again with the packaging files of the branch it runs on, e.g. after a fix
 # to a PKGBUILD. Setup: docs/RELEASE.md.
@@ -61,3 +62,21 @@ jobs:
           GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
           IDENTIFIER: ${{ vars.WINGET_IDENTIFIER }}
         run: packaging/winget/submit.sh "$IDENTIFIER" "${TAG#v}"
+
+  # rellit/packages fetches the deb and rpm of the latest releases itself;
+  # the payload only says what started it.
+  packages:
+    name: apt and rpm repository
+    if: vars.PACKAGES_PUBLISH == 'true' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Start the workflow of rellit/packages
+        env:
+          GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          gh api repos/rellit/packages/dispatches \
+            -f event_type=release \
+            -f 'client_payload[project]=strax' \
+            -f "client_payload[tag]=$TAG"

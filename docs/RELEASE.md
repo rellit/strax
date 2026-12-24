@@ -13,6 +13,8 @@ Wie aus einem Tag die Pakete für Windows, macOS und Linux werden, wie sie ins A
 | `strax-<v>-macos-universal.dmg` | macOS 11+ | `Strax.app` mit einem Programm für Apple silicon und Intel; steht in „Öffnen mit“ für Text- und Quelldateien (übernimmt keinen Dateityp) |
 | `strax-<v>-linux-<arch>.AppImage` (+ `.zsync`) | Linux x86_64, aarch64 | läuft ohne Installation; die `.zsync`-Datei erlaubt Updates mit AppImageUpdate oder Gear Lever |
 | `strax-<v>-linux-<arch>.tar.xz` | Linux x86_64, aarch64 | portabel; Grundlage für `strax-bin` im AUR |
+| `strax_<v>-1_<amd64\|arm64>.deb` | Debian 12, Ubuntu 22.04 und neuer | für `apt`; Programm nach `/usr/bin`, Grammatiken und Extensions nach `/usr/share/strax` |
+| `strax-<v>-1.<x86_64\|aarch64>.rpm` | Fedora, openSUSE | wie deb, für `dnf` und `zypper`; am Release unsigniert |
 | `SHA256SUMS` | – | Prüfsummen aller Dateien |
 
 Jedes Paket enthält die Grammatiken und `THIRD-PARTY-LICENSES.html` (`cargo about generate about.hbs`). Die Grammatiken sind WebAssembly und auf allen Systemen gleich; der erste Job baut sie einmal unter Linux. Wo das Programm sie findet, legt `grammar_roots` in `crates/strax-app/src/paths.rs` fest:
@@ -21,7 +23,7 @@ Jedes Paket enthält die Grammatiken und `THIRD-PARTY-LICENSES.html` (`cargo abo
 | --- | --- | --- |
 | MSI, ZIP | `strax.exe` | `grammars\` daneben |
 | DMG | `Strax.app/Contents/MacOS/strax` | `Strax.app/Contents/Resources/grammars` |
-| AppImage, tar.xz, AUR | `bin/strax` bzw. `/usr/bin/strax` | `share/strax/grammars` bzw. `/usr/share/strax/grammars` |
+| AppImage, tar.xz, deb, rpm, AUR | `bin/strax` bzw. `/usr/bin/strax` | `share/strax/grammars` bzw. `/usr/share/strax/grammars` |
 
 Symbolische Links auf das Programm löst `grammar_roots` auf; ein Link wie `/usr/local/bin/strax` → `/Applications/Strax.app/Contents/MacOS/strax` findet also die Grammatiken im Bundle.
 
@@ -30,6 +32,8 @@ Symbolische Links auf das Programm löst `grammar_roots` auf; ein Link wie `/usr
 Unter Windows ist das Release-Programm ein GUI-Programm: Aus Startmenü, Explorer oder „Öffnen mit“ gestartet, erscheint kein Konsolenfenster. Im Terminal antworten `strax --help` und `strax --version` trotzdem, aber cmd und PowerShell warten nicht auf GUI-Programme: Die Eingabeaufforderung steht schon da, bevor die Ausgabe erscheint, Enter holt eine neue. Wer warten will, schreibt `start /wait strax --help` (cmd) oder `strax --help | Out-Host` (PowerShell); Git Bash wartet von sich aus. Debug-Builds bleiben Konsolenprogramme.
 
 Linux wird auf Ubuntu 22.04 gebaut und läuft damit ab glibc 2.35. Das Programm lädt X11, Wayland und D-Bus erst zur Laufzeit; gelinkt sind nur glibc und libgcc.
+
+**deb und rpm** baut nFPM aus demselben Ordner wie den Tarball (`packaging/linux/nfpm.yaml`). Die zur Laufzeit geladenen Bibliotheken stehen dort als Abhängigkeiten, weil `ldd` sie nicht zeigt; rpm nennt Bibliotheken statt Pakete, weil Fedora und openSUSE die Pakete verschieden nennen. RHEL 9 und Ableger sind zu alt (glibc 2.34). Nur diese Pakete enthalten `share/strax/package-format` (`deb` oder `rpm`), daran erkennt der Updater sie. Der Workflow prüft sie mit lintian (ausgenommen `no-changelog`) und installiert, startet und entfernt sie mit `packaging/linux/test-install.sh` in Containern: Debian 12, Ubuntu 22.04 und 24.04, Fedora, openSUSE Tumbleweed, je x86_64 und ARM64.
 
 Die Skripte unter `packaging/` bauen je System aus fertigem Programm, Grammatiken und Lizenzdatei die Pakete; sie laufen auch lokal (Aufruf im Kopf jedes Skripts). Den Programmnamen und die Version liest der Workflow aus `crates/strax-app/Cargo.toml`.
 
@@ -46,7 +50,7 @@ Die Skripte unter `packaging/` bauen je System aus fertigem Programm, Grammatike
 
    Der Workflow bricht ab, wenn Tag und Version nicht übereinstimmen. Eine Version mit Bindestrich (`0.2.0-rc.1`) wird ein Pre-Release.
 4. Den Entwurf unter *Releases* prüfen: Pakete herunterladen und auf Windows und macOS starten.
-5. *Publish release*. Das startet `.github/workflows/publish.yml`: AUR und winget, soweit eingerichtet. Pre-Releases gehen nicht ins AUR und nicht zu winget. Danach baut `.github/workflows/pages.yml` die Website neu, die Version und Downloads vom neuesten Release nimmt (`docs/WEBSITE.md`).
+5. *Publish release*. Das startet `.github/workflows/publish.yml`: AUR, winget und das Paket-Repository, soweit eingerichtet. Pre-Releases gehen in keine dieser Quellen. Danach baut `.github/workflows/pages.yml` die Website neu, die Version und Downloads vom neuesten Release nimmt (`docs/WEBSITE.md`).
 6. Installationshinweise prüfen: Stimmen sie noch? Sie stehen auf der Installationsseite (`site/src/components/pages/InstallPage.astro`, beide Sprachen; dort ausführlich), im Fenster „Download“ der Startseite, in `README.md` und in `packaging/release-notes-footer.md`.
    - **winget:** Der Hinweis „kommt noch“ (Installationsseite, README) fällt erst weg, wenn `winget show rellit.Strax` auf einem Windows-PC das Paket findet; dann alle Stellen gemeinsam ändern. Er hängt an der Aufnahme, nicht an einer Version. Auch danach gilt: Smart App Control prüft unsignierte Programme aus winget genauso.
    - **Signatur:** Der Windows-Hinweis bleibt an allen Stellen, bis die Pakete signiert sind.
@@ -76,6 +80,7 @@ Das Repository steht einmal in `Cargo.toml` (`[workspace.package] repository`). 
 | DMG | Programm liegt in `<Name>.app/Contents/MacOS` | lädt das Disk-Image in den temporären Ordner, prüft es, beendet Strax und öffnet es; Strax wie beim ersten Mal nach „Programme“ ziehen |
 | AppImage | Umgebungsvariable `APPIMAGE` | lädt die neue AppImage in denselben Ordner, prüft sie, macht sie ausführbar und legt sie an die Stelle der alten: Trägt die alte noch ihren Release-Namen, ersetzt die neue sie unter neuem Namen, sonst unter dem alten (Starter, die auf eine umbenannte Datei zeigen, bleiben gültig). Danach „Restart now“ |
 | AUR (`strax`, `strax-bin`) | `/usr/bin/strax` gehört laut `/var/lib/pacman/local` einem Paket `strax…` | öffnet ein Terminal mit `paru -S <Paket>` (sonst yay, pikaur, trizen). Terminal: `$TERMINAL`, dann `xdg-terminal-exec`, gnome-terminal, konsole, xfce4-terminal, kitty, alacritty, foot, wezterm, xterm. Ohne Helfer oder Terminal nennt der Dialog den Befehl |
+| deb, rpm | `share/strax/package-format` neben dem Programm enthält `deb` oder `rpm` | der Dialog verweist auf die Paketverwaltung; der Knopf öffnet die Release-Seite, für alle, die das Paket von Hand installiert haben |
 | ZIP, tar.xz, aus den Quellen | alles andere | öffnet die Release-Seite im Browser |
 
 Fehlt im Release die erwartete Datei, wird es ebenfalls die Release-Seite. Eine falsche Prüfsumme bricht ab, bevor etwas ersetzt oder gestartet wird; die halbe Datei (`.<Name>.part`) wird gelöscht. MSI und Disk-Image starten erst, wenn die Sitzung geschrieben und die Instanzdatei entfernt ist; ebenso die neue AppImage, die so als einzige Instanz startet.
@@ -113,6 +118,16 @@ Einmalig einrichten:
 Lokal ohne Push prüfen (Arch Linux): `packaging/aur/publish.sh strax-bin 0.1.0 --dry-run`.
 
 Den Host-Schlüssel des AUR hält `publish.sh` fest; sein Fingerabdruck ist mit dem auf <https://aur.archlinux.org> veröffentlichten verglichen (4. Dezember 2026). Ändert das AUR ihn, schlägt der Push fehl, bis der neue Schlüssel eingetragen ist.
+
+## Paket-Repository (apt, dnf, zypper)
+
+`rellit/packages` hält ein signiertes Repository für Strax und Franko. Es holt sich deb und rpm der neuesten Releases selbst; Aufbau, Schlüssel und Einrichtung stehen in dessen README. Der Job `packages` in `publish.yml` stößt es nach einem Release an (`repository_dispatch`, Ereignis `release`).
+
+Einrichten, sobald `rellit/packages` läuft:
+
+1. Secret `PACKAGES_TOKEN`: feingranulares Token nur für `rellit/packages` mit *Contents: Read and write*. Es läuft ab; das Datum notieren.
+2. Variable `PACKAGES_PUBLISH`: `true`.
+3. Hilfe einschalten, wenn die Installation aus dem Repository klappt: Adresse und Fingerabdruck in `site/src/data/packages.ts` eintragen. Ohne Fingerabdruck zeigt die Installationsseite den Abschnitt nicht. Danach die Linux-Zeile in `README.md` ergänzen.
 
 ## winget
 
@@ -157,12 +172,13 @@ Ohne diese Secrets bekommt die App eine Ad-hoc-Signatur; ohne sie liefe sie auf 
 | WiX Toolset mit `WixToolset.UI.wixext` | 5.0.2 | baut das MSI. Ab Version 6 verlangt WiX die Zustimmung zur EULA der „Open Source Maintenance Fee“; Version 5 steht nur unter MS-RL |
 | appimagetool | 1.9.1 | baut die AppImage, fest mit SHA-256 in `packaging/linux/package.sh` |
 | AppImage-Laufzeit (type2-runtime) | 20251108 | der ausführbare Kopf jeder AppImage, ebenfalls fest mit SHA-256 |
+| nFPM | 2.44.1 | baut deb und rpm, fest mit SHA-256 in `packaging/linux/package.sh` |
 | cargo-about | 0.9.3 | `THIRD-PARTY-LICENSES.html`, wie lokal |
 
-Neue Versionen von appimagetool und Laufzeit: URL und Prüfsumme in `packaging/linux/package.sh` ändern; GitHub zeigt die SHA-256 jeder Release-Datei an.
+Neue Versionen von appimagetool, Laufzeit und nFPM: URL und Prüfsumme in `packaging/linux/package.sh` ändern; GitHub zeigt die SHA-256 jeder Release-Datei an.
 
 ## Offen
 
 - **Windows-Konsole von Hand prüfen:** Das Release-Programm ist unter Windows ein GUI-Programm (`windows_subsystem` in `crates/strax-app/src/main.rs`) und öffnet kein Konsolenfenster mehr. Ausgaben fürs Terminal (`--help`, `--version`, Aufruffehler, `--verbose`, `--bench-startup`) bindet `crates/strax-app/src/console.rs` an die Konsole des aufrufenden Terminals; in eine Datei oder Pipe umgeleitete Ausgaben bleiben dort. Die CI prüft nur die Pipe (`$(strax.exe --version)` im Job „Windows“). Start aus dem Startmenü, per Doppelklick, über „Öffnen mit“ und die Ausgabe in cmd und PowerShell mit dem MSI von 0.1.0 auf einem Windows-Rechner prüfen; ebenso, dass Deinstallieren den Startmenü-Eintrag, den `PATH`-Eintrag und „Öffnen mit“ wieder entfernt.
 - **AppImage-Aufschlag:** Laut Konzept zu messen und zu dokumentieren (FUSE-Mount beim Start); noch nicht gemessen.
-- **Weitere Pakete:** Windows auf ARM64 (wasmtime und Winch dort ungeprüft), `.deb` und `.rpm` (laut Konzept der Hauptweg unter Linux), Flatpak und Homebrew. Für die offiziellen Homebrew-Casks braucht die App eine Notarisierung.
+- **Weitere Pakete:** Windows auf ARM64 (wasmtime und Winch dort ungeprüft), Flatpak und Homebrew. Für die offiziellen Homebrew-Casks braucht die App eine Notarisierung.
